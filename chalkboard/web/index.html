@@ -8,6 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='6' fill='%232c302d'/%3E%3Cpath d='M10 21L21 10M11 10h10v11' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
+  <script src="/toolbar.js" defer></script>
 </head>
 <body>
   <main id="canvas" aria-label="Chalkboard canvas" tabindex="0">
@@ -15,8 +16,8 @@
     <div id="marquee" hidden></div>
   </main>
   <div id="history" class="floating" role="toolbar" aria-label="History">
-    <button id="undo" title="Undo (⌘/Ctrl Z)" aria-label="Undo">↶</button>
-    <button id="redo" title="Redo (⌘/Ctrl Shift Z)" aria-label="Redo">↷</button>
+    <button id="undo" title="Undo (⌘/Ctrl Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 12 12 4v5h9v6h-9v5Z"/></svg></button>
+    <button id="redo" title="Redo (⌘/Ctrl Shift Z)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m21 12-9-8v5H3v6h9v5Z"/></svg></button>
   </div>
   <div id="toolbar" class="floating" role="toolbar" aria-label="Board tools">
     <button id="file-tool" title="Add files or folders" aria-label="Add files or folders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></button>
@@ -28,13 +29,21 @@
     <span id="context-divider" class="divider" hidden></span>
     <button id="collapse" title="Collapse selected files" aria-label="Collapse selected files" hidden>⊟</button>
     <button id="more" title="Selection actions" aria-label="Selection actions" hidden>···</button>
+    <div id="text-controls" class="toolbar-context" role="group" aria-label="Text formatting" hidden>
+      <span class="divider"></span>
+      <select id="font-family" aria-label="Font family"><option value="Helvetica">Helvetica</option><option value="Georgia, serif">Georgia</option><option value="monospace">Mono</option></select>
+      <input id="font-size" type="number" min="1" max="10000" step="1" aria-label="Font size" title="Font size">
+      <div class="toolbar-group" aria-label="Colors">
+        <button id="font-color-button" class="color-tool" title="Font color" aria-label="Font color" aria-haspopup="dialog" aria-expanded="false"><span class="font-color-icon">A</span><i class="color-indicator"></i></button>
+        <button id="border-color-button" class="color-tool" title="Border color" aria-label="Border color" aria-haspopup="dialog" aria-expanded="false"><span class="border-color-icon"></span><i class="color-indicator"></i></button>
+        <button id="fill-color-button" class="color-tool" title="Fill color" aria-label="Fill color" aria-haspopup="dialog" aria-expanded="false"><span class="fill-color-icon"></span><i class="color-indicator"></i></button>
+      </div>
+      <span class="divider"></span>
+      <div class="toolbar-group" role="group" aria-label="Horizontal alignment"><button data-horizontal-align="left" title="Align left" aria-label="Align left" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5h16M4 10h10M4 15h16M4 20h10"/></svg></button><button data-horizontal-align="center" title="Align center" aria-label="Align center" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5h16M7 10h10M4 15h16M7 20h10"/></svg></button><button data-horizontal-align="right" title="Align right" aria-label="Align right" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5h16M10 10h10M4 15h16M10 20h10"/></svg></button></div><div class="toolbar-group" role="group" aria-label="Vertical alignment"><button data-vertical-align="top" title="Align top" aria-label="Align top" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4h16M8 10h8M8 14h8M8 18h8"/></svg></button><button data-vertical-align="middle" title="Align middle" aria-label="Align middle" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 12h16M8 5h8M8 8h8M8 16h8M8 19h8"/></svg></button><button data-vertical-align="bottom" title="Align bottom" aria-label="Align bottom" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 20h16M8 6h8M8 10h8M8 14h8"/></svg></button></div>
+    </div>
+    <div id="image-controls" class="toolbar-context" role="group" aria-label="Image tools" hidden><span class="divider"></span><button id="crop-image" title="Crop image" aria-label="Crop image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 3v14h14M3 7h14v14"/></svg></button></div>
   </div>
-  <div id="text-controls" class="floating" role="toolbar" aria-label="Text formatting" hidden>
-    <select id="font-family" aria-label="Font family"><option value="Helvetica">Helvetica</option><option value="Georgia, serif">Georgia</option><option value="monospace">Mono</option></select>
-    <input id="font-size" type="number" min="8" max="200" step="1" aria-label="Font size" title="Font size">
-    <span class="divider"></span>
-    <div id="palette" role="group" aria-label="Text and shape color"></div>
-  </div>
+  <div id="color-popover" class="floating" role="dialog" aria-label="Choose color" hidden><div id="color-palette" role="group" aria-label="Colors"></div></div>
   <div id="board-meta"><button id="board-name" title="Edit board description">Chalkboard</button><span id="save-state" role="status">Connecting…</span></div>
   <div id="help" class="floating" hidden><span>Double-click to edit · Two fingers to pan · Pinch to zoom</span><button id="dismiss-help" title="Dismiss" aria-label="Dismiss hint">×</button></div>
   <div id="zoom-controls" class="floating" role="toolbar" aria-label="Canvas view">
@@ -42,11 +51,16 @@
   </div>
   <div id="menu" class="floating" role="menu" hidden></div>
   <div id="toast" role="alert" hidden></div>
-  <dialog id="files-dialog">
-    <form id="path-form" class="dialog-header"><button type="button" id="files-up" title="Parent folder" aria-label="Parent folder">↑</button><input id="file-path" aria-label="Folder path" autocomplete="off" spellcheck="false"><button type="submit">Go</button><button type="button" id="files-close" aria-label="Close">×</button></form>
-    <div class="picker-heading"><span id="picker-title">Add from this machine</span><span id="picker-selected"></span></div>
-    <div id="file-list" role="listbox" aria-multiselectable="true"></div>
-    <div class="dialog-footer"><span id="picker-note">Files are referenced, never copied.</span><button id="add-folder" class="secondary">Add this folder</button><button id="add-files" class="primary" disabled>Add selected</button></div>
+  <dialog id="files-dialog" aria-labelledby="picker-title">
+    <div class="picker-workspace"><img src="/icons/folder.png" alt="" width="25" height="25"><span id="picker-title">Workspace</span></div>
+    <nav id="file-breadcrumbs" aria-label="Folder location"></nav>
+    <div id="file-list" role="listbox" aria-label="Workspace files" aria-multiselectable="true"></div>
+    <div class="dialog-footer"><button id="add-files" class="primary" disabled>Add selected</button></div>
+  </dialog>
+  <dialog id="crop-dialog" aria-labelledby="crop-title">
+    <div class="crop-heading"><h2 id="crop-title">Crop image</h2><span>Drag to select an area</span></div>
+    <div id="crop-stage"><img id="crop-source" alt="Image to crop" draggable="false"><div id="crop-region" hidden><span class="crop-grid horizontal"></span><span class="crop-grid vertical"></span><i data-crop-corner="nw"></i><i data-crop-corner="ne"></i><i data-crop-corner="sw"></i><i data-crop-corner="se"></i></div></div>
+    <div class="dialog-footer"><button id="reset-crop">Reset</button><span></span><button id="cancel-crop">Cancel</button><button id="apply-crop" class="primary">Apply crop</button></div>
   </dialog>
   <dialog id="description-dialog"><form method="dialog"><div class="description-heading"><h2 id="description-name">Board description</h2><button value="cancel" aria-label="Close">×</button></div><textarea id="description" rows="5" placeholder="A short description of this board" aria-label="Board description"></textarea><div class="dialog-footer"><button value="cancel">Cancel</button><button id="save-description" value="save" class="primary">Save</button></div></form></dialog>
 </body>
