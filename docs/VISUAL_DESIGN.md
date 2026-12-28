@@ -10,11 +10,11 @@ One world unit is one lattice spacing. Node positions and dimensions are in worl
 
 Place a clean floating toolbar with rounded corners at the top of the screen. Include a small folder icon for adding files, a capital `T` for text, and square, circle, and diamond shape tools. A graph icon is intended to open the future manual plot builder; whether to show it before that feature exists is undecided.
 
-The folder action opens a floating picker that supports selecting files and folders in the working directory, subdirectories, or explicitly chosen external locations. A native macOS picker is acceptable if it supplies the required paths; the design must also support Linux. Drag and drop provides another way to add files, including images.
+The folder action opens a floating Finder-style picker scoped to the working directory and its subdirectories. The fixed header shows the uneditable workspace directory name, with breadcrumb navigation below it. Files and folders are selectable; folders can also be opened for navigation. Use dedicated PNG icons for folders and major file types. The footer has one `Add selected` button. Omit the editable path, Go, up arrow, top close X, separator line, explanatory caption, and Add this folder button. Escape or a backdrop click dismisses the picker. Explicit external references remain supported by the CLI, while the current picker stays within the workspace.
 
-Show contextually useful actions when nodes are selected or focused, including collapse for eligible file-nodes. When editing text or shape text, reveal font family, font size, and color controls in the top bar. Avoid overlapping board shortcuts with an active file editor.
+Append all contextual node actions to the existing top toolbar so it expands as needed. Do not create a second floating node toolbar. Text and shape selections expose font family, size, separate font/border/fill color dropdowns, and horizontal/vertical alignment. Font color uses an A indicator, border color a line indicator, and fill color a solid swatch. Image selections expose Crop. Collapse remains available for eligible file-nodes. Avoid overlapping board shortcuts with an active file editor.
 
-Place undo and redo arrows at the upper left. They are visible only in board focus and operate only on board history.
+Place solid block arrows pointing left (undo) and right (redo) at the upper left; avoid curved arrows. They are visible only in board focus and operate only on board history.
 
 ## Typography and colors
 

@@ -201,7 +201,7 @@ class Store:
                         _error("INVALID_COMMAND", "expected_revision must be an integer.")
                     if board["revision"] != expected_revision:
                         _error("STALE_REVISION", "The board changed. Reload its current state before retrying.", 409)
-                _fields(command, {"op", "node", "id", "ids", "changes", "nodes", "description", "commands"}, "command")
+                _fields(command, {"op", "node", "id", "ids", "changes", "nodes", "description", "commands", "direction"}, "command")
                 op = command.get("op")
                 before = self._content(board)
                 if op in ("undo", "redo"):
@@ -310,6 +310,26 @@ class Store:
                     _error("UNSUPPORTED_ACTION", "No selected nodes can be expanded.")
                 for node in eligible:
                     self._expand(node)
+        elif op == "reorder":
+            _fields(command, {"op", "ids", "direction"}, "command")
+            self._ids(board, command.get("ids"))
+            direction = command.get("direction")
+            if direction not in ("up", "down", "front", "back"):
+                _error("INVALID_COMMAND", "Reorder direction must be up, down, front, or back.")
+            chosen = set(command["ids"])
+            nodes = board["nodes"]
+            if direction == "front":
+                board["nodes"] = [n for n in nodes if n["id"] not in chosen] + [n for n in nodes if n["id"] in chosen]
+            elif direction == "back":
+                board["nodes"] = [n for n in nodes if n["id"] in chosen] + [n for n in nodes if n["id"] not in chosen]
+            elif direction == "up":
+                for index in range(len(nodes) - 2, -1, -1):
+                    if nodes[index]["id"] in chosen and nodes[index + 1]["id"] not in chosen:
+                        nodes[index], nodes[index + 1] = nodes[index + 1], nodes[index]
+            else:
+                for index in range(1, len(nodes)):
+                    if nodes[index]["id"] in chosen and nodes[index - 1]["id"] not in chosen:
+                        nodes[index], nodes[index - 1] = nodes[index - 1], nodes[index]
         elif op == "describe":
             _fields(command, {"op", "description"}, "command")
             board["description"] = _string(command.get("description"), "description", 10000)
@@ -328,7 +348,7 @@ class Store:
                 node.pop("group_id", None)
 
     def _new_node(self, spec):
-        allowed = {"type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "lock_scale", "fill", "stroke_width", "crop"}
+        allowed = {"type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "lock_scale", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
         _fields(spec, allowed, "node")
         spec = deepcopy(spec)
         source = None
@@ -370,6 +390,10 @@ class Store:
                 "collapsed": bool(source and not expandable), "expandable": expandable}
         if kind in ("text", "shape"):
             node["text"] = ""
+            node["font_color"] = "#171717"
+            node["border_color"] = "transparent" if kind == "text" else "#171717"
+            node["horizontal_align"] = "left" if kind == "text" else "center"
+            node["vertical_align"] = "top" if kind == "text" else "middle"
         if kind == "shape":
             node["shape"] = "rectangle"
         if source:
@@ -380,7 +404,7 @@ class Store:
         return node
 
     def _update(self, node, changes, creating=False):
-        allowed = {"x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "lock_scale", "crop"}
+        allowed = {"x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "lock_scale", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
         _fields(changes, allowed, "changes")
         previous = deepcopy(node)
         for key, value in changes.items():
@@ -399,8 +423,12 @@ class Store:
             elif key == "shape":
                 if node["type"] != "shape" or value not in ("rectangle", "ellipse", "diamond"):
                     _error("INVALID_NODE", "shape must be rectangle, ellipse, or diamond on a shape node.")
-            elif key in ("color", "fill"):
-                if not isinstance(value, str) or not (re.fullmatch(r"#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})", value) or key == "fill" and value == "transparent"):
+            elif key in ("horizontal_align", "vertical_align"):
+                choices = ("left", "center", "right") if key == "horizontal_align" else ("top", "middle", "bottom")
+                if node["type"] not in ("text", "shape") or value not in choices:
+                    _error("INVALID_NODE", f"{key} must be one of {choices} on a text or shape node.")
+            elif key in ("color", "fill", "font_color", "border_color"):
+                if not isinstance(value, str) or not (re.fullmatch(r"#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})", value) or key in ("fill", "border_color") and value == "transparent"):
                     _error("INVALID_NODE", f"{key} must be a hex color.")
             elif key == "font_family":
                 _string(value, key, 200)
@@ -420,6 +448,12 @@ class Store:
                 if value["x"] + value["width"] > 1.000001 or value["y"] + value["height"] > 1.000001:
                     _error("INVALID_NODE", "Crop must remain within the image.")
             node[key] = deepcopy(value)
+            if key == "color":
+                # Backward-compatible shorthand; new callers can style each channel independently.
+                if "font_color" not in changes:
+                    node["font_color"] = value
+                if "border_color" not in changes:
+                    node["border_color"] = value
         if not creating and node["type"] == "image" and not node["collapsed"] and ("width" in changes or "height" in changes):
             # One dimension can be supplied conveniently by a CLI; two must agree.
             ratio = previous["width"] / previous["height"]

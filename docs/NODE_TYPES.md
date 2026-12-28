@@ -24,7 +24,7 @@ Exact supported formats, formulas, formatting, charts, macros, and other workboo
 
 Show the image and preserve its proportions during resizing. Image nodes only scale content; they do not support changing a viewport independently of scale.
 
-Expose crop through the context menu or an action revealed when selected. Crop is board presentation state and must not modify image bytes. Support a broad range of image formats; the exact list is open. How the universal Lock Scale item is represented for images is also open.
+Expose Crop in the main toolbar when a single expanded image is selected. A crop dialog lets the user drag a region, apply it, cancel, or reset. Persist a normalized source rectangle on the node and render that region; do not write the original image. Crop is undoable. Crop is board presentation state and must not modify image bytes. Support a broad range of image formats; the exact list is open. How the universal Lock Scale item is represented for images is also open.
 
 ## Folders
 
@@ -34,7 +34,7 @@ Show a collapsed node with a folder icon. Folders have no expanded document view
 
 Text nodes resemble Notion or Excalidraw text. Their bounding box grows horizontally with text. Default resizing scales the text. Double click exposes text editing and highlights the existing text for replacement or editing. `Shift+Enter` inserts a line break; `Enter` exits to board focus.
 
-While editing, reveal text controls in the top toolbar, including font family, size, and color. Text changes affect board state only.
+When selected or editing, append controls in the top toolbar for font family, size, independent font/border/fill colors, and horizontal/vertical alignment. Text changes affect board state only.
 
 ## Board-owned shapes
 
@@ -42,7 +42,7 @@ Initially provide square, circle, and diamond tools. In selection mode, expose i
 
 The shape's dimensions do not grow with its text. Text wraps inside the shape and shrinks in font size when necessary to fit. Deleting text allows it to grow again. **Proposed interpretation:** retain a user-chosen font size as the desired size and shrink the effective rendered size only when needed, growing back up to the desired size when space permits. Font limits, padding, and exact fit calculations are open.
 
-Reveal the same top text controls while editing shape text. The text node's Enter behavior has not yet been explicitly extended to shapes; decide this before implementation.
+Reveal the same integrated text controls for shapes. Entering edit mode preserves text alignment and its fitted display position. Font color and border color are independent fields; changing one must not change the other. The text node's Enter behavior has not yet been explicitly extended to shapes; decide this before implementation.
 
 ## Unsupported and missing sources
 

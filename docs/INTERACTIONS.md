@@ -20,6 +20,8 @@ Selection alone never makes typing edit source content. Collapsed nodes have no 
 
 In board focus, dragging on empty canvas draws a selection rectangle. Include a node if and only if its entire bounds are enclosed. Partial overlap is insufficient. Boundary inclusivity and group interactions need a precise implementation decision.
 
+Board dragging and selection must not select browser text or leave blue selection ranges. Text selection is enabled only inside the active editor. Native document preview scrollbars and wheel scrolling operate inside the preview without moving its node; use the file header to drag a preview node.
+
 Two-finger trackpad movement pans; pinching zooms. Pan and zoom change the viewport transform, not node world coordinates. Selected nodes can be dragged to reposition them. Mouse-only pan controls, selection modifiers, and Linux shortcut equivalents remain open.
 
 ## Context menus and grouping
@@ -39,11 +41,17 @@ Use behavior names in code and docs instead of the conflicting original nickname
 | On | Resize viewport | Keep the application's content scale unchanged while changing its visible window; internal layout may reflow |
 | Off | Scale content | Scale the content visually with its surrounding node |
 
-The original prose calls Lock Scale nodes “scaled nodes,” but later reverses the apparent meaning of those names. The table above preserves the explicit explanation of the toggle. Default toggle state and edge-handle behavior are undecided. Images permit only proportional content scaling.
+The original prose calls Lock Scale nodes “scaled nodes,” but later reverses the apparent meaning of those names. The table above preserves the explicit explanation of the toggle. Lock Scale defaults off in the prototype. Images permit only proportional content scaling.
 
-For multi-node corner resizing, transform the selected region as one spatial arrangement. Always preserve the selected region's aspect ratio and keep the opposite corner fixed. Dragging the upper-right corner anchors the lower-left corner. Node positions and dimensions change proportionally relative to that anchor, preserving their arrangement as if attached to a stretched sheet. Do not resize every node about its own center.
+Non-image nodes support independent width and height through corner handles and horizontal/vertical edge resizing. Keep the opposite corner or edge fixed. For multi-node resizing, transform positions and dimensions relative to the shared anchor using the horizontal and vertical scale factors. Images preserve their own proportions: an image-only selection scales proportionally, while images in mixed selections fit proportionally inside their transformed slots. Dragging the upper-right corner anchors the lower-left corner. This supersedes the original requirement that every corner resize preserve the selected region's aspect ratio.
 
 Apply each node's own resize behavior within that group transform. A viewport-resize node changes its window dimensions without changing content scale; a content-scale node scales its content. Mixed selections must retain this distinction. Constraints, minimum dimensions, and auto-collapse behavior during a group gesture need specification.
+
+## Placement and stacking
+
+Clicking the text tool arms a crosshair; the next canvas click places an empty text node and enters editing. Clicking a shape tool arms a crosshair; dragging draws its bounds. Escape cancels the active placement tool. Toolbar clicks alone do not immediately insert nodes.
+
+Right-click actions `Bring forward`, `Send backward`, `Bring to front`, and `Send to back` modify the board's back-to-front node ordering. A multi-selection retains its internal ordering. A step moves each selected run past one neighboring unselected layer, while front/back moves the selection as an ordered set to the relevant extreme. Layer changes are undoable board operations.
 
 ## Collapse and expansion
 

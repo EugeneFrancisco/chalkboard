@@ -16,4 +16,4 @@ chalkboard = "chalkboard.cli:main"
 include = ["chalkboard*"]
 
 [tool.setuptools.package-data]
-chalkboard = ["web/*"]
+chalkboard = ["web/*", "web/icons/*.png", "web/icons/*.md", "web/icons/*.txt"]

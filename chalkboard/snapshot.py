@@ -34,8 +34,10 @@ def render_svg(board):
              f'<title>{escape(board["name"])} — revision {board["revision"]}</title>']
     for index, n in enumerate(nodes):
         nx, ny, w, h = n['x'] * 24, n['y'] * 24, n['width'] * 24, n['height'] * 24
-        color = escape(n.get('color', '#242424'), quote=True)
+        color = escape(n.get('font_color', n.get('color', '#242424')), quote=True)
+        border = escape(n.get('border_color', n.get('color', '#242424') if n['type'] == 'shape' else 'transparent'), quote=True)
         fill = escape(n.get('fill', 'white'), quote=True)
+        stroke_width = n.get('stroke_width', 2)
         source = n.get('source', {})
         missing = source and not source.get('exists', True)
         parts.append(f'<g transform="translate({nx} {ny})">')
@@ -59,18 +61,27 @@ def render_svg(board):
         elif n['type'] == 'shape':
             shape = n.get('shape', 'rectangle')
             if shape == 'ellipse':
-                parts.append(f'<ellipse cx="{w/2}" cy="{h/2}" rx="{max(0,w/2-1)}" ry="{max(0,h/2-1)}" fill="{fill}" stroke="{color}" stroke-width="2"/>')
+                parts.append(f'<ellipse cx="{w/2}" cy="{h/2}" rx="{max(0,w/2-1)}" ry="{max(0,h/2-1)}" fill="{fill}" stroke="{border}" stroke-width="{stroke_width}"/>')
             elif shape == 'diamond':
-                parts.append(f'<polygon points="{w/2},1 {w-1},{h/2} {w/2},{h-1} 1,{h/2}" fill="{fill}" stroke="{color}" stroke-width="2"/>')
+                parts.append(f'<polygon points="{w/2},1 {w-1},{h/2} {w/2},{h-1} 1,{h/2}" fill="{fill}" stroke="{border}" stroke-width="{stroke_width}"/>')
             else:
-                parts.append(f'<rect x="1" y="1" width="{max(0,w-2)}" height="{max(0,h-2)}" fill="{fill}" stroke="{color}" stroke-width="2"/>')
+                parts.append(f'<rect x="1" y="1" width="{max(0,w-2)}" height="{max(0,h-2)}" fill="{fill}" stroke="{border}" stroke-width="{stroke_width}"/>')
+        elif n['type'] == 'text':
+            parts.append(f'<rect x="1" y="1" width="{max(0,w-2)}" height="{max(0,h-2)}" fill="{fill}" stroke="{border}"/>')
         elif n['type'] == 'file':
             parts.append(f'<rect width="{w}" height="{h}" rx="4" fill="#fafafa" stroke="#ddd"/>')
             label = source.get('name', 'File')
         font = n.get('font_size', 24)
         family = escape(n.get('font_family', 'Helvetica, Arial, sans-serif'), quote=True)
-        for line_index, line in enumerate(label.splitlines()):
-            parts.append(f'<text x="8" y="{font * (line_index + 1.2)}" font-family="{family}" font-size="{font}" fill="{color}">{escape(line)}</text>')
+        lines = label.splitlines()
+        horizontal = n.get('horizontal_align', 'center' if n['type'] == 'shape' else 'left')
+        vertical = n.get('vertical_align', 'middle' if n['type'] == 'shape' else 'top')
+        text_x = w / 2 if horizontal == 'center' else w - 8 if horizontal == 'right' else 8
+        anchor = {'left': 'start', 'center': 'middle', 'right': 'end'}[horizontal]
+        total_height = len(lines) * font * 1.28
+        text_y = (h - total_height) / 2 + font if vertical == 'middle' else h - 8 - total_height + font if vertical == 'bottom' else font + 8
+        for line_index, line in enumerate(lines):
+            parts.append(f'<text x="{text_x}" y="{text_y + line_index * font * 1.28}" text-anchor="{anchor}" font-family="{family}" font-size="{font}" fill="{color}">{escape(line)}</text>')
         parts.append('</g></g>')
     parts.append('</svg>')
     return '\n'.join(parts) + '\n'

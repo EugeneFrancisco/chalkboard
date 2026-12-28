@@ -55,3 +55,7 @@ The example workflows in [AGENT_API.md](AGENT_API.md) motivate these integration
 ## Recording decisions
 
 When an open item is resolved, document the decision and rationale in its canonical domain document, then update this file and the overview as needed. Do not treat a proposed architecture or an illustrative API example as an already agreed implementation detail.
+
+## Follow-up interaction decisions (2026-12-28)
+
+The owner superseded universal proportional corner resizing: non-image nodes now resize freely by corner or edge; images retain their proportions. Text and shape tools use click/drag placement, contextual actions share one top toolbar, style channels and alignments are independent, and the picker currently stays within its workspace. See [INTERACTIONS.md](INTERACTIONS.md), [VISUAL_DESIGN.md](VISUAL_DESIGN.md), and [PROTOTYPE.md](PROTOTYPE.md) for current behavior.

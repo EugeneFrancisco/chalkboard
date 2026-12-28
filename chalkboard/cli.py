@@ -77,9 +77,11 @@ def parser():
             item.add_argument('--height', type=float, required=True)
         else:
             item.add_argument('--changes', required=True, help='JSON presentation/content changes')
-    for name in ('remove', 'collapse', 'expand', 'group', 'ungroup'):
+    for name in ('remove', 'collapse', 'expand', 'group', 'ungroup', 'reorder'):
         item = node_command(name)
         item.add_argument('--id', required=True, nargs='+', dest='ids')
+        if name == 'reorder':
+            item.add_argument('--direction', required=True, choices=('up', 'down', 'front', 'back'))
     return root
 
 
@@ -183,7 +185,10 @@ def run(args):
             changes = load_payload(args.changes)
         result = store.command(name, {'op': 'update', 'id': args.id, 'changes': changes})
         return {'node': next(n for n in result['nodes'] if n['id'] == args.id), 'revision': result['revision']}
-    return store.command(name, {'op': args.node_action, 'ids': args.ids})
+    change = {'op': args.node_action, 'ids': args.ids}
+    if args.node_action == 'reorder':
+        change['direction'] = args.direction
+    return store.command(name, change)
 
 
 def main(argv=None):

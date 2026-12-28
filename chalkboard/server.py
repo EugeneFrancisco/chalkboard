@@ -167,10 +167,18 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 return
             if not self.authenticated():
                 raise ChalkboardError('UNAUTHORIZED', 'Open the complete viewer URL printed by chalkboard view.', 401)
-            if path in ('/', '/app.js', '/style.css'):
+            if path in ('/', '/app.js', '/toolbar.js', '/style.css'):
                 asset = WEB / ('index.html' if path == '/' else path[1:])
                 types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'}
                 self.respond(asset.read_bytes(), content_type=types[asset.suffix] + '; charset=utf-8')
+            elif path.startswith('/icons/'):
+                name = path[len('/icons/'):]
+                if '/' in name or not name.endswith('.png') or not name.replace('-', '').replace('_', '').replace('.png', '').isalnum():
+                    raise ChalkboardError('NOT_FOUND', 'Unknown icon.', 404)
+                asset = WEB / 'icons' / name
+                if not asset.is_file():
+                    raise ChalkboardError('NOT_FOUND', 'Unknown icon.', 404)
+                self.respond(asset.read_bytes(), content_type='image/png')
             elif path == '/api/board':
                 self.respond(public_board(self.selected_board(query)))
             elif path == '/api/boards':
@@ -199,7 +207,14 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 else:
                     raise ChalkboardError('UNSUPPORTED_PREVIEW', 'This file type has no preview in the prototype.', 415)
             elif path == '/api/files':
-                directory = Path(query.get('path', [str(self.server.store.root)])[0]).expanduser().resolve()
+                root = self.server.store.root
+                supplied_path = query.get('path', [''])[0]
+                directory = Path(supplied_path).expanduser() if supplied_path else root
+                if not directory.is_absolute():
+                    directory = root / directory
+                directory = directory.resolve()
+                if not directory.is_relative_to(root):
+                    raise ChalkboardError('OUTSIDE_WORKSPACE', 'Browse files inside this Chalkboard directory.', 403)
                 if not directory.is_dir():
                     raise ChalkboardError('NOT_A_DIRECTORY', 'Select an existing directory.', 400)
                 entries = []
@@ -207,11 +222,19 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     if child.name in ('.chalkboard', '.git', '__pycache__'):
                         continue
                     try:
-                        entries.append({'name': child.name, 'path': str(child), 'directory': child.is_dir()})
+                        if child.resolve().is_relative_to(root):
+                            entries.append({'name': child.name, 'path': str(child), 'directory': child.is_dir()})
                     except OSError:
                         continue
                 entries.sort(key=lambda item: (not item['directory'], item['name'].casefold()))
-                self.respond({'path': str(directory), 'parent': str(directory.parent), 'entries': entries[:2000], 'truncated': len(entries) > 2000})
+                breadcrumbs = [{'name': root.name or str(root), 'path': str(root)}]
+                location = root
+                for component in directory.relative_to(root).parts:
+                    location = location / component
+                    breadcrumbs.append({'name': component, 'path': str(location)})
+                self.respond({'root': str(root), 'root_name': root.name or str(root), 'path': str(directory),
+                              'parent': str(directory.parent) if directory != root else None, 'breadcrumbs': breadcrumbs,
+                              'entries': entries[:2000], 'truncated': len(entries) > 2000})
             elif path == '/favicon.ico':
                 self.respond(b'', 204, 'image/x-icon')
             else:
