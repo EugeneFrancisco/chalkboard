@@ -10,7 +10,7 @@ import unittest
 from urllib.parse import quote, urlsplit
 
 from chalkboard.server import ViewerServer
-from chalkboard.store import Store
+from chalkboard.store import ChalkboardError, Store
 
 
 class ServerTests(unittest.TestCase):
@@ -235,6 +235,97 @@ class ServerTests(unittest.TestCase):
         status, _, body = self.request()
         self.assertEqual(status, 503)
         self.assertEqual(body['error']['code'], 'STORAGE_ERROR')
+
+    def test_public_origin_requires_one_exact_https_quick_tunnel_host(self):
+        self.assertIsNone(self.server.public_origin)
+        invalid = (
+            'http://demo.trycloudflare.com', 'https://example.com',
+            'https://trycloudflare.com', 'https://one.two.trycloudflare.com',
+            'https://demo.trycloudflare.com.attacker.example',
+            'https://user:password@demo.trycloudflare.com',
+            'https://demo.trycloudflare.com:443',
+            'https://demo.trycloudflare.com/another-path',
+            'https://demo.trycloudflare.com?token=unexpected',
+            'https://demo.trycloudflare.com#unexpected',
+        )
+        for origin in invalid:
+            with self.subTest(origin=origin):
+                with self.assertRaises(ChalkboardError):
+                    self.server.configure_public_origin(origin)
+                self.assertIsNone(self.server.public_origin)
+        self.server.configure_public_origin('https://demo-123.trycloudflare.com')
+        self.assertEqual(self.server.public_origin, 'https://demo-123.trycloudflare.com')
+
+    def test_tunnel_hostname_is_exact_and_authentication_is_still_required(self):
+        self.server.configure_public_origin('https://demo-123.trycloudflare.com')
+        status, _, body = self.request(headers={'Host': 'demo-123.trycloudflare.com'})
+        self.assertEqual(status, 200)
+        self.assertEqual(body['name'], 'demo')
+        status, _, body = self.request(authenticated=False, headers={'Host': 'demo-123.trycloudflare.com'})
+        self.assertEqual(status, 401)
+        self.assertEqual(body['error']['code'], 'UNAUTHORIZED')
+        for hostname in ('different.trycloudflare.com', 'nested.demo-123.trycloudflare.com',
+                         'demo-123.trycloudflare.com.attacker.example'):
+            with self.subTest(hostname=hostname):
+                status, _, body = self.request(headers={'Host': hostname})
+                self.assertEqual(status, 403)
+                self.assertEqual(body['error']['code'], 'INVALID_HOST')
+
+    def test_tunnel_origin_accepts_only_configured_https_origin_or_local_origin(self):
+        origin = 'https://demo-123.trycloudflare.com'
+        self.server.configure_public_origin(origin)
+        command = {'op': 'describe', 'description': 'over the tunnel'}
+        # Cloudflared rewrites Host to localhost but preserves the browser Origin.
+        status, _, body = self.request('POST', '/api/command', command,
+                                       headers={'Origin': origin})
+        self.assertEqual(status, 200)
+        self.assertEqual(body['description'], 'over the tunnel')
+        status, _, body = self.request('POST', '/api/command', command,
+                                       headers={'Host': 'demo-123.trycloudflare.com', 'Origin': origin})
+        self.assertEqual(status, 200)
+        for invalid in ('http://demo-123.trycloudflare.com', 'https://different.trycloudflare.com',
+                        'https://demo-123.trycloudflare.com.attacker.example', 'null'):
+            with self.subTest(origin=invalid):
+                status, _, body = self.request('POST', '/api/command', command, headers={'Origin': invalid})
+                self.assertEqual(status, 403)
+                self.assertEqual(body['error']['code'], 'INVALID_ORIGIN')
+        status, _, _ = self.request('POST', '/api/command', command, headers={
+            'Origin': 'http://127.0.0.1:' + str(self.server.server_port),
+        })
+        self.assertEqual(status, 200)
+
+    def test_forwarded_headers_cannot_expand_allowed_hosts_or_origins(self):
+        self.server.configure_public_origin('https://demo-123.trycloudflare.com')
+        status, _, body = self.request(headers={
+            'Host': 'attacker.example', 'X-Forwarded-Host': 'demo-123.trycloudflare.com',
+            'X-Forwarded-Proto': 'https',
+        })
+        self.assertEqual(status, 403)
+        self.assertEqual(body['error']['code'], 'INVALID_HOST')
+        status, _, body = self.request('POST', '/api/command', {'op': 'describe', 'description': 'bad'}, headers={
+            'Origin': 'https://attacker.example', 'X-Forwarded-Host': 'attacker.example',
+            'X-Forwarded-Proto': 'https',
+        })
+        self.assertEqual(status, 403)
+        self.assertEqual(body['error']['code'], 'INVALID_ORIGIN')
+        self.assertEqual(self.store.get_board('demo')['description'], '')
+
+    def test_tunnel_bootstrap_sets_secure_cookie_without_changing_local_cookie_behavior(self):
+        bootstrap = '/?' + urlsplit(self.server.url).query
+        _, headers, _ = self.request(path=bootstrap, authenticated=False,
+                                      headers={'X-Forwarded-Proto': 'https'})
+        self.assertNotIn('Secure', headers['Set-Cookie'])
+        self.server.configure_public_origin('https://demo-123.trycloudflare.com')
+        for request_headers in ({'Host': 'demo-123.trycloudflare.com'}, {'X-Forwarded-Proto': 'https'}):
+            with self.subTest(headers=request_headers):
+                status, headers, _ = self.request(path=bootstrap, authenticated=False, headers=request_headers)
+                self.assertEqual(status, 303)
+                self.assertIn('Secure', headers['Set-Cookie'])
+                self.assertIn('HttpOnly', headers['Set-Cookie'])
+                self.assertIn('SameSite=Strict', headers['Set-Cookie'])
+                self.assertNotIn('token=', headers['Location'])
+        _, headers, _ = self.request(path=bootstrap, authenticated=False)
+        self.assertNotIn('Secure', headers['Set-Cookie'])
 
     def test_files_picker_returns_paths_without_importing_file_data(self):
         nested = self.root / 'nested'
