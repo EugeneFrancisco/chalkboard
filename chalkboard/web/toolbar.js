@@ -124,7 +124,7 @@
   for (const button of document.querySelectorAll('[data-vertical-align]')) button.onclick=()=>board.updateSelected({vertical_align:button.dataset.verticalAlign});
   $('zoom-in').onclick = () => board.zoomAt(1.2);
   $('zoom-out').onclick = () => board.zoomAt(1/1.2);
-  $('zoom-level').onclick = () => { const zoom=Number($('zoom-level').textContent.replace('%',''))/100; board.zoomAt(1/zoom); };
+  $('zoom-level').onclick = () => board.resetZoom();
   $('fit').onclick = () => board.fit();
   $('dismiss-help').onclick = () => { $('help').hidden=true; };
   $('board-name').onclick = () => {
