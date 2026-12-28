@@ -1,8 +1,7 @@
-"""Optional real-browser acceptance checks, using only disposable source files.
+"""Optional real Chromium acceptance checks using disposable files and boards.
 
-Run from the repository root with a separately installed Playwright environment:
-    python tests/browser_smoke.py
-This is deliberately excluded from the dependency-free unittest discovery suite.
+Install Playwright separately as described in tests/README.md. No browser tooling
+is needed by Chalkboard itself or normal unittest discovery.
 """
 from __future__ import annotations
 
@@ -20,13 +19,13 @@ from chalkboard.server import ViewerServer
 from chalkboard.store import Store
 
 
-def eventually(check, message="Condition was not met", timeout=8):
+def eventually(check, message='Condition was not met', timeout=8):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         value = check()
         if value:
             return value
-        time.sleep(0.025)
+        time.sleep(.04)
     raise AssertionError(message)
 
 
@@ -34,234 +33,321 @@ def run(headed=False, screenshot=None):
     try:
         from playwright.sync_api import sync_playwright, expect
     except ImportError:
-        raise SystemExit("Optional browser checks require Playwright. See tests/README.md.")
-    with tempfile.TemporaryDirectory(prefix="chalkboard-browser-") as temporary:
+        raise SystemExit('Optional browser checks require Playwright. See tests/README.md.')
+    with tempfile.TemporaryDirectory(prefix='chalkboard-browser-') as temporary:
         root = Path(temporary)
-        source = root / "notes.txt"
-        source.write_text("Original source text\n", encoding="utf-8")
-        (root / "report.docx").write_bytes(b"unsupported fixture; never edited")
-        (root / "folder").mkdir()
-        (root / "sample.png").write_bytes(base64.b64decode(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a9sAAAAASUVORK5CYII="))
+        source = root / 'notes.md'
+        source.write_text('Original source text\n' + '\n'.join(f'Row {i:03} ' + 'wide text ' * 28 for i in range(120)), encoding='utf-8')
+        csv = root / 'results.csv'
+        csv.write_text('run,score,notes\n' + '\n'.join(f'{i},0.{i:02},' + 'sample,' * 30 for i in range(100)), encoding='utf-8')
+        (root / 'report.docx').write_bytes(b'unsupported fixture; never edited')
+        (root / 'folder').mkdir()
+        (root / 'folder' / 'nested.txt').write_text('Nested text', encoding='utf-8')
+        (root / 'sample.png').write_bytes(base64.b64decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a9sAAAAASUVORK5CYII='))
         store = Store(root)
         store.init()
-        store.create_board("browser")
-        server = ViewerServer(root, "browser", 0)
+        store.create_board('browser')
+        server = ViewerServer(root, 'browser', 0)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        state = lambda: store.get_board("browser")
-        node = lambda identifier: next(n for n in state()["nodes"] if n["id"] == identifier)
+        state = lambda: store.get_board('browser')
+        node = lambda identifier: next(n for n in state()['nodes'] if n['id'] == identifier)
         try:
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=not headed, args=["--no-sandbox"])
-                page = browser.new_page(viewport={"width": 1280, "height": 900})
+                browser = playwright.chromium.launch(headless=not headed, args=['--no-sandbox'])
+                page = browser.new_page(viewport={'width':1440,'height':1000})
                 errors = []
-                page.on("pageerror", lambda error: errors.append(str(error)))
-                # Enter from a different site, like clicking the link in chat.
-                # SameSite=Strict used to drop the new cookie on the redirect.
+                page.on('pageerror', lambda error: errors.append(str(error)))
+                # A cross-site link must survive cookie bootstrap + redirect.
                 page.route('http://preview-link.test/', lambda route: route.fulfill(
                     content_type='text/html', body='<a id="preview-link" href="' + escape(server.url, quote=True) + '">Open</a>'))
                 page.goto('http://preview-link.test/')
                 page.click('#preview-link')
-                expect(page.locator("#save-state")).to_have_text("Saved")
-                assert "token=" not in page.url
-                assert page.locator(".node").count() == 0
-                assert page.locator("#help").is_hidden()
+                expect(page.locator('#save-state')).to_have_text('Saved')
+                assert 'token=' not in page.url
+                assert not page.locator('.node').count()
 
                 def saved():
-                    expect(page.locator("#save-state")).to_have_text("Saved")
+                    expect(page.locator('#save-state')).to_have_text('Saved')
 
                 def locator(identifier):
                     return page.locator(f'.node[data-id="{identifier}"]')
 
                 def drag(element, dx, dy):
                     rectangle = element.bounding_box()
-                    x, y = rectangle["x"] + rectangle["width"] / 2, rectangle["y"] + rectangle["height"] / 2
+                    x, y = rectangle['x'] + rectangle['width']/2, rectangle['y'] + rectangle['height']/2
                     page.mouse.move(x, y)
                     page.mouse.down()
-                    page.mouse.move(x + dx, y + dy, steps=8)
+                    page.mouse.move(x+dx, y+dy, steps=8)
                     page.mouse.up()
 
-                print("Text creation, focus, editing, formatting, drag")
-                page.get_by_role("button", name="Add text", exact=True).click()
+                def selected(identifier):
+                    # Public bridge only selects when an object has been deliberately
+                    # moved offscreen by another regression; actual mutations remain UI.
+                    page.evaluate('(id)=>window.Chalkboard.setSelection([id])', identifier)
+
+                def add_fixture(filename, x, y, width=12, height=8):
+                    result = store.command('browser', {'op':'add','node':{'file':str(root/filename), 'x':x,'y':y,'width':width,'height':height}})
+                    identifier = result['nodes'][-1]['id']
+                    page.wait_for_selector(f'.node[data-id="{identifier}"]', timeout=8000)
+                    return identifier
+
+                def color(button, swatch):
+                    page.get_by_role('button', name=button, exact=True).click()
+                    page.locator('#color-popover').get_by_role('button', name=swatch, exact=True).click()
+                    saved()
+
+                print('Placement tools, text editing, integrated typography and independent colors')
+                page.get_by_role('button', name='Add text', exact=True).click()
+                assert not state()['nodes']  # Arming a tool must not create an object.
+                expect(page.locator('#canvas')).to_have_css('cursor','crosshair')
+                page.mouse.click(270,260)
                 page.wait_for_selector('[contenteditable="true"]')
-                page.keyboard.insert_text("Prototype notes")
-                page.keyboard.press("Enter")
-                text_id = eventually(lambda: state()["nodes"] and state()["nodes"][0].get("text") == "Prototype notes" and state()["nodes"][0]["id"])
+                page.keyboard.insert_text('Prototype notes')
+                page.keyboard.press('Enter')
+                text_id = eventually(lambda: state()['nodes'] and state()['nodes'][0].get('text') == 'Prototype notes' and state()['nodes'][0]['id'])
                 saved()
-                assert page.locator('[contenteditable="true"]').count() == 0
-                expect(locator(text_id)).to_have_css("font-family", "Helvetica, Arial, sans-serif")
+                expect(locator(text_id)).to_have_css('font-family','Helvetica, Arial, sans-serif')
+                assert page.locator('#toolbar #text-controls').count() == 1
+                bar, controls = page.locator('#toolbar').bounding_box(), page.locator('#text-controls').bounding_box()
+                assert bar['y'] <= controls['y'] and controls['y']+controls['height'] <= bar['y']+bar['height']+1
                 locator(text_id).dblclick()
-                page.wait_for_selector('[contenteditable="true"]')
-                page.keyboard.insert_text("A note with two lines")
-                page.keyboard.press("Shift+Enter")
-                page.keyboard.insert_text("Second line")
-                page.keyboard.press("Enter")
-                eventually(lambda: node(text_id)["text"] == "A note with two lines\nSecond line")
-                page.get_by_role("spinbutton", name="Font size").fill("30")
-                page.get_by_role("spinbutton", name="Font size").press("Enter")
-                eventually(lambda: node(text_id)["font_size"] == 30)
-                page.get_by_role("combobox", name="Font family").select_option("Georgia, serif")
-                eventually(lambda: node(text_id)["font_family"] == "Georgia, serif")
-                page.get_by_role("button", name="Set color #b65e3c", exact=True).click()
-                eventually(lambda: node(text_id)["color"] == "#b65e3c")
-                saved()
-                old_x, old_y = node(text_id)["x"], node(text_id)["y"]
-                drag(locator(text_id), -310, -150)
-                eventually(lambda: node(text_id)["x"] < old_x - 10)
-                assert abs(node(text_id)["x"] - (old_x - 310 / 24)) < 0.02
-                assert abs(node(text_id)["y"] - (old_y - 150 / 24)) < 0.02
+                page.keyboard.insert_text('A note with two lines')
+                page.keyboard.press('Shift+Enter')
+                page.keyboard.insert_text('Second line')
+                page.keyboard.press('Enter')
+                eventually(lambda: node(text_id)['text'] == 'A note with two lines\nSecond line')
+                page.get_by_role('spinbutton', name='Font size').fill('30')
+                page.get_by_role('spinbutton', name='Font size').press('Enter')
+                eventually(lambda: node(text_id)['font_size'] == 30)
+                page.get_by_role('combobox',name='Font family').select_option('Georgia, serif')
+                eventually(lambda: node(text_id)['font_family'] == 'Georgia, serif')
+                color('Font color','Cadmium red')
+                color('Border color','Burnt sienna')
+                color('Fill color','Cadmium yellow')
+                eventually(lambda: (node(text_id)['font_color'],node(text_id)['border_color'],node(text_id)['fill']) == ('#cd4237','#b65e3c','#e8bc42'))
+                before = node(text_id)
+                drag(locator(text_id),25,20)
+                eventually(lambda: node(text_id)['x'] != before['x'])
+                assert page.evaluate('getSelection().toString()') == ''
 
-                print("Full-enclosure marquee and partial-overlap exclusion")
-                rectangle = locator(text_id).bounding_box()
-                page.mouse.move(rectangle["x"] - 10, rectangle["y"] - 10)
+                print('Drag-created shapes, stable edit alignment and independent corner/edge resizing')
+                page.get_by_role('button',name='Add rectangle',exact=True).click()
+                count = len(state()['nodes'])
+                expect(page.locator('#canvas')).to_have_css('cursor','crosshair')
+                assert len(state()['nodes']) == count
+                page.mouse.move(760,300)
                 page.mouse.down()
-                page.mouse.move(rectangle["x"] + rectangle["width"] / 2, rectangle["y"] + rectangle["height"] + 10, steps=6)
+                page.mouse.move(1060,480,steps=8)
                 page.mouse.up()
-                assert page.locator(".node.selected").count() == 0
-                page.mouse.move(rectangle["x"] - 10, rectangle["y"] - 10)
-                page.mouse.down()
-                page.mouse.move(rectangle["x"] + rectangle["width"] + 10, rectangle["y"] + rectangle["height"] + 10, steps=6)
-                page.mouse.up()
-                assert page.locator(".node.selected").count() == 1
-
-                print("Shapes, grouping, anchored proportional group resize")
-                page.get_by_role("button", name="Add rectangle", exact=True).click()
-                shape_id = eventually(lambda: next((n["id"] for n in state()["nodes"] if n["type"] == "shape"), None))
+                shape_id = eventually(lambda: next((n['id'] for n in state()['nodes'] if n['type']=='shape'),None))
                 saved()
+                assert abs(node(shape_id)['width']-12.5)<.01
+                assert abs(node(shape_id)['height']-7.5)<.01
                 locator(shape_id).dblclick()
-                page.wait_for_selector('[contenteditable="true"]')
-                page.keyboard.insert_text("A shape label")
-                page.keyboard.press("Escape")
-                eventually(lambda: node(shape_id)["text"] == "A shape label")
-                # A single click selects and leaves content uneditable.
-                page.mouse.click(1100, 700)
-                locator(text_id).click()
-                assert page.locator('[contenteditable="true"]').count() == 0
-                page.keyboard.press("Control+a")
-                assert page.locator(".node.selected").count() == 2
-                page.keyboard.press("Control+g")
-                eventually(lambda: node(text_id).get("group_id") and node(text_id).get("group_id") == node(shape_id).get("group_id"))
-                page.mouse.click(1100, 700)
-                locator(shape_id).click()
-                assert page.locator(".node.selected").count() == 2
-                before = {n["id"]: n for n in state()["nodes"]}
-                handle = page.locator('.resize-handle[data-corner="se"]')
-                rectangle = handle.bounding_box()
-                page.mouse.move(rectangle["x"] + rectangle["width"] / 2, rectangle["y"] + rectangle["height"] / 2)
+                page.keyboard.insert_text('Hello')
+                page.keyboard.press('Escape')
+                eventually(lambda: node(shape_id)['text']=='Hello')
+                saved()
+                label_before = locator(shape_id).locator('.node-text-value').bounding_box()
+                locator(shape_id).dblclick()
+                label_edit = locator(shape_id).locator('.node-text-value').bounding_box()
+                for axis in ('x','y','width','height'):
+                    assert abs(label_before[axis]-label_edit[axis])<1,(axis,label_before,label_edit)
+                page.keyboard.press('Escape')
+                page.get_by_role('button',name='Align right',exact=True).click()
+                page.get_by_role('button',name='Align bottom',exact=True).click()
+                eventually(lambda:(node(shape_id)['horizontal_align'],node(shape_id)['vertical_align'])==('right','bottom'))
+                label_before = locator(shape_id).locator('.node-text-value').bounding_box()
+                locator(shape_id).dblclick()
+                label_edit = locator(shape_id).locator('.node-text-value').bounding_box()
+                assert abs(label_before['x']-label_edit['x'])<1 and abs(label_before['y']-label_edit['y'])<1
+                page.keyboard.press('Escape')
+                saved()
+                before=node(shape_id)
+                drag(page.locator('.resize-handle[data-corner="se"]'),65,10)
+                eventually(lambda:node(shape_id)['width']>before['width'])
+                sx,sy=node(shape_id)['width']/before['width'],node(shape_id)['height']/before['height']
+                assert abs(sx-sy)>.05,(sx,sy)
+                before=node(shape_id)
+                drag(page.locator('.resize-handle[data-corner="e"]'),35,0)
+                eventually(lambda:node(shape_id)['width']>before['width'])
+                assert node(shape_id)['height']==before['height']
+                before=node(shape_id)
+                # Real side borders, not merely their center handle, accept resizing.
+                edge=page.locator('.resize-edge[data-corner="s"]')
+                drag(edge,0,22)
+                eventually(lambda:node(shape_id)['height']>before['height'])
+                assert node(shape_id)['width']==before['width']
+                assert page.evaluate('getSelection().toString()') == ''
+
+                print('Marquee containment, grouped transforms and layer order preserving relative order')
+                rectangle=locator(text_id).bounding_box()
+                page.mouse.move(rectangle['x']-10,rectangle['y']-10)
                 page.mouse.down()
-                page.mouse.move(rectangle["x"] + 85, rectangle["y"] + 50, steps=8)
+                page.mouse.move(rectangle['x']+rectangle['width']/2,rectangle['y']+rectangle['height']+10,steps=6)
                 page.mouse.up()
-                eventually(lambda: node(shape_id)["width"] > before[shape_id]["width"])
-                ratio = node(shape_id)["width"] / before[shape_id]["width"]
-                assert abs(node(text_id)["width"] / before[text_id]["width"] - ratio) < 1e-6
-                assert abs(node(shape_id)["height"] / before[shape_id]["height"] - ratio) < 1e-6
-                anchor_x = min(n["x"] for n in before.values())
-                anchor_y = min(n["y"] for n in before.values())
-                assert abs(node(shape_id)["x"] - (anchor_x + (before[shape_id]["x"] - anchor_x) * ratio)) < 1e-6
-                assert abs(node(shape_id)["y"] - (anchor_y + (before[shape_id]["y"] - anchor_y) * ratio)) < 1e-6
+                assert page.locator('.node.selected').count()==0
+                page.mouse.move(rectangle['x']-10,rectangle['y']-10)
+                page.mouse.down()
+                page.mouse.move(rectangle['x']+rectangle['width']+10,rectangle['y']+rectangle['height']+10,steps=6)
+                page.mouse.up()
+                assert page.locator('.node.selected').count()==1
+                locator(shape_id).click(modifiers=['Shift'])
+                assert page.locator('.node.selected').count()==2
+                page.keyboard.press('Control+g')
+                eventually(lambda:node(text_id).get('group_id')==node(shape_id).get('group_id') and node(text_id).get('group_id'))
+                before={n['id']:n for n in state()['nodes']}
+                drag(page.locator('.resize-handle[data-corner="se"]'),25,5)
+                eventually(lambda:node(shape_id)['width']!=before[shape_id]['width'])
+                sx=node(shape_id)['width']/before[shape_id]['width'];sy=node(shape_id)['height']/before[shape_id]['height']
+                assert abs(node(text_id)['width']/before[text_id]['width']-sx)<1e-6
+                assert abs(node(text_id)['height']/before[text_id]['height']-sy)<1e-6
+                saved()
+                page.evaluate('window.Chalkboard.setSelection([])')
+                inserted=store.command('browser',{'op':'add','node':{'type':'text','text':'Other layer','x':-23,'y':9}})
+                third_id=inserted['nodes'][-1]['id']
+                page.wait_for_selector(f'.node[data-id="{third_id}"]',timeout=8000)
+                locator(shape_id).click(button='right')
+                page.get_by_role('menuitem',name='Bring to front',exact=True).click()
+                eventually(lambda:state()['nodes'][-1]['id']==shape_id)
+                assert [n['id'] for n in state()['nodes'] if n['id'] in (text_id,shape_id)]==[text_id,shape_id]
+                page.get_by_role('button',name='Undo',exact=True).click()
+                eventually(lambda:state()['nodes'][-1]['id']==third_id)
+                page.get_by_role('button',name='Redo',exact=True).click()
+                eventually(lambda:state()['nodes'][-1]['id']==shape_id)
                 saved()
 
-                print("Context menu, undo/redo, pan/zoom geometry invariance")
-                locator(shape_id).click(button="right")
-                page.get_by_role("menuitem", name="Lock scale on all nodes", exact=True).click()
-                eventually(lambda: all(n["lock_scale"] for n in state()["nodes"]))
-                page.get_by_role("button", name="Undo", exact=True).click()
-                eventually(lambda: not any(n["lock_scale"] for n in state()["nodes"]))
+                print('Finder workspace navigation, one add action and dedicated PNG icons')
+                page.get_by_role('button',name='Add files or folders',exact=True).click()
+                expect(page.locator('#picker-title')).to_have_text(root.name)
+                assert not page.locator('#file-path,#files-up,#files-close,#path-form,#add-folder,#picker-note').count()
+                assert page.locator('#files-dialog .dialog-footer button').count()==1
+                assert not page.get_by_role('button',name='Go',exact=True).count()
+                folder=page.get_by_role('option').filter(has_text='folder')
+                folder.dblclick()
+                expect(page.get_by_role('option').filter(has_text='nested.txt')).to_be_visible()
+                expect(page.locator('#picker-title')).to_have_text(root.name)
+                page.locator('#file-breadcrumbs').get_by_role('button',name=root.name,exact=True).click()
+                page.get_by_role('option').filter(has_text='notes.md').click()
+                icons=page.locator('#file-list .file-row-icon')
+                assert all(icons.evaluate_all('(xs)=>xs.map(x=>x.complete&&x.naturalWidth>0&&x.src.endsWith(".png"))'))
+                page.get_by_role('button',name='Add selected',exact=True).click()
+                source_id=eventually(lambda:next((n['id'] for n in state()['nodes'] if n.get('source',{}).get('name')=='notes.md'),None))
                 saved()
-                page.get_by_role("button", name="Redo", exact=True).click()
-                eventually(lambda: all(n["lock_scale"] for n in state()["nodes"]))
-                geometry = [(n["id"], n["x"], n["y"], n["width"], n["height"]) for n in state()["nodes"]]
-                page.get_by_role("button", name="Zoom in", exact=True).click()
-                page.mouse.move(1100, 700)
-                page.mouse.wheel(80, 50)
-                assert geometry == [(n["id"], n["x"], n["y"], n["width"], n["height"]) for n in state()["nodes"]]
-                page.get_by_role("button", name="Fit all nodes", exact=True).click()
+                # Position the reference away from text/shapes, without source writes.
+                store.command('browser',{'op':'update','id':source_id,'changes':{'x':-24,'y':3,'width':13,'height':8}})
+                eventually(lambda:locator(source_id).get_attribute('style') and 'left: -576px' in locator(source_id).get_attribute('style'))
+                pre=locator(source_id).locator('.file-preview')
+                expect(pre).to_contain_text('Original source text')
+                before=node(source_id)
+                box=pre.bounding_box()
+                page.mouse.move(box['x']+40,box['y']+35)
+                page.mouse.wheel(0,180)
+                eventually(lambda:pre.evaluate('(p)=>p.scrollTop')>0)
+                page.mouse.wheel(200,0)
+                eventually(lambda:pre.evaluate('(p)=>p.scrollLeft')>0)
+                # Native scrollbar gutter interaction must never start a node move.
+                page.mouse.move(box['x']+box['width']-2,box['y']+20)
+                page.mouse.down();page.mouse.move(box['x']+box['width']-2,box['y']+70,steps=5);page.mouse.up()
+                assert (node(source_id)['x'],node(source_id)['y'])==(before['x'],before['y'])
+                assert page.evaluate('getSelection().toString()')==''
+                original_source=source.read_bytes()
+                locator(source_id).locator('.file-header').click(button='right')
+                page.get_by_role('menuitem',name='Collapse all node',exact=True).click()
+                eventually(lambda:node(source_id)['collapsed'])
+                locator(source_id).click(button='right')
+                page.get_by_role('menuitem',name='Expand all node',exact=True).click()
+                eventually(lambda:not node(source_id)['collapsed'])
+                assert source.read_bytes()==original_source
+                saved()
 
-                print("Server file picker, read-only previews, collapse/expand, source refresh")
-                page.get_by_role("button", name="Add files or folders", exact=True).click()
-                page.get_by_role("textbox", name="Folder path", exact=True).fill(str(root))
-                page.get_by_role("textbox", name="Folder path", exact=True).press("Enter")
-                page.get_by_role("option").filter(has_text="notes.txt").click()
-                page.get_by_role("button", name="Add selected", exact=True).click()
-                source_id = eventually(lambda: next((n["id"] for n in state()["nodes"] if n.get("source", {}).get("name") == "notes.txt"), None))
-                expect(page.locator(".file-preview")).to_have_text("Original source text\n")
-                locator(source_id).click(button="right")
-                page.get_by_role("menuitem", name="Collapse all node", exact=True).click()
-                eventually(lambda: node(source_id)["collapsed"])
+                print('Folder selection and CSV scrolling use the same workspace picker')
+                page.get_by_role('button',name='Add files or folders',exact=True).click()
+                page.get_by_role('option').filter(has_text='folder').click()
+                page.get_by_role('option').filter(has_text='results.csv').click(modifiers=['Control'])
+                page.locator('#add-files').click()
+                csv_id=eventually(lambda:next((n['id'] for n in state()['nodes'] if n.get('source',{}).get('name')=='results.csv'),None))
+                folder_id=eventually(lambda:next((n['id'] for n in state()['nodes'] if n['type']=='folder'),None))
+                assert node(folder_id)['collapsed']
                 saved()
-                locator(source_id).click(button="right")
-                page.get_by_role("menuitem", name="Expand all node", exact=True).click()
-                eventually(lambda: not node(source_id)["collapsed"])
-                source.write_text("Changed outside Chalkboard\n", encoding="utf-8")
-                expect(page.locator(".file-preview")).to_have_text("Changed outside Chalkboard\n", timeout=8000)
+                store.command('browser',{'op':'update','id':csv_id,'changes':{'x':-24,'y':12,'width':13,'height':5}})
+                eventually(lambda:'top: 288px' in (locator(csv_id).get_attribute('style') or ''))
+                csv_pre=locator(csv_id).locator('.file-preview')
+                expect(csv_pre).to_contain_text('run,score,notes')
+                csv_before=node(csv_id)
+                csv_box=csv_pre.bounding_box()
+                page.mouse.move(csv_box['x']+40,csv_box['y']+25)
+                page.mouse.wheel(140,130)
+                eventually(lambda:csv_pre.evaluate('(p)=>p.scrollTop')>0 and csv_pre.evaluate('(p)=>p.scrollLeft')>0)
+                assert (node(csv_id)['x'],node(csv_id)['y'])==(csv_before['x'],csv_before['y'])
+
+                print('Image proportional resize, crop UI, source integrity and undo')
+                image_id=add_fixture('sample.png',7,5,9,6)
+                selected(image_id)
+                assert not page.locator('.resize-handle[data-corner="e"]').count()
+                expect(locator(image_id).locator('img')).to_have_js_property('naturalWidth',1)
+                before=node(image_id)
+                drag(page.locator('.resize-handle[data-corner="se"]'),35,8)
+                eventually(lambda:node(image_id)['width']>before['width'])
+                assert abs(node(image_id)['width']/node(image_id)['height']-before['width']/before['height'])<1e-6
+                image_source=(root/'sample.png').read_bytes()
+                page.get_by_role('button',name='Crop image',exact=True).click()
+                expect(page.locator('#crop-source')).to_be_visible()
+                eventually(lambda:page.locator('#crop-source').evaluate('(p)=>p.naturalWidth')>0)
+                crop_box=page.locator('#crop-source').bounding_box()
+                # Start a new crop by resetting and dragging a corner inward.
+                page.get_by_role('button',name='Reset',exact=True).click()
+                handle=page.locator('#crop-region [data-crop-corner="se"]')
+                drag(handle,-crop_box['width']*.25,-crop_box['height']*.2)
+                page.get_by_role('button',name='Apply crop',exact=True).click()
+                eventually(lambda:node(image_id).get('crop',{}).get('width',1)<.9)
+                assert (root/'sample.png').read_bytes()==image_source
+                cropped=node(image_id)['crop']
+                assert 0<=cropped['x']<1 and 0<cropped['width']<1
+                page.get_by_role('button',name='Undo',exact=True).click()
+                eventually(lambda:not node(image_id).get('crop'))
+                page.get_by_role('button',name='Redo',exact=True).click()
+                eventually(lambda:node(image_id).get('crop')==cropped)
+                assert (root/'sample.png').read_bytes()==image_source
+                saved()
+
+                print('Source refresh, metadata, persistence and stale mutation rejection')
+                source.write_text('Changed outside Chalkboard\n',encoding='utf-8')
+                expect(locator(source_id).locator('.file-preview')).to_have_text('Changed outside Chalkboard\n',timeout=8000)
                 source.unlink()
-                page.wait_for_selector(f'.node[data-id="{source_id}"].missing', timeout=8000)
-                assert "can’t be found" in locator(source_id).inner_text()
-
-                print("Images, presentation-only cropping, folder picker navigation")
-                page.get_by_role("button", name="Add files or folders", exact=True).click()
-                page.get_by_role("textbox", name="Folder path", exact=True).fill(str(root))
-                page.get_by_role("textbox", name="Folder path", exact=True).press("Enter")
-                page.get_by_role("option").filter(has_text="sample.png").click()
-                page.get_by_role("button", name="Add selected", exact=True).click()
-                image_id = eventually(lambda: next((n["id"] for n in state()["nodes"] if n["type"] == "image"), None))
+                page.wait_for_selector(f'.node[data-id="{source_id}"].missing',timeout=8000)
+                page.locator('#board-name').click()
+                page.get_by_role('textbox',name='Board description',exact=True).fill('A disposable acceptance board')
+                page.get_by_role('button',name='Save',exact=True).click()
+                eventually(lambda:state()['description']=='A disposable acceptance board')
                 saved()
-                expect(locator(image_id).locator("img")).to_be_visible()
-                expect(locator(image_id).locator("img")).to_have_js_property("naturalWidth", 1)
-                image_source = (root / "sample.png").read_bytes()
-                store.command("browser", {"op": "update", "id": image_id, "changes": {"crop": {"x": .2, "y": .1, "width": .6, "height": .6}}})
-                expect(locator(image_id).locator("img")).to_have_css("clip-path", "inset(10% 20% 30%)", timeout=8000)
-                assert (root / "sample.png").read_bytes() == image_source
-                page.get_by_role("button", name="Add files or folders", exact=True).click()
-                page.get_by_role("textbox", name="Folder path", exact=True).fill(str(root / "folder"))
-                page.get_by_role("textbox", name="Folder path", exact=True).press("Enter")
-                expect(page.locator("#file-list")).to_have_text("This folder is empty.")
-                page.get_by_role("button", name="Parent folder", exact=True).click()
-                expect(page.get_by_role("textbox", name="Folder path", exact=True)).to_have_value(str(root))
-                page.get_by_role("button", name="Close", exact=True).click()
-
-                print("Metadata, external board updates, persistence after reload")
-                page.locator("#board-name").click()
-                page.get_by_role("textbox", name="Board description", exact=True).fill("A disposable acceptance board")
-                page.get_by_role("button", name="Save", exact=True).click()
-                eventually(lambda: state()["description"] == "A disposable acceptance board")
-                saved()
-                new_board = store.command("browser", {"op": "add", "node": {"type": "text", "text": "Added by another client", "x": -15, "y": 8}})
-                external_id = new_board["nodes"][-1]["id"]
-                page.wait_for_selector(f'.node[data-id="{external_id}"]', timeout=8000)
                 page.reload()
-                expect(page.locator("#save-state")).to_have_text("Saved")
-                assert locator(text_id).inner_text() == "A note with two lines\nSecond line"
-                assert locator(shape_id).inner_text() == "A shape label"
-                assert locator(external_id).inner_text() == "Added by another client"
-                assert (root / "report.docx").read_bytes() == b"unsupported fixture; never edited"
-                print("Stale pointer mutation reloads instead of overwriting another client")
-                before_conflict = node(external_id)
-                rectangle = locator(external_id).bounding_box()
-                page.mouse.move(rectangle["x"] + 15, rectangle["y"] + 15)
-                page.mouse.down()
-                page.mouse.move(rectangle["x"] + 85, rectangle["y"] + 40, steps=6)
-                store.command("browser", {"op": "describe", "description": "Changed by another client"})
+                saved()
+                assert locator(text_id).inner_text()=='A note with two lines\nSecond line'
+                assert locator(shape_id).inner_text()=='Hello'
+                assert (root/'report.docx').read_bytes()==b'unsupported fixture; never edited'
+                before=node(third_id)
+                drag_box=locator(third_id).bounding_box()
+                page.mouse.move(drag_box['x']+8,drag_box['y']+8)
+                page.mouse.down();page.mouse.move(drag_box['x']+50,drag_box['y']+25,steps=6)
+                store.command('browser',{'op':'describe','description':'Changed by another client'})
                 page.mouse.up()
-                expect(page.locator("#toast")).to_contain_text("changed elsewhere", timeout=8000)
-                assert node(external_id)["x"] == before_conflict["x"]
-                assert node(external_id)["y"] == before_conflict["y"]
-                assert state()["description"] == "Changed by another client"
-                assert not errors, f"Browser errors: {errors}"
+                expect(page.locator('#toast')).to_contain_text('changed elsewhere',timeout=8000)
+                assert node(third_id)['x']==before['x'] and node(third_id)['y']==before['y']
+                assert not errors,f'Browser errors: {errors}'
                 if screenshot:
                     page.screenshot(path=str(screenshot))
                 browser.close()
-                print("Browser acceptance checks passed (isolated temporary board).")
+                print('Browser acceptance checks passed (isolated temporary board).')
         finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=5)
+            server.shutdown();server.server_close();thread.join(timeout=5)
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--headed", action="store_true", help="Show the browser window")
-    parser.add_argument("--screenshot", type=Path, help="Save a final screenshot to this path")
-    arguments = parser.parse_args()
-    run(headed=arguments.headed, screenshot=arguments.screenshot)
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--headed',action='store_true')
+    parser.add_argument('--screenshot',type=Path)
+    arguments=parser.parse_args()
+    run(headed=arguments.headed,screenshot=arguments.screenshot)

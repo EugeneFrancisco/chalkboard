@@ -147,6 +147,23 @@ class ServerTests(unittest.TestCase):
         status, _, _ = self.request(path='/../../etc/passwd')
         self.assertEqual(status, 404)
 
+    def test_icon_assets_are_authenticated_pngs_and_cannot_traverse(self):
+        for name in ('folder', 'image', 'word', 'excel', 'text', 'code', 'generic'):
+            with self.subTest(icon=name):
+                status, _, _ = self.request(path='/icons/' + name + '.png', authenticated=False)
+                self.assertEqual(status, 401)
+                status, headers, body = self.request(path='/icons/' + name + '.png')
+                self.assertEqual(status, 200)
+                self.assertEqual(headers['Content-Type'], 'image/png')
+                self.assertTrue(body.startswith(b'\x89PNG\r\n\x1a\n'))
+        for path in ('/icons/../server.py', '/icons/unknown.png', '/icons/folder.png/anything'):
+            status, _, _ = self.request(path=path)
+            self.assertEqual(status, 404)
+        status, headers, body = self.request(path='/toolbar.js')
+        self.assertEqual(status, 200)
+        self.assertTrue(headers['Content-Type'].startswith('text/javascript'))
+        self.assertTrue(body)
+
     def test_commands_persist_through_shared_store_and_reject_stale_state(self):
         revision = self.store.get_board('demo')['revision']
         status, _, body = self.request('POST', '/api/command', {
@@ -341,6 +358,32 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(Path(body['path']), link.resolve())
         self.assertEqual(Path(body['entries'][0]['path']), source.resolve())
+
+    def test_picker_stays_inside_workspace_with_root_breadcrumbs(self):
+        status, _, root = self.request(path='/api/files')
+        self.assertEqual(status, 200)
+        self.assertEqual(root['root'], str(self.root.resolve()))
+        self.assertEqual(root['root_name'], self.root.resolve().name)
+        self.assertIsNone(root['parent'])
+        self.assertEqual(root['breadcrumbs'], [{'name': root['root_name'], 'path': root['root']}])
+        nested = self.root / 'nested'
+        nested.mkdir()
+        status, _, child = self.request(path='/api/files?path=' + quote(str(nested)))
+        self.assertEqual(status, 200)
+        self.assertEqual(child['parent'], root['root'])
+        self.assertEqual(child['breadcrumbs'][-1], {'name': 'nested', 'path': str(nested.resolve())})
+        with tempfile.TemporaryDirectory() as outside:
+            status, _, denied = self.request(path='/api/files?path=' + quote(outside))
+            self.assertEqual(status, 403)
+            self.assertEqual(denied['error']['code'], 'OUTSIDE_WORKSPACE')
+            link = self.root / 'escape'
+            try:
+                link.symlink_to(outside, target_is_directory=True)
+            except OSError:
+                return
+            status, _, denied = self.request(path='/api/files?path=' + quote(str(link)))
+            self.assertEqual(status, 403)
+            self.assertEqual(denied['error']['code'], 'OUTSIDE_WORKSPACE')
 
     def test_files_picker_returns_paths_without_importing_file_data(self):
         nested = self.root / 'nested'

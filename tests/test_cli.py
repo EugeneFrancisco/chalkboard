@@ -83,6 +83,15 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.run_cli('undo', '--board', 'demo')['nodes'][0]['text'], 'Hello')
         self.assertEqual(self.run_cli('redo', '--board', 'demo')['nodes'][0]['text'], 'Updated')
 
+    def test_layer_command_preserves_selected_order_and_undo(self):
+        self.initialize()
+        added = [self.run_cli('nodes', 'add', '--board', 'demo', '--text', label)['node'] for label in 'ABCD']
+        result = self.run_cli('nodes', 'reorder', '--board', 'demo', '--id', added[2]['id'], added[0]['id'],
+                              '--direction', 'front')
+        self.assertEqual(''.join(n['text'] for n in result['nodes']), 'BDAC')
+        restored = self.run_cli('undo', '--board', 'demo')
+        self.assertEqual([n['id'] for n in restored['nodes']], [n['id'] for n in added])
+
     def test_description_and_snapshot_round_trip(self):
         self.initialize()
         self.assertEqual(self.run_cli('describe', '--board', 'demo')['description'], '')

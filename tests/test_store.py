@@ -319,6 +319,60 @@ class StoreTests(unittest.TestCase):
             {'id': second['id'], 'x': 200, 'y': 200, 'width': -1, 'height': 2},
         ]})
 
+    def test_style_channels_are_independent_and_legacy_color_still_works(self):
+        shape = self.command({'op': 'add', 'node': {'type': 'shape', 'text': 'Label'}})['nodes'][-1]
+        changed = self.command({'op': 'update', 'id': shape['id'], 'changes': {
+            'font_color': '#cd4237', 'border_color': '#b65e3c', 'fill': '#e8bc42',
+            'horizontal_align': 'right', 'vertical_align': 'bottom',
+        }})['nodes'][-1]
+        self.assertEqual((changed['font_color'], changed['border_color'], changed['fill']),
+                         ('#cd4237', '#b65e3c', '#e8bc42'))
+        changed = self.command({'op': 'update', 'id': shape['id'], 'changes': {'font_color': '#ffffff'}})['nodes'][-1]
+        self.assertEqual(changed['border_color'], '#b65e3c')
+        self.assertEqual(changed['fill'], '#e8bc42')
+        changed = self.command({'op': 'update', 'id': shape['id'], 'changes': {'color': '#123456'}})['nodes'][-1]
+        self.assertEqual((changed['font_color'], changed['border_color']), ('#123456', '#123456'))
+        self.assertEqual(changed['fill'], '#e8bc42')
+        self.assertEqual((changed['horizontal_align'], changed['vertical_align']), ('right', 'bottom'))
+        self.assertEqual(Store(self.root).get_board('demo')['nodes'][-1], changed)
+
+    def test_style_validation_and_transparency(self):
+        text = self.add_text()
+        self.assertEqual((text['horizontal_align'], text['vertical_align']), ('left', 'top'))
+        updated = self.command({'op': 'update', 'id': text['id'], 'changes': {
+            'border_color': 'transparent', 'fill': 'transparent',
+        }})['nodes'][0]
+        self.assertEqual(updated['border_color'], 'transparent')
+        for changes in ({'font_color': 'transparent'}, {'border_color': 'red'},
+                        {'horizontal_align': 'middle'}, {'vertical_align': 'center'},
+                        {'font_color': None}, {'vertical_align': True}):
+            with self.subTest(changes=changes):
+                self.assert_unchanged_after_error({'op': 'update', 'id': text['id'], 'changes': changes})
+
+    def test_nonimage_resizing_has_independent_width_and_height(self):
+        text = self.add_text(width=10, height=2)
+        updated = self.command({'op': 'update', 'id': text['id'], 'changes': {
+            'width': 4, 'height': 9,
+        }})['nodes'][0]
+        self.assertEqual((updated['width'], updated['height']), (4, 9))
+        self.assertEqual(updated['font_size'], text['font_size'])
+
+    def test_reorder_preserves_relative_order_and_is_undoable(self):
+        for label in 'ABCDE':
+            self.add_text(label)
+        original = self.store.get_board('demo')['nodes']
+        ids = {n['text']: n['id'] for n in original}
+        for direction, expected in [('front', 'ACEBD'), ('back', 'BDACE'),
+                                    ('up', 'ACBED'), ('down', 'BADCE')]:
+            with self.subTest(direction=direction):
+                changed = self.command({'op': 'reorder', 'ids': [ids['D'], ids['B']], 'direction': direction})
+                self.assertEqual(''.join(n['text'] for n in changed['nodes']), expected)
+                self.assertEqual({n['id']: n for n in changed['nodes']}, {n['id']: n for n in original})
+                self.assertEqual(self.command({'op': 'undo'})['nodes'], original)
+                self.assertEqual(self.command({'op': 'redo'})['nodes'], changed['nodes'])
+                self.command({'op': 'undo'})
+        self.assert_unchanged_after_error({'op': 'reorder', 'ids': [ids['A']], 'direction': 'sideways'})
+
     def test_concurrent_writers_do_not_lose_committed_nodes(self):
         def add(index):
             return Store(self.root).command('demo', {'op': 'add', 'node': {
