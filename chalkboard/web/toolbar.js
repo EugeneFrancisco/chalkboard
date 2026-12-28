@@ -210,8 +210,8 @@
   $('file-tool').onclick=()=>openFiles();
   document.addEventListener('chalkboard:open-files',event=>openFiles(event.detail?.path||''));
   $('add-files').onclick=()=>{
-    const paths=[...(picker?.selected||[])];if(!paths.length)return;
-    $('files-dialog').close();board.addPaths(paths);
+    const entries=picker?.data?.entries.filter(entry=>picker.selected.has(entry.path))||[];if(!entries.length)return;
+    $('files-dialog').close();board.addPaths(entries);
   };
   $('files-dialog').addEventListener('close',()=>{if(suspendedCloses){suspendedCloses--;return;}pickerRequest++;picker=null;});
 
@@ -248,6 +248,7 @@
   document.addEventListener('pointerup',event=>{finishPickerDrag(event);if(suppressPickerClick){clearTimeout(pickerClickTimer);pickerClickTimer=setTimeout(()=>{suppressPickerClick=false;},300);}},true);
   document.addEventListener('click',event=>{if(suppressPickerClick){suppressPickerClick=false;event.preventDefault();event.stopImmediatePropagation();}},true);
   document.addEventListener('pointercancel',event=>finishPickerDrag(event,true),true);
+  window.addEventListener('blur',()=>{if(pickerDrag)finishPickerDrag(null,true);});
 
   function cropPoint(event) {
     const rect=$('crop-source').getBoundingClientRect();
@@ -290,12 +291,13 @@
     overlay.append(image,mask,region);$('world').append(overlay);
     crop={id:node.id,value:{...(node.crop||{x:0,y:0,width:1,height:1})},gesture:null,shade};$('canvas').classList.add('crop-active');board.interactionLocked=true;
     image.onload=()=>requestAnimationFrame(drawCrop);image.onerror=()=>{board.toast('The image could not be loaded.');endCrop();};
-    image.src=board.apiURL('/api/source',{id:node.id,revision:node.source?.version||''});
+    image.src=node.source?.pending?board.apiURL('/api/file-preview',{path:node.source.path}):board.apiURL('/api/source',{id:node.id,revision:node.source?.version||''});
     overlay.addEventListener('pointerdown',event=>{
       if(!crop||event.button!==0||!image.naturalWidth)return;
       event.preventDefault();event.stopPropagation();
-      const rect=image.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)return;
-      const point=cropPoint(event),corner=event.target.dataset.cropCorner;
+      const rect=image.getBoundingClientRect(),corner=event.target.closest('[data-crop-corner]')?.dataset.cropCorner;
+      if(!corner&&(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom))return;
+      const point=cropPoint(event);
       const full=crop.value.x===0&&crop.value.y===0&&crop.value.width===1&&crop.value.height===1;
       crop.gesture={start:point,original:{...crop.value},mode:corner?'resize':!full&&event.target.closest('#crop-region')?'move':'new',corner};
       if(crop.gesture.mode==='new')crop.value={x:point.x,y:point.y,width:.001,height:.001};

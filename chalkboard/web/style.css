@@ -81,7 +81,10 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 .palette-swatch { min-width: 25px; width: 25px; height: 25px; padding: 0; background: var(--swatch-color); border: 1px solid #0002; border-radius: 5px; }
 .palette-swatch:hover { background: var(--swatch-color); outline: 2px solid #c7d6c5; outline-offset: 1px; }
 .palette-swatch[aria-pressed=true] { background: var(--swatch-color); outline: 2px solid #799879; outline-offset: 2px; }
-.palette-swatch.transparent-swatch:hover, .palette-swatch.transparent-swatch[aria-pressed=true] { background-color: #fff; }
+.palette-swatch.transparent-swatch, .palette-swatch.transparent-swatch:hover, .palette-swatch.transparent-swatch[aria-pressed=true] {
+  background: linear-gradient(45deg, #e7ebe5 25%, transparent 25%, transparent 75%, #e7ebe5 75%), linear-gradient(45deg, #e7ebe5 25%, #fff 25%, #fff 75%, #e7ebe5 75%);
+  background-size: 8px 8px; background-position: 0 0, 4px 4px;
+}
 #board-meta { position: fixed; left: 23px; bottom: 24px; display: flex; align-items: center; gap: 8px; z-index: 10; color: #929990; font-size: 11px; }
 #board-name { font-size: 12px; color: #657060; min-height: 24px; height: auto; padding: 3px 5px; margin-left: -5px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 #save-state:before { content: '·'; margin-right: 8px; color: #b9c0b6; }
@@ -107,7 +110,7 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 .node.file .node-content, .node.folder .node-content, .node.collapsed .node-content { border: 1px solid #e4e8df; background: #fff; border-radius: 7px; box-shadow: 0 2px 6px #29382406; }
 .file-header { height: 35px; display: flex; align-items: center; gap: 9px; padding: 0 12px; color: #646e60; font-size: 12px; border-bottom: 1px solid #e9ece5; overflow: hidden; white-space: nowrap; }
 .file-header span:last-child { overflow: hidden; text-overflow: ellipsis; }
-.file-icon { width: 20px; height: 20px; object-fit: contain; flex: none; pointer-events: none; }
+.file-icon, .node.image img.file-icon { width: 20px; height: 20px; object-fit: contain; flex: none; pointer-events: none; }
 .file-preview { margin: 0; padding: 14px; font-family: monospace; line-height: 1.55; color: #5a6354; white-space: pre; overflow: auto; width: 100%; height: calc(100% - 2.9em); -webkit-user-select: none; user-select: none; pointer-events: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
 .node.file .file-header, .node.folder .file-header, .node.collapsed .file-header { font-size: .5em; }
 .node.file .file-preview { font-size: .5em; }
