@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 from pathlib import Path
 import sys
 
@@ -110,9 +111,12 @@ def run(args):
         from .server import public_board
         board = public_board(store.get_board(name))
         if args.output:
-            output = Path(args.output).expanduser().resolve()
+            requested_output = Path(args.output).expanduser()
+            if requested_output.is_symlink():
+                raise ChalkboardError('INVALID_OUTPUT', 'Snapshot output cannot be a symbolic link.')
+            output = requested_output.resolve()
             # Snapshots may contain previews; never put them in the source-reference store.
-            if store.root / '.chalkboard' in output.parents:
+            if (store.root / '.chalkboard').resolve() in output.parents:
                 raise ChalkboardError('INVALID_OUTPUT', 'Save snapshots outside .chalkboard/.')
             if output.suffix.lower() == '.svg':
                 from .snapshot import render_svg
@@ -177,9 +181,9 @@ def main(argv=None):
             else:
                 print(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))
         return 0
-    except (ChalkboardError, OSError) as exc:
-        code = getattr(exc, 'code', 'IO_ERROR')
-        message = getattr(exc, 'message', str(exc))
+    except (ChalkboardError, OSError, sqlite3.Error) as exc:
+        code = getattr(exc, 'code', 'STORAGE_ERROR' if isinstance(exc, sqlite3.Error) else 'IO_ERROR')
+        message = 'Board storage could not be read or committed.' if isinstance(exc, sqlite3.Error) else getattr(exc, 'message', str(exc))
         if getattr(args, 'json', False):
             print(json.dumps({'ok': False, 'error': {'code': code, 'message': message}}))
         else:

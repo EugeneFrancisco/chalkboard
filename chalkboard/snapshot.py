@@ -2,13 +2,22 @@
 from __future__ import annotations
 
 import base64
-from html import escape
+from html import escape as html_escape
 from pathlib import Path
+import re
+
+
+def escape(text, quote=True):
+    clean = re.sub(r"[^\x09\x0A\x0D\x20-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]", "", str(text))
+    return html_escape(clean, quote=quote)
 
 
 def render_svg(board):
-    from .server import IMAGE_TYPES
+    from .server import IMAGE_TYPES, preview_bytes
+    from .store import ChalkboardError
     nodes = board['nodes']
+    if any(n.get('crop') for n in nodes):
+        raise ChalkboardError('UNSUPPORTED_SNAPSHOT', 'SVG export of cropped images is not supported yet; use a structural JSON snapshot.')
     if nodes:
         left = min(n['x'] for n in nodes) - 2
         top = min(n['y'] for n in nodes) - 2
@@ -39,7 +48,10 @@ def render_svg(board):
             path = Path(source['path'])
             try:
                 if path.stat().st_size <= 32 * 1024 * 1024:
-                    data = base64.b64encode(path.read_bytes()).decode('ascii')
+                    raw = preview_bytes(path, 32 * 1024 * 1024)
+                    if len(raw) > 32 * 1024 * 1024:
+                        raise ChalkboardError('SOURCE_TOO_LARGE', 'Image snapshot is limited to 32 MB.')
+                    data = base64.b64encode(raw).decode('ascii')
                     mime = IMAGE_TYPES.get(path.suffix.lower(), 'image/png')
                     parts.append(f'<image width="{w}" height="{h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:{mime};base64,{data}"/>')
             except OSError:

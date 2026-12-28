@@ -31,7 +31,7 @@ The authenticated file picker can browse readable server directories, including 
 
 `GET /api/board?board=NAME` returns full committed state with source availability/version annotations. `POST /api/command?board=NAME` accepts the shared command object. The CLI `command` accepts a JSON argument, `@file`, or `-` for stdin. Supported operations are `add`, `update`, `transform`, `remove`, `group`, `ungroup`, `collapse`, `expand`, `describe`, `undo`, `redo`, and `batch`. Batches permit 1–500 ordered commands; nested batches and history operations inside batches are rejected. Generated node IDs are available in the resulting state; dependent references to newly created IDs within one batch are not supported.
 
-Structural snapshots contain full persisted board state, geometry conventions, and current source availability. Selection, focus, and camera are viewer-local and are not persisted. Visual SVG snapshots fit all nodes and provide an approximate static rendering; they do not capture live editors or text file preview contents and currently do not reproduce image crop or shape text wrapping. They may embed referenced raster images in the user-requested output, which must be outside `.chalkboard/`. Snapshot commands refuse existing output paths and current board source paths. PNG capture is deferred.
+Structural snapshots contain full persisted board state, geometry conventions, and current source availability. Selection, focus, and camera are viewer-local and are not persisted. Visual SVG snapshots fit all nodes and provide an approximate static rendering; they do not capture live editors or text file preview contents and currently do not reproduce shape text wrapping; exports containing cropped images are explicitly refused. They may embed referenced raster images in the user-requested output, which must be outside `.chalkboard/`. Snapshot commands refuse existing output paths and current board source paths. PNG capture is deferred.
 
 ## Limits and follow-up
 
@@ -39,6 +39,6 @@ Safe writable Word/Excel integration requires selecting document engines and ver
 
 The viewer supports trackpad and mouse input with browser APIs. Actual Safari/macOS trackpad behavior needs the owner's validation. System font fallbacks are used; Excalifont assets and Helvetica redistribution are deferred. There is no native desktop file picker and browser file drops do not upload files or provide trustworthy server paths.
 
-Image crop data can be set through `nodes update --changes` using normalized `crop: {x,y,width,height}`. Crop affects board presentation only. Check the viewer context menu for the available crop interaction; the SVG export remains approximate.
+Image crop data can be set through `nodes update --changes` using normalized `crop: {x,y,width,height}`. The viewer clips the image to that region without changing node bounds or source data; there is no crop UI yet, and the SVG export refuses cropped images to avoid exposing hidden image regions.
 
 Undo history stores complete board states up to a limit. This is deliberately simple for a small prototype; large-board memory, storage, and latency budgets are not yet established. Autosaving local board changes uses optimistic UI updates with backend acknowledgments; unsuccessful commands display an error and reconcile with the committed board.

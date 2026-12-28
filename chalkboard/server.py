@@ -5,6 +5,9 @@ import copy
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
+import sqlite3
+import stat
 from pathlib import Path
 import secrets
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -23,10 +26,11 @@ def source_info(node):
     path = Path(source['path'])
     info = {**source, 'exists': False, 'kind': 'file', 'size': 0, 'version': 'missing'}
     try:
-        stat = path.stat()
-        info.update(exists=True, size=stat.st_size, modified=stat.st_mtime,
-                    version=f'{stat.st_mtime_ns}-{stat.st_size}-{stat.st_ino}')
-        info['kind'] = ('folder' if path.is_dir() else 'image' if path.suffix.lower() in IMAGE_TYPES else
+        status = path.stat()
+        info.update(exists=True, size=status.st_size, modified=status.st_mtime,
+                    version=f'{status.st_mtime_ns}-{status.st_size}-{status.st_ino}')
+        info['kind'] = ('folder' if stat.S_ISDIR(status.st_mode) else 'special' if not stat.S_ISREG(status.st_mode) else
+                        'image' if path.suffix.lower() in IMAGE_TYPES else
                         'text' if (path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES) else 'file')
     except (OSError, ValueError):
         pass
@@ -40,6 +44,24 @@ def public_board(board):
             node['source'] = source_info(node)
     board['coordinates'] = {'unit': 'lattice', 'pixels_per_unit': 24, 'anchor': 'top-left', 'x_direction': 'right', 'y_direction': 'down', 'infinite': True}
     return board
+
+
+def secure_equal(value, expected):
+    if not isinstance(value, str):
+        return False
+    try:
+        return secrets.compare_digest(value.encode('utf-8'), expected.encode('utf-8'))
+    except UnicodeError:
+        return False
+
+
+def preview_bytes(path, limit):
+    # O_NONBLOCK closes the stat/open FIFO race on platforms with special files.
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0))
+    with os.fdopen(descriptor, 'rb') as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ChalkboardError('UNSUPPORTED_PREVIEW', 'Only regular files can be previewed.', 415)
+        return stream.read(limit + 1)
 
 
 class ViewerServer(ThreadingHTTPServer):
@@ -105,7 +127,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return False
         value = cookie.get(self.server.cookie_name)
         bearer = self.headers.get('Authorization', '')
-        return (value is not None and secrets.compare_digest(value.value, self.server.token)) or secrets.compare_digest(bearer, 'Bearer ' + self.server.token)
+        return (value is not None and secure_equal(value.value, self.server.token)) or secure_equal(bearer, 'Bearer ' + self.server.token)
 
     def selected_board(self, query):
         return self.server.store.get_board(query.get('board', [self.server.board])[0])
@@ -122,7 +144,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
         try:
             path, query = self.request_context()
             if path == '/' and 'token' in query:
-                if not secrets.compare_digest(query['token'][0], self.server.token):
+                if not secure_equal(query['token'][0], self.server.token):
                     raise ChalkboardError('UNAUTHORIZED', 'Open the complete viewer URL printed by chalkboard view.', 401)
                 location = '/?' + urlencode({'board': query.get('board', [self.server.board])[0]})
                 self.respond(b'', 303, headers={'Location': location, 'Set-Cookie': f'{self.server.cookie_name}={self.server.token}; HttpOnly; SameSite=Strict; Path=/'})
@@ -148,10 +170,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 if info['kind'] == 'image':
                     if info['size'] > 32 * 1024 * 1024:
                         raise ChalkboardError('SOURCE_TOO_LARGE', 'Image preview is limited to 32 MB.', 413)
-                    self.respond(source.read_bytes(), content_type=IMAGE_TYPES[source.suffix.lower()])
+                    data = preview_bytes(source, 32 * 1024 * 1024)
+                    if len(data) > 32 * 1024 * 1024:
+                        raise ChalkboardError('SOURCE_TOO_LARGE', 'Image preview is limited to 32 MB.', 413)
+                    self.respond(data, content_type=IMAGE_TYPES[source.suffix.lower()])
                 elif info['kind'] == 'text':
-                    with source.open('rb') as stream:
-                        data = stream.read(1024 * 1024 + 1)
+                    data = preview_bytes(source, 1024 * 1024)
                     text = data[:1024 * 1024].decode('utf-8', errors='replace')
                     if len(data) > 1024 * 1024:
                         text += '\n\n[Preview truncated at 1 MB]'
@@ -178,6 +202,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self.error('NOT_FOUND', 'This endpoint does not exist.', 404)
         except ChalkboardError as exc:
             self.error(exc.code, exc.message, exc.status)
+        except sqlite3.Error:
+            self.error('STORAGE_ERROR', 'Board storage could not be read or committed.', 503)
         except (OSError, ValueError) as exc:
             self.error('IO_ERROR', str(exc), 400)
 
@@ -211,6 +237,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.respond(public_board(result))
         except ChalkboardError as exc:
             self.error(exc.code, exc.message, exc.status)
+        except sqlite3.Error:
+            self.error('STORAGE_ERROR', 'Board storage could not be read or committed.', 503)
         except (OSError, ValueError) as exc:
             self.error('IO_ERROR', str(exc), 400)
 
