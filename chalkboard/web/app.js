@@ -109,7 +109,6 @@
     const zoom = Math.min(1.5, Math.max(.12, Math.min((innerWidth - 180) / (b.width * UNIT), (innerHeight - 210) / (b.height * UNIT))));
     camera = {x: innerWidth / 2 - (b.x + b.width / 2) * UNIT * zoom, y: (innerHeight + 40) / 2 - (b.y + b.height / 2) * UNIT * zoom, zoom}; view();renderSelection();
   }
-  function icon(node) { return node.type === 'folder' ? '▱' : node.type === 'image' ? '▧' : /\.xlsx?$/i.test(node.source?.name || '') ? '▦' : /\.docx?$/i.test(node.source?.name || '') ? '▤' : '▥'; }
   function sourceMissing(node) { return node.source && node.source.exists === false; }
   function isPreview(node) { return node.source?.kind === 'text' || textExtensions.test(node.source?.name || ''); }
   function canExpand(node) { return !!node.collapsed && (node.expandable === true || node.type === 'image' || (node.type === 'file' && isPreview(node))); }
@@ -154,7 +153,7 @@
     if (sourceMissing(node)) { content.textContent = `${node.source.name} can’t be found.`; }
     else if (node.collapsed || node.type === 'folder') {
       const header = document.createElement('div'); header.className = 'file-header';
-      const glyph=document.createElement('img');glyph.className='file-icon';glyph.alt='';glyph.draggable=false;const kind=node.type==='folder'?'folder':node.type==='image'?'image':/\.docx?$/i.test(node.source?.name || '')?'word':/\.xlsx?$/i.test(node.source?.name || '')?'excel':isPreview(node)?'text':'generic';glyph.src=`/icons/${kind}.png`;
+      const glyph=document.createElement('img');glyph.className='file-icon';glyph.alt='';glyph.draggable=false;const kind=node.type==='folder'?'folder':node.type==='image'?'image':/\.docx?$/i.test(node.source?.name || '')?'word':/\.xlsx?$/i.test(node.source?.name || '')?'excel':isPreview(node)?'text':'generic';glyph.src=window.Chalkboard?.fileIcon?window.Chalkboard.fileIcon(node.source?.name || '',node.type):`/icons/${kind}.png`;
       const label=document.createElement('span'); label.textContent=node.source?.name || 'File'; header.append(glyph,label); content.append(header);
     } else if (node.type === 'text') {
       content.style.background=node.fill || 'transparent';content.style.border=`${node.stroke_width || 0}px solid ${node.border_color || 'transparent'}`;textContent(node,content);
@@ -168,7 +167,7 @@
       image.onerror = () => { if (image.isConnected) { content.textContent = 'Image unavailable'; content.classList.add('node-placeholder'); } };
     } else {
       const header = document.createElement('div'); header.className = 'file-header';
-      const glyph=document.createElement('img');glyph.className='file-icon';glyph.alt='';glyph.draggable=false;const kind=node.type==='folder'?'folder':node.type==='image'?'image':/\.docx?$/i.test(node.source?.name || '')?'word':/\.xlsx?$/i.test(node.source?.name || '')?'excel':isPreview(node)?'text':'generic';glyph.src=`/icons/${kind}.png`;
+      const glyph=document.createElement('img');glyph.className='file-icon';glyph.alt='';glyph.draggable=false;const kind=node.type==='folder'?'folder':node.type==='image'?'image':/\.docx?$/i.test(node.source?.name || '')?'word':/\.xlsx?$/i.test(node.source?.name || '')?'excel':isPreview(node)?'text':'generic';glyph.src=window.Chalkboard?.fileIcon?window.Chalkboard.fileIcon(node.source?.name || '',node.type):`/icons/${kind}.png`;
       const label=document.createElement('span'); label.textContent=node.source?.name || 'File'; header.append(glyph,label); content.append(header);
       const pre=document.createElement('pre'); pre.className='file-preview'; content.append(pre);
       if (isPreview(node)) loadPreview(node, pre); else pre.textContent='Preview unavailable';
@@ -205,9 +204,21 @@
     if (!b || editing) return;
     Object.assign(box.style, {left:`${b.x*UNIT-4}px`,top:`${b.y*UNIT-4}px`,width:`${b.width*UNIT+8}px`,height:`${b.height*UNIT+8}px`,borderWidth:`${1/camera.zoom}px`});
     box.replaceChildren();
+    // The whole selected border is a resize target, rather than only a tiny
+    // midpoint handle. Image selections retain proportional corner handles.
+    if (!selected().every(n=>n.type==='image')) for (const edge of ['n','e','s','w']) {
+      const target=document.createElement('div');target.className='resize-edge';target.dataset.corner=edge;
+      const vertical=edge==='e'||edge==='w',thickness=8/camera.zoom;
+      Object.assign(target.style,{position:'absolute',pointerEvents:'auto',zIndex:'1',
+        cursor:vertical?'ew-resize':'ns-resize',width:vertical?`${thickness}px`:'100%',
+        height:vertical?'100%':`${thickness}px`,left:edge==='e'?'100%':'0',
+        top:edge==='s'?'100%':'0',transform:vertical?'translateX(-50%)':'translateY(-50%)'});
+      box.append(target);
+    }
     for (const corner of (selected().every(n=>n.type==='image')?['nw','ne','sw','se']:['nw','n','ne','e','se','s','sw','w'])) {
       const handle = document.createElement('div'); handle.className='resize-handle'; handle.dataset.corner=corner;
       handle.style.left=corner.includes('w')?'0':corner.includes('e')?'100%':'50%';handle.style.top=corner.includes('n')?'0':corner.includes('s')?'100%':'50%';handle.style.cursor=corner==='n'||corner==='s'?'ns-resize':corner==='e'||corner==='w'?'ew-resize':corner==='nw'||corner==='se'?'nwse-resize':'nesw-resize';
+      handle.style.zIndex='2';
       handle.style.width=handle.style.height=`${8/camera.zoom}px`; handle.style.borderWidth=`${1/camera.zoom}px`;
       box.append(handle);
     }
@@ -268,12 +279,12 @@
   canvas.addEventListener('pointerdown', event => {
     if(event.button===2)return;
     hideMenu();
-    if(event.target.closest('.file-preview')){const file=event.target.closest('.node');if(file&&!selection.has(file.dataset.id))setSelection([file.dataset.id]);return;}
+    if(event.target.closest('.file-preview')){finishEdit();window.getSelection()?.removeAllRanges();const file=event.target.closest('.node');if(file&&!selection.has(file.dataset.id))setSelection([file.dataset.id]);return;}
     const nodeElement=event.target.closest('.node'), node=nodeElement&&nodeById(nodeElement.dataset.id);
     if(editing&&node?.id===editing.id)return;
     finishEdit();
     event.preventDefault();window.getSelection()?.removeAllRanges();canvas.focus({preventScroll:true});
-    const point=worldPoint(event), handle=event.target.closest('.resize-handle');
+    const point=worldPoint(event), handle=event.target.closest('.resize-handle,.resize-edge');
     if(activeTool&&event.button===0){if(activeTool==='text'){add('text',point);return;}gesture={type:'create',tool:activeTool,start:point,screen:{x:event.clientX,y:event.clientY},moved:false};}
     else if(handle){event.preventDefault();gesture={type:'resize',corner:handle.dataset.corner,start:point,bounds:bounds(),nodes:selected().map(n=>({...n})),moved:false};}
     else if(event.button===1||spaceHeld){event.preventDefault();gesture={type:'pan',start:{x:event.clientX,y:event.clientY},camera:{...camera},moved:false};canvas.classList.add('panning');}
@@ -323,6 +334,12 @@
     if(g.moved&&['move','resize'].includes(g.type))command({op:'transform',nodes:g.nodes.map(old=>{const n=nodeById(old.id);const value={id:n.id,x:n.x,y:n.y,width:n.width,height:n.height};if(n.font_size!==old.font_size)value.font_size=n.font_size;return value;})});
     renderSelection();
   }
+  canvas.addEventListener('selectstart',event=>{
+    if(!editing || !event.target.closest('[contenteditable="true"]'))event.preventDefault();
+  });
+  canvas.addEventListener('dragstart',event=>{
+    if(!editing || !event.target.closest('[contenteditable="true"]'))event.preventDefault();
+  });
   canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',event=>endGesture(event,true));
   canvas.addEventListener('dblclick',event=>{const el=event.target.closest('.node');if(!el)return;const n=nodeById(el.dataset.id);if(n.type==='folder')document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:n.source.path,folderContents:true}}));else startEdit(n.id);});
   canvas.addEventListener('wheel',event=>{
@@ -366,7 +383,7 @@
   document.addEventListener('keydown',event=>{
     const target=event.target,formTarget=target.matches('input,textarea,select')||target.isContentEditable;
     if(editing){if(event.key==='Escape'||(event.key==='Enter'&&!event.shiftKey&&nodeById(editing.id)?.type==='text')){event.preventDefault();finishEdit();canvas.focus();}return;}
-    if(formTarget||$('files-dialog').open||$('description-dialog').open)return;
+    if(formTarget||document.querySelector('dialog[open]'))return;
     if(event.key==='Escape'){hideMenu();setTool(null);if(gesture)endGesture(event,true);else setSelection([]);return;}
     if(event.code==='Space'){event.preventDefault();spaceHeld=true;canvas.style.cursor='grab';return;}
     if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='z'){event.preventDefault();command({op:event.shiftKey?'redo':'undo'});return;}
@@ -382,7 +399,7 @@
   window.addEventListener('resize',()=>{view();renderSelection();});
   window.addEventListener('beforeunload',event=>{if(pending||editing){event.preventDefault();event.returnValue='';}});
   setInterval(async()=>{
-    if(pending||gesture||editing||polling||$('files-dialog').open||$('description-dialog').open)return;
+    if(pending||gesture||editing||polling||document.querySelector('dialog[open]'))return;
     polling=true;
     try{
       const next=await api('/api/board');
