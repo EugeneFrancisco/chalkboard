@@ -1,0 +1,88 @@
+# Testing strategy and acceptance criteria
+
+## Status and responsibilities
+
+This is the intended test plan, not a record of executed tests. No implementation or test framework exists yet. Coding and testing agents should use the domain specifications to define expected behavior, and consult [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) rather than inventing expected behavior for unresolved cases.
+
+Keep test code and fixtures separate from shipped product code and `.chalkboard/` bundles. Use isolated fake directories. Most board-state and command tests can use in-memory fake filesystem records; actual temporary files are necessary for atomic writes, filesystem events, renames, and document fidelity. Never use a developer's real files as writable fixtures.
+
+## Test layers
+
+| Layer | Main purpose |
+| --- | --- |
+| Model/unit | Geometry, selection, groups, capability eligibility, focus routing, command validation |
+| Persistence/service | Board revisions, commit recovery, metadata, source identity, conflicts, shared references |
+| CLI/API integration | Shared command behavior, JSON results, errors, batch rules, board targeting |
+| Viewer interaction | Mouse/trackpad gestures, selection versus editing, toolbar/context menus, text controls |
+| Adapter/fidelity | Accurate rendering, supported edits, preservation of unrelated source features |
+| Platform/performance | macOS/Linux filesystem and input behavior, dependency/font availability, responsiveness |
+
+Avoid tests that merely repeat implementation details. Assert user-visible behavior and integrity properties.
+
+## Board geometry and input
+
+- Initial camera centers at the origin, x increases right, and y increases down. Pan/zoom leave world node geometry unchanged.
+- A marquee includes fully enclosed nodes and excludes partial overlap. Cover negative coordinates and, after a decision, exact-boundary cases.
+- Single click selects without editing; double click edits; Escape/outside click returns to board focus.
+- Board and editor undo route correctly, including edits to board-owned text and shapes once history behavior is decided.
+- Dragging selected nodes moves the intended selection; group member selection selects the entire group.
+- A corner resize preserves the selection aspect ratio and opposite anchor, transforming node positions along with dimensions.
+- Mixed selections respect each node's content-scale or viewport-resize mode. Images preserve proportions.
+- Multi-selection menus show the union of actions, accurate eligible counts, and mutations only to eligible nodes.
+
+## Collapse and special presentation
+
+- Explicit collapse and expand preserve center and saved expanded presentation.
+- `min(width, height) < 1` world unit auto-collapses eligible file-nodes; equality does not trigger the strict threshold. Camera zoom never triggers it.
+- Resizing an automatically collapsed node never expands it implicitly.
+- Moving a collapsed node then expanding restores the former presentation around the new center.
+- Unsupported files remain collapsed, show filename/type, allow permitted resizing, and expose no expand action.
+- Folder contents open in a floating window; folder nodes have no default expanded document view.
+- Image crops persist on the board while source image bytes remain unchanged.
+
+## Board-owned content
+
+- Text grows horizontally; resizing scales text; Shift+Enter adds a line break; Enter returns to board focus.
+- Double-click text editing allows replacement/editing of the existing text.
+- Shapes resize through their handles, keep their dimensions when text changes, wrap text, shrink overflowing text, and grow it again when space permits under the selected font-fit policy.
+- Text toolbar controls update family, size, and color; text and shape edits persist as board state without creating source files in the user directory.
+
+## File references and source safety
+
+- Adding nodes references sources without copying their contents into `.chalkboard/`.
+- Multiple nodes may reference one file; presentation is independent and source edits update every instance.
+- Moving/resizing/cropping/collapsing/removing nodes leaves source bytes intact. Removing the last node never deletes the file.
+- Explicitly selected external files work as references. Test directory, subdirectory, and external paths, including spaces and Unicode names.
+- External edits refresh visible nodes promptly under a defined target.
+- Source rename/move preserves node identity when resolvable; deletion displays the required missing-file square/message.
+- Atomic replacement by an external application is handled as a source update under the chosen identity policy.
+- A stale editor may render optimistic changes, but its save must not silently overwrite a newer source. Verify the alert and reload/reconciliation behavior.
+- Exercise changes before write preparation, during preparation, and near final replacement according to the concurrency strategy. Include concurrent nodes/editors referencing one source.
+- Failed writes, permission failures, and interrupted saves preserve a valid source file and report the correct outcome. Check temporary-file cleanup and applicable file metadata.
+
+## Document fidelity
+
+Use independently prepared Word/Excel fixtures covering simple supported edits and features the editor does not support. Edit a targeted value/text/style and verify that unrelated structures survive reopening in an independent reader or application. Include Excel sheet switching and multi-sheet workbooks.
+
+Adapters that cannot preserve a fixture must refuse unsafe writes or expose a deliberately limited capability. Choose the exact supported feature matrix before making a compatibility claim. Test read-only adapters without unnecessary write machinery.
+
+## Lifecycle, recovery, and agent parity
+
+- Initialization creates the intended bundle without importing source content. Cover repeated initialization once its semantics are decided.
+- Named boards list/open correctly and keep layouts and descriptions isolated within one `.chalkboard/` directory.
+- New board metadata is valid JSON with creation date/time and a blank description. API updates survive reopening.
+- Session reopen restores committed state. Inject failures around commit boundaries to confirm recovery to the last successful layout rather than a partial transaction.
+- UI and agent commands perform equivalent validated board operations.
+- CLI success returns IDs; failure returns stable structured errors and correct exit codes under the chosen contract.
+- Structural snapshots include all expected IDs/geometry/state with coordinate metadata. Visual snapshots respect the chosen framing and capture rules.
+- Batches obey their documented ordering, atomicity, and failure policy. Explicit board selectors prevent cross-board edits.
+
+## Performance and platform checks
+
+Measure frontend response independently of backend commit time. Simulated slow storage or remote data loading must not block basic board dragging, resizing, pan, or zoom. Once remote viewing is implemented, test blank-region lazy loading and reconciliation with injected network delay.
+
+Define representative board sizes, source sizes, refresh latency, input latency, and memory budgets before claiming performance targets. Use automated platform checks where feasible and manual macOS trackpad/native picker validation with the owner. Development on Linux must remain supported.
+
+## Reporting
+
+Record what was tested, environment, fixture types, results, and untested limits. Label deferred adapter and remote tests as future coverage. Do not report a written test plan as executed validation.

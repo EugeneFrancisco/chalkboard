@@ -1,0 +1,72 @@
+# Chalkboard design
+
+## Status and purpose
+
+This is the organized product specification supplied by the project owner. It describes intended behavior, not an existing implementation. Explicitly marked **proposals** are implementation recommendations; **open decisions** are collected in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). No language, framework, document engine, or persistence format has been selected.
+
+Chalkboard adds a local, infinite whiteboard interface to a directory. Users choose files to display, arrange their nodes spatially, and edit supported files through those nodes. Board-owned text and shapes add context around the files.
+
+## Development repository versus installed chalkboard
+
+This repository is the broad development workspace. The delivered program is small and locally installed, with a directory-specific bundle at `<user-directory>/.chalkboard/`. The bundle holds program components and presentation state for one or more named boards. It references underlying files without importing or duplicating their data. The precise split between globally installed CLI components and locally bundled program components is undecided.
+
+There is one `.chalkboard/` directory per initialized directory, potentially containing multiple named chalkboards. Each board has its own layout and metadata. Closing and reopening a session preserves committed progress.
+
+## Vocabulary
+
+| Term | Meaning |
+| --- | --- |
+| File | The actual source file or folder on the host computer |
+| File reference | An application record used to resolve and track a source independently of any one node; concrete representation is proposed, not selected |
+| Node | A positioned object on a board with presentation state |
+| File-node | A node referring to a source file or folder; several nodes may refer to the same source |
+| Chalkboard-node | Board-owned content, such as a text label or shape, without a user-directory source file |
+| Board operation | A change to board presentation or board-owned content that does not edit a source file |
+| File operation | A supported editor action that changes an underlying source file |
+| Board focus | Board commands and board undo own keyboard input |
+| Node focus / edit mode | An active node editor owns input and its editor undo |
+| Selection mode | Selected nodes can be manipulated as board objects while board focus remains active |
+| World unit | One lattice spacing in the board's fixed coordinate system |
+
+## Core requirements
+
+- Present an infinite, lightly dotted white canvas with fixed world coordinates. The initial viewport centers on `(0, 0)`, with positive x right and positive y down.
+- Keep node world positions and dimensions independent of viewport zoom and pan.
+- Show only files the user chooses to add. Support files from the directory, its subdirectories, and explicitly chosen external locations.
+- Allow multiple instances of a source file, with independent placement and presentation.
+- Keep board operations separate from file operations, including keyboard ownership and undo behavior.
+- Provide selection, dragging, resizing, grouping, collapse/expand, and context menus with clear eligibility counts.
+- Support local viewing through a localhost server, initially on macOS and Linux.
+- Make UI updates responsive and optimistic while safely persisting changes.
+- Detect external file changes and missing files; never silently overwrite a newer source version.
+- Expose first class operations to both the viewer and agent tools, including structured state and image snapshots.
+- Keep the interface clean. Add labels only when they help the user understand or act.
+
+## Initial feature scope
+
+| Area | Intended scope |
+| --- | --- |
+| Board | Infinite canvas, selection, grouping, transforms, board undo/redo, persistence |
+| Files | Picker, drag and drop, source references, external changes and missing-file handling |
+| Document nodes | Word rendering and basic text/font edits; Excel rendering, sheet tabs, and basic editing |
+| Media and organization | Images with presentation-only crops; folders with floating contents windows |
+| Board-owned content | Text and square, circle, and diamond shapes with editable text |
+| Unknown file types | Collapsed filename/icon nodes with no expand action |
+| CLI and agents | Initialization, named boards, metadata, node operations, batches, snapshots, structured results |
+| Deferred | Graphs, video, TensorBoard, W&B, PyTorch, NumPy, text/code file adapters, remote viewing |
+
+The product should support many file types eventually. The initial feature list is a product target, not a claim that all features should be delivered in one milestone. Implementation sequencing remains open.
+
+## Document map and ownership
+
+| Document | Canonical subject |
+| --- | --- |
+| [INTERACTIONS.md](INTERACTIONS.md) | Focus, selection, gestures, transforms, collapse, undo |
+| [NODE_TYPES.md](NODE_TYPES.md) | Type-specific rendering and editing contracts |
+| [VISUAL_DESIGN.md](VISUAL_DESIGN.md) | Canvas appearance, toolbar, typography, colors |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | CLI lifecycle, packaging, persistence, source safety, performance |
+| [AGENT_API.md](AGENT_API.md) | Human/agent command parity, structured outputs, snapshots, metadata |
+| [TESTING.md](TESTING.md) | Test strategy and acceptance scenarios |
+| [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) | Ambiguities, decisions to make, future work |
+
+Use the relevant domain document as the authority for its detailed behavior. Keep this overview short when features evolve.
