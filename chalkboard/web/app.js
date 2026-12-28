@@ -74,6 +74,7 @@
     // Keep errors observable to callers without an unhandled rejection.
     return task.catch(() => null);
   }
+  const fontStack = family => !family || family === 'Helvetica' ? 'Helvetica, Arial, sans-serif' : family;
   const nodeById = id => board.nodes.find(n => n.id === id);
   const selected = () => board.nodes.filter(n => selection.has(n.id));
   const worldPoint = event => ({x: (event.clientX - camera.x) / (camera.zoom * UNIT), y: (event.clientY - camera.y) / (camera.zoom * UNIT)});
@@ -114,7 +115,7 @@
   function styleNode(element, node) {
     element.style.left = `${node.x * UNIT}px`; element.style.top = `${node.y * UNIT}px`;
     element.style.width = `${node.width * UNIT}px`; element.style.height = `${node.height * UNIT}px`;
-    element.style.fontFamily = node.font_family || 'Helvetica, Arial, sans-serif';
+    element.style.fontFamily = fontStack(node.font_family);
     element.style.fontSize = `${node.font_size || 24}px`; element.style.color = node.color || colors[0];
   }
   function shapeBackground(node) {
@@ -148,7 +149,9 @@
       requestAnimationFrame(() => fitShapeText(text, node));
     } else if (node.type === 'image') {
       const image = document.createElement('img'); image.alt = node.source?.name || ''; image.draggable = false;
-      image.src = apiURL('/api/source', {id: node.id, revision: node.source?.version || revision}); content.append(image);
+      image.src = apiURL('/api/source', {id: node.id, revision: node.source?.version || revision});
+      if (node.crop) { const crop = node.crop; image.style.clipPath = `inset(${crop.y * 100}% ${(1 - crop.x - crop.width) * 100}% ${(1 - crop.y - crop.height) * 100}% ${crop.x * 100}%)`; }
+      content.append(image);
       image.onerror = () => { if (image.isConnected) { content.textContent = 'Image unavailable'; content.classList.add('node-placeholder'); } };
     } else {
       const header = document.createElement('div'); header.className = 'file-header';
@@ -234,7 +237,7 @@
     renderSelection();updateToolbar();
   }
   function measureText(text,node) {
-    const measure=document.createElement('span'); Object.assign(measure.style,{position:'absolute',visibility:'hidden',whiteSpace:'pre',fontFamily:node.font_family||'Helvetica, Arial, sans-serif',fontSize:`${node.font_size||24}px`,lineHeight:'1.28'});
+    const measure=document.createElement('span'); Object.assign(measure.style,{position:'absolute',visibility:'hidden',whiteSpace:'pre',fontFamily:fontStack(node.font_family),fontSize:`${node.font_size||24}px`,lineHeight:'1.28'});
     measure.textContent=text || ' ';document.body.append(measure);const rect=measure.getBoundingClientRect();measure.remove();
     return {width:Math.max(.4,(rect.width+3)/UNIT),height:Math.max(1,rect.height/UNIT)};
   }
