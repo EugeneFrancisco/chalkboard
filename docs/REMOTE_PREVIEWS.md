@@ -55,6 +55,7 @@ The helper preserves the original path/query/fragment in the printed public URL.
 
 - `CLOUDFLARED_NOT_FOUND`: install the executable or specify it explicitly.
 - `TUNNEL_TIMEOUT` / `TUNNEL_START_FAILED`: check the included diagnostic excerpt and outbound access to Cloudflare, then retry. Startup waits for both the public URL and a registered edge connection before printing the Public link.
+- A newly created hostname may take a short time to resolve in DNS; wait briefly and refresh if the browser reports that the host cannot be found.
 - An expired link or Cloudflare connection error: rerun the command and use its new Public link.
 - `UNAUTHORIZED`: open the complete token-bearing Public link from the currently running command.
 - `INVALID_ORIGIN`: use the integrated command; a manually attached tunnel lacks the viewer's configured public origin.

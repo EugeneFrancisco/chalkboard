@@ -19,8 +19,9 @@ def main():
     parser.add_argument('url', help='Existing local URL; its path and query are preserved')
     parser.add_argument('--cloudflared', help='Path to cloudflared')
     args = parser.parse_args()
-    connector = QuickTunnel(args.url, binary=args.cloudflared)
+    connector = None
     try:
+        connector = QuickTunnel(args.url, binary=args.cloudflared)
         origin = connector.start()
         source, public = urlsplit(args.url), urlsplit(origin)
         print(urlunsplit((public.scheme, public.netloc, source.path or '/', source.query, source.fragment)), flush=True)
@@ -34,7 +35,8 @@ def main():
         print(str(exc), file=sys.stderr)
         return 1
     finally:
-        connector.stop()
+        if connector:
+            connector.stop()
 
 
 if __name__ == '__main__':

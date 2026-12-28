@@ -137,6 +137,14 @@ class QuickTunnelTests(unittest.TestCase):
                     QuickTunnel(target, binary=str(self.binary), timeout=.02)
                 self.assertEqual(caught.exception.code, 'INVALID_TUNNEL_TARGET')
 
+    def test_longer_host_cannot_be_truncated_into_a_trusted_origin(self):
+        process = self.process(output='INFO https://demo.trycloudflare.com.attacker.example\nINFO Registered tunnel connection\n')
+        with patch('chalkboard.tunnel.subprocess.Popen', return_value=process):
+            tunnel = QuickTunnel(self.local_url, binary=str(self.binary), timeout=.02)
+            with self.assertRaises(ChalkboardError):
+                tunnel.start()
+            process.terminate.assert_called_once()
+
     def test_unrelated_urls_are_not_accepted_as_public_tunnel_endpoint(self):
         process = self.process(output='INFO Help https://developers.cloudflare.com/\nINFO https://attacker.example/\n')
         with patch('chalkboard.tunnel.subprocess.Popen', return_value=process):
