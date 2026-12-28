@@ -115,7 +115,7 @@ def run(headed=False, screenshot=None):
                   };
                 }''')
                 page.mouse.click(270,260)
-                expect(page.locator('.pending-placement [contenteditable="true"]')).to_be_visible()
+                expect(page.locator('.node.editing [contenteditable="true"]')).to_be_visible()
                 page.keyboard.type('Prototype draft text',delay=5)
                 page.keyboard.insert_text(' café')
                 page.keyboard.press('Backspace')
@@ -127,6 +127,30 @@ def run(headed=False, screenshot=None):
                 assert page.locator('#toolbar #text-controls').count() == 1
                 bar, controls = page.locator('#toolbar').bounding_box(), page.locator('#text-controls').bounding_box()
                 assert bar['y'] <= controls['y'] and controls['y']+controls['height'] <= bar['y']+bar['height']+1
+                print('Appending and pasting text keeps the complete prefix visible at several zoom levels')
+                for zoom in (.75,1.25,1):
+                    page.evaluate('(factor)=>window.Chalkboard.zoomAt(factor)',zoom)
+                    locator(text_id).dblclick()
+                    page.keyboard.insert_text('Hello')
+                    page.keyboard.press('Control+End')
+                    page.keyboard.type('World')
+                    assert locator(text_id).locator('[contenteditable=true]').count()==1,page.evaluate('({state:Chalkboard.getState(),focus:document.activeElement.outerHTML})')
+                    assert locator(text_id).locator('[contenteditable=true]').inner_text()=='HelloWorld'
+                    pasted=' résumé 你好 ' + 'Readable prefix and suffix ' * 12
+                    locator(text_id).locator('[contenteditable=true]').evaluate('''(target,text)=>{
+                      const data=new DataTransfer();data.setData('text/plain',text);
+                      target.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+                    }''',pasted)
+                    editor=locator(text_id).locator('[contenteditable=true]')
+                    actual=editor.inner_text()
+                    assert actual=='HelloWorld'+pasted,{'expected':'HelloWorld'+pasted,'actual':actual,'focus':page.evaluate('document.activeElement.outerHTML'),'state':page.evaluate('Chalkboard.getState()')}
+                    geometry=editor.evaluate('(target)=>({left:target.scrollLeft,top:target.scrollTop,width:target.clientWidth,scrollWidth:target.scrollWidth})')
+                    assert geometry['left']==0 and geometry['top']==0,geometry
+                    assert geometry['scrollWidth']<=geometry['width']+1,geometry
+                    page.keyboard.press('Enter')
+                    saved()
+                page.locator('#zoom-level').click()
+                assert page.evaluate('new DOMMatrix(getComputedStyle(document.getElementById("world")).transform).a')==1
                 locator(text_id).dblclick()
                 page.keyboard.insert_text('A note with two lines')
                 page.keyboard.press('Shift+Enter')
@@ -263,17 +287,39 @@ def run(headed=False, screenshot=None):
                 eventually(lambda:pre.evaluate('(p)=>p.scrollTop')>0)
                 page.mouse.wheel(200,0)
                 eventually(lambda:pre.evaluate('(p)=>p.scrollLeft')>0)
+                # Pinching over a scrollable preview zooms the board; ordinary
+                # wheel events above still scroll its native content instead.
+                zoom_before=page.evaluate('new DOMMatrix(getComputedStyle(document.getElementById("world")).transform).a')
+                page.keyboard.down('Control')
+                page.mouse.wheel(0,-45)
+                page.keyboard.up('Control')
+                eventually(lambda:page.evaluate('new DOMMatrix(getComputedStyle(document.getElementById("world")).transform).a')>zoom_before)
+                assert (node(source_id)['x'],node(source_id)['y'])==(before['x'],before['y'])
+                page.locator('#zoom-level').click()
+                box=pre.bounding_box()
                 # Native scrollbar gutter interaction must never start a node move.
                 page.mouse.move(box['x']+box['width']-2,box['y']+20)
                 page.mouse.down();page.mouse.move(box['x']+box['width']-2,box['y']+70,steps=5);page.mouse.up()
                 assert (node(source_id)['x'],node(source_id)['y'])==(before['x'],before['y'])
                 assert page.evaluate('getSelection().toString()')==''
+                # The preview body remains a drag surface; only scrollbar gutters
+                # and wheel gestures keep their native scrolling behavior.
+                before_body=node(source_id)
+                scroll_before=pre.evaluate('(p)=>({top:p.scrollTop,left:p.scrollLeft})')
+                drag(pre,18,12)
+                eventually(lambda:node(source_id)['x']!=before_body['x'])
+                assert abs(node(source_id)['x']-before_body['x']-18/24)<.02
+                assert abs(node(source_id)['y']-before_body['y']-12/24)<.02
+                saved()
+                scroll_after=pre.evaluate('(p)=>({top:p.scrollTop,left:p.scrollLeft})')
+                assert abs(scroll_after['top']-scroll_before['top'])<1,(scroll_before,scroll_after)
+                assert abs(scroll_after['left']-scroll_before['left'])<1,(scroll_before,scroll_after)
                 original_source=source.read_bytes()
                 locator(source_id).locator('.file-header').click(button='right')
-                page.get_by_role('menuitem',name='Collapse all node',exact=True).click()
+                page.get_by_role('menuitem',name='Collapse node',exact=True).click()
                 eventually(lambda:node(source_id)['collapsed'])
                 locator(source_id).click(button='right')
-                page.get_by_role('menuitem',name='Expand all node',exact=True).click()
+                page.get_by_role('menuitem',name='Expand node',exact=True).click()
                 eventually(lambda:not node(source_id)['collapsed'])
                 assert source.read_bytes()==original_source
                 saved()
@@ -300,6 +346,9 @@ def run(headed=False, screenshot=None):
 
                 print('Image proportional resize, crop UI, source integrity and undo')
                 image_id=add_fixture('dog.jpg',7,5,10,8)
+                # Earlier pinch/reset changes pan; frame the board so crop handles
+                # are real on-screen pointer targets rather than offscreen geometry.
+                page.get_by_role('button',name='Fit all nodes',exact=True).click()
                 selected(image_id)
                 assert not page.locator('.resize-handle[data-corner="e"]').count()
                 expect(locator(image_id).locator('img')).to_have_js_property('naturalWidth',1500)
@@ -310,17 +359,19 @@ def run(headed=False, screenshot=None):
                 image_source=(root/'dog.jpg').read_bytes()
                 page.get_by_role('button',name='Crop image',exact=True).click()
                 expect(page.locator('#crop-source')).to_be_visible()
+                assert not page.locator('#crop-dialog').count()
+                assert page.locator('#toolbar #crop-actions').count()==1
                 eventually(lambda:page.locator('#crop-source').evaluate('(p)=>p.naturalWidth')>0)
                 crop_box=page.locator('#crop-source').bounding_box()
                 # Start a new crop by resetting and dragging a corner inward.
-                page.get_by_role('button',name='Reset',exact=True).click()
+                page.get_by_role('button',name='Reset crop',exact=True).click()
                 handle=page.locator('#crop-region [data-crop-corner="se"]')
                 drag(handle,-crop_box['width']*.25,-crop_box['height']*.2)
                 page.get_by_role('button',name='Apply crop',exact=True).click()
                 eventually(lambda:node(image_id).get('crop',{}).get('width',1)<.9)
                 assert (root/'dog.jpg').read_bytes()==image_source
                 cropped=node(image_id)['crop']
-                expect(page.locator('#crop-dialog')).not_to_be_visible()
+                expect(page.locator('#crop-overlay')).not_to_be_visible()
                 expect(locator(image_id).locator('.image-crop-viewport')).to_be_visible()
                 eventually(lambda:locator(image_id).locator('img').evaluate('(image)=>image.complete&&image.naturalWidth===1500'))
                 assert 0<=cropped['x']<1 and 0<cropped['width']<1
@@ -345,6 +396,69 @@ def run(headed=False, screenshot=None):
                 assert (root/'dog.jpg').read_bytes()==image_source
                 saved()
 
+                print('Single and mixed context eligibility, repeated More toggles, and layer steps')
+                selected(shape_id)
+                page.keyboard.press('Control+Shift+g')
+                eventually(lambda:not node(shape_id).get('group_id'))
+                saved()
+                selected(source_id)
+                page.locator('#more').click()
+                expect(page.get_by_role('menuitem',name='Collapse node',exact=True)).to_be_visible()
+                expect(page.get_by_role('menuitem',name='Lock scale',exact=True)).to_be_visible()
+                assert 'all node' not in page.locator('#menu').inner_text()
+                page.locator('#more').click()
+                expect(page.locator('#menu')).not_to_be_visible()
+                # Exercise a nested icon target, not only the button's own box.
+                page.locator('#more').evaluate('''(button)=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');const circle=document.createElementNS(svg.namespaceURI,'circle');circle.setAttribute('cx','12');circle.setAttribute('cy','12');circle.setAttribute('r','3');svg.append(circle);button.replaceChildren(svg);}''')
+                for _ in range(2):
+                    page.locator('#more svg').click()
+                    expect(page.locator('#menu')).to_be_visible()
+                    page.locator('#more svg').click()
+                    expect(page.locator('#menu')).not_to_be_visible()
+                unsupported_id=add_fixture('report.docx',-24,-15,10,2)
+                selected(image_id)
+                page.locator('#more').click()
+                page.get_by_role('menuitem',name='Collapse node',exact=True).click()
+                eventually(lambda:node(image_id)['collapsed'])
+                saved()
+                page.evaluate('(ids)=>window.Chalkboard.setSelection(ids)',[image_id,source_id,unsupported_id,shape_id])
+                page.locator('#more').click()
+                expect(page.get_by_role('menuitem',name='Collapse 1 of 4 nodes',exact=True)).to_be_visible()
+                expect(page.get_by_role('menuitem',name='Expand 1 of 4 nodes',exact=True)).to_be_visible()
+                lock=page.get_by_role('menuitem',name='Lock scale on 3 of 4 nodes',exact=True)
+                expect(lock).to_be_visible();lock.click()
+                eventually(lambda:all(node(i)['lock_scale'] for i in [source_id,unsupported_id,shape_id]))
+                assert not node(image_id)['lock_scale']
+                saved()
+                page.locator('#more').click()
+                page.get_by_role('menuitem',name='Collapse 1 of 4 nodes',exact=True).click()
+                eventually(lambda:node(source_id)['collapsed'])
+                assert not node(shape_id)['collapsed']
+                page.locator('#more').click()
+                expect(page.get_by_role('menuitem',name='Expand 2 of 4 nodes',exact=True)).to_be_visible()
+                page.get_by_role('menuitem',name='Expand 2 of 4 nodes',exact=True).click()
+                eventually(lambda:not node(source_id)['collapsed'] and not node(image_id)['collapsed'])
+                assert node(unsupported_id)['collapsed']
+                saved()
+                # Up/down move one level; the selected pair's internal order stays fixed.
+                pair=[source_id,shape_id]
+                page.evaluate('(ids)=>window.Chalkboard.setSelection(ids)',pair)
+                before_order=[n['id'] for n in state()['nodes']]
+                relative=[identifier for identifier in before_order if identifier in pair]
+                page.locator('#more').click()
+                page.get_by_role('menuitem',name='Bring forward',exact=True).click()
+                saved()
+                assert [n['id'] for n in state()['nodes'] if n['id'] in pair]==relative
+                page.locator('#more').click()
+                page.get_by_role('menuitem',name='Send backward',exact=True).click()
+                saved()
+                assert [n['id'] for n in state()['nodes'] if n['id'] in pair]==relative
+                selected(shape_id)
+                page.locator('#canvas').focus();page.keyboard.press('Enter')
+                expect(locator(shape_id).locator('[contenteditable=true]')).to_be_visible()
+                assert page.evaluate('getSelection().toString()')=='Hello'
+                page.keyboard.press('Escape')
+
                 print('Source refresh, metadata, persistence and stale mutation rejection')
                 source.write_text('Changed outside Chalkboard\n',encoding='utf-8')
                 expect(locator(source_id).locator('.file-preview')).to_have_text('Changed outside Chalkboard\n',timeout=8000)
@@ -360,6 +474,8 @@ def run(headed=False, screenshot=None):
                 assert locator(text_id).inner_text()=='A note with two lines\nSecond line'
                 assert locator(shape_id).inner_text()=='Hello'
                 assert (root/'report.docx').read_bytes()==b'unsupported fixture; never edited'
+                store.command('browser',{'op':'update','id':third_id,'changes':{'x':-20,'y':-14}})
+                eventually(lambda:'top: -336px' in (locator(third_id).get_attribute('style') or ''))
                 before=node(third_id)
                 drag_box=locator(third_id).bounding_box()
                 page.mouse.move(drag_box['x']+8,drag_box['y']+8)
@@ -368,14 +484,14 @@ def run(headed=False, screenshot=None):
                 page.mouse.up()
                 expect(page.locator('#toast')).to_contain_text('changed elsewhere',timeout=8000)
                 assert node(third_id)['x']==before['x'] and node(third_id)['y']==before['y']
-                print('Escape cancels text placement even before its server ID arrives')
+                print('Escape cancels text placement before acknowledgment')
                 count=len(state()['nodes'])
                 page.get_by_role('button',name='Add text',exact=True).click()
                 page.mouse.click(1180,850)
-                expect(page.locator('.pending-placement [contenteditable="true"]')).to_be_visible()
+                expect(page.locator('.node.editing [contenteditable="true"]')).to_be_visible()
                 page.keyboard.insert_text('Discard this draft')
                 page.keyboard.press('Escape')
-                eventually(lambda:len(state()['nodes'])==count and page.locator('.pending-placement').count()==0)
+                eventually(lambda:len(state()['nodes'])==count and page.locator('.node.editing').count()==0)
                 saved()
                 assert not errors,f'Browser errors: {errors}'
                 if screenshot:
