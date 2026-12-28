@@ -1,0 +1,64 @@
+"""Dependency-free standalone SVG snapshots (fit to all node bounds)."""
+from __future__ import annotations
+
+import base64
+from html import escape
+from pathlib import Path
+
+
+def render_svg(board):
+    from .server import IMAGE_TYPES
+    nodes = board['nodes']
+    if nodes:
+        left = min(n['x'] for n in nodes) - 2
+        top = min(n['y'] for n in nodes) - 2
+        right = max(n['x'] + n['width'] for n in nodes) + 2
+        bottom = max(n['y'] + n['height'] for n in nodes) + 2
+    else:
+        left, top, right, bottom = -20, -15, 20, 15
+    # SVG screen dimensions use CSS pixels; state always uses lattice units.
+    x, y, width, height = left * 24, top * 24, (right - left) * 24, (bottom - top) * 24
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="{x} {y} {width} {height}" width="{min(4096, width)}" height="{min(4096, height)}">',
+             '<defs><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1" fill="#ddd"/></pattern></defs>',
+             f'<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="white"/>',
+             f'<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="url(#dots)"/>',
+             f'<title>{escape(board["name"])} — revision {board["revision"]}</title>']
+    for index, n in enumerate(nodes):
+        nx, ny, w, h = n['x'] * 24, n['y'] * 24, n['width'] * 24, n['height'] * 24
+        color = escape(n.get('color', '#242424'), quote=True)
+        fill = escape(n.get('fill', 'white'), quote=True)
+        source = n.get('source', {})
+        missing = source and not source.get('exists', True)
+        parts.append(f'<g transform="translate({nx} {ny})">')
+        parts.append(f'<clipPath id="clip{index}"><rect width="{w}" height="{h}"/></clipPath><g clip-path="url(#clip{index})">')
+        label = n.get('text', '')
+        if n.get('collapsed') or missing:
+            parts.append(f'<rect width="{w}" height="{h}" rx="6" fill="#f1f1f0" stroke="#ddd"/>')
+            label = (source.get('name', 'File') + ' can’t be found.') if missing else source.get('name', 'File')
+        elif n['type'] == 'image':
+            path = Path(source['path'])
+            try:
+                if path.stat().st_size <= 32 * 1024 * 1024:
+                    data = base64.b64encode(path.read_bytes()).decode('ascii')
+                    mime = IMAGE_TYPES.get(path.suffix.lower(), 'image/png')
+                    parts.append(f'<image width="{w}" height="{h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:{mime};base64,{data}"/>')
+            except OSError:
+                label = source.get('name', 'Missing image')
+        elif n['type'] == 'shape':
+            shape = n.get('shape', 'rectangle')
+            if shape == 'ellipse':
+                parts.append(f'<ellipse cx="{w/2}" cy="{h/2}" rx="{max(0,w/2-1)}" ry="{max(0,h/2-1)}" fill="{fill}" stroke="{color}" stroke-width="2"/>')
+            elif shape == 'diamond':
+                parts.append(f'<polygon points="{w/2},1 {w-1},{h/2} {w/2},{h-1} 1,{h/2}" fill="{fill}" stroke="{color}" stroke-width="2"/>')
+            else:
+                parts.append(f'<rect x="1" y="1" width="{max(0,w-2)}" height="{max(0,h-2)}" fill="{fill}" stroke="{color}" stroke-width="2"/>')
+        elif n['type'] == 'file':
+            parts.append(f'<rect width="{w}" height="{h}" rx="4" fill="#fafafa" stroke="#ddd"/>')
+            label = source.get('name', 'File')
+        font = n.get('font_size', 24)
+        family = escape(n.get('font_family', 'Helvetica, Arial, sans-serif'), quote=True)
+        for line_index, line in enumerate(label.splitlines()):
+            parts.append(f'<text x="8" y="{font * (line_index + 1.2)}" font-family="{family}" font-size="{font}" fill="{color}">{escape(line)}</text>')
+        parts.append('</g></g>')
+    parts.append('</svg>')
+    return '\n'.join(parts) + '\n'

@@ -13,7 +13,11 @@ These interpretations make the supplied brief usable without hiding inconsistenc
 | Infinite lattice size | Describe viewport/snapshot bounds and units rather than a total point count | An infinite canvas has no finite total lattice count |
 | Pre-collapse restoration | Preserve the last valid expanded presentation | Restoring the final sub-threshold rectangle would immediately conflict with auto-collapse; exact capture timing remains open |
 
-## Decisions before implementation
+## Prototype decisions
+
+[PROTOTYPE.md](PROTOTYPE.md) records the decisions implemented for version 0.1, including stack, storage, CLI lifecycle, coordinates, flat groups, and snapshots. The table below remains a checklist for the complete product; some items now have an initial implementation while others remain deferred.
+
+## Full-product decision checklist
 
 | Area | Decision needed |
 | --- | --- |

@@ -1,0 +1,191 @@
+"""Portable command line entry point for humans and agents."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+
+from .store import ChalkboardError, Store
+
+
+def common(parser):
+    parser.add_argument('-C', '--directory', default=argparse.SUPPRESS, help='Working directory containing .chalkboard')
+    parser.add_argument('--board', default=argparse.SUPPRESS, help='Named board (required for board commands)')
+    parser.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='Machine-readable response')
+
+
+def parser():
+    root = argparse.ArgumentParser(prog='chalkboard', description='A local spatial workspace for files.')
+    common(root)
+    root.add_argument('--version', action='version', version='chalkboard 0.1.0')
+    commands = root.add_subparsers(dest='action', required=True)
+    def add(name, help_text):
+        child = commands.add_parser(name, help=help_text)
+        common(child)
+        return child
+    add('init', 'Initialize the current directory')
+    add('ls', 'List named boards')
+    for name in ('new', 'view'):
+        child = add(name, 'Create and open a board' if name == 'new' else 'Open a board in the local viewer')
+        child.add_argument('name')
+        child.add_argument('--port', type=int, default=8743)
+        child.add_argument('--no-browser', action='store_true', help='Print URL without opening a browser')
+        if name == 'new':
+            child.add_argument('--no-open', action='store_true', help='Create the board without starting the viewer')
+    desc = add('describe', 'Read or set a board description')
+    desc.add_argument('description', nargs='?')
+    cmd = add('command', 'Run one shared API command or an atomic batch')
+    cmd.add_argument('payload', help='JSON object, @filename, or - for stdin')
+    cmd.add_argument('--expected-revision', type=int)
+    for name in ('undo', 'redo'):
+        add(name, name.capitalize() + ' a board operation')
+    snap = add('snapshot', 'Export structural JSON or a standalone SVG image')
+    snap.add_argument('--output', help='Output .json or .svg file; omit to print JSON')
+    nodes = add('nodes', 'Inspect or manipulate node instances')
+    subs = nodes.add_subparsers(dest='node_action', required=True)
+    def node_command(name):
+        child = subs.add_parser(name)
+        common(child)
+        return child
+    node_command('list')
+    item = node_command('add')
+    choice = item.add_mutually_exclusive_group(required=True)
+    choice.add_argument('--file', help='Source path (reference only; never copied)')
+    choice.add_argument('--text', help='Board-owned text')
+    choice.add_argument('--shape', choices=('rectangle', 'ellipse', 'diamond'))
+    item.add_argument('--label', default='', help='Text inside a shape')
+    for field in ('x', 'y', 'width', 'height', 'font-size'):
+        item.add_argument('--' + field, type=float)
+    item.add_argument('--color')
+    for name in ('move', 'resize', 'update'):
+        item = node_command(name)
+        item.add_argument('--id', required=True)
+        if name == 'move':
+            item.add_argument('--x', type=float, required=True)
+            item.add_argument('--y', type=float, required=True)
+        elif name == 'resize':
+            item.add_argument('--width', type=float, required=True)
+            item.add_argument('--height', type=float, required=True)
+        else:
+            item.add_argument('--changes', required=True, help='JSON presentation/content changes')
+    for name in ('remove', 'collapse', 'expand', 'group', 'ungroup'):
+        item = node_command(name)
+        item.add_argument('--id', required=True, nargs='+', dest='ids')
+    return root
+
+
+def load_payload(value):
+    try:
+        if value == '-':
+            value = sys.stdin.read()
+        elif value.startswith('@'):
+            value = Path(value[1:]).read_text(encoding='utf-8')
+        return json.loads(value, parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
+    except (ValueError, OSError) as exc:
+        raise ChalkboardError('INVALID_JSON', f'Cannot read JSON: {exc}') from exc
+
+
+def run(args):
+    store = Store(Path(getattr(args, 'directory', '.')).expanduser().resolve())
+    if args.action == 'init':
+        return store.init()
+    if args.action == 'ls':
+        return store.list_boards()
+    if args.action in ('new', 'view'):
+        if getattr(args, 'json', False) and not (args.action == 'new' and args.no_open):
+            raise ChalkboardError('INVALID_OPTION', 'Use new --no-open --json for creation, or omit --json to start the viewer.')
+        if not 0 <= args.port <= 65535:
+            raise ChalkboardError('INVALID_PORT', 'Port must be between 0 and 65535.')
+        board = store.create_board(args.name) if args.action == 'new' else store.get_board(args.name)
+        if args.action == 'new' and args.no_open:
+            return board
+        from .server import serve
+        serve(store.root, board['name'], args.port, open_browser=not args.no_browser)
+        return None
+    name = getattr(args, 'board', None)
+    if not name:
+        raise ChalkboardError('BOARD_REQUIRED', 'Select a board with --board NAME.')
+    if args.action == 'snapshot':
+        from .server import public_board
+        board = public_board(store.get_board(name))
+        if args.output:
+            output = Path(args.output).expanduser().resolve()
+            # Snapshots may contain previews; never put them in the source-reference store.
+            if store.root / '.chalkboard' in output.parents:
+                raise ChalkboardError('INVALID_OUTPUT', 'Save snapshots outside .chalkboard/.')
+            if output.suffix.lower() == '.svg':
+                from .snapshot import render_svg
+                data = render_svg(board)
+            elif output.suffix.lower() == '.json':
+                data = json.dumps(board, indent=2, ensure_ascii=False, allow_nan=False) + '\n'
+            else:
+                raise ChalkboardError('UNSUPPORTED_FORMAT', 'Prototype snapshots support .json and .svg output.')
+            # Do not overwrite a referenced source even if the user accidentally chose it.
+            sources = {Path(n['source']['path']).resolve() for n in board['nodes'] if n.get('source')}
+            if output in sources:
+                raise ChalkboardError('INVALID_OUTPUT', 'A snapshot cannot overwrite a referenced source file.')
+            with output.open('x', encoding='utf-8') as stream:
+                stream.write(data)
+            return {'output': str(output), 'revision': board['revision']}
+        return board
+    if args.action == 'describe':
+        if args.description is None:
+            board = store.get_board(name)
+            return {'id': board['id'], 'name': board['name'], 'description': board['description']}
+        return store.command(name, {'op': 'describe', 'description': args.description})
+    if args.action in ('undo', 'redo'):
+        return store.command(name, {'op': args.action})
+    if args.action == 'command':
+        return store.command(name, load_payload(args.payload), expected_revision=args.expected_revision)
+    if args.node_action == 'list':
+        return store.get_board(name)['nodes']
+    if args.node_action == 'add':
+        node = {field: getattr(args, field) for field in ('x', 'y', 'width', 'height', 'font_size', 'color') if getattr(args, field) is not None}
+        if args.file is not None:
+            node['file'] = args.file
+        elif args.text is not None:
+            node.update(type='text', text=args.text)
+        else:
+            node.update(type='shape', shape=args.shape, text=args.label)
+        result = store.command(name, {'op': 'add', 'node': node})
+        return {'node': result['nodes'][-1], 'revision': result['revision']}
+    if args.node_action in ('move', 'resize', 'update'):
+        if args.node_action == 'move':
+            changes = {'x': args.x, 'y': args.y}
+        elif args.node_action == 'resize':
+            changes = {'width': args.width, 'height': args.height}
+        else:
+            changes = load_payload(args.changes)
+        result = store.command(name, {'op': 'update', 'id': args.id, 'changes': changes})
+        return {'node': next(n for n in result['nodes'] if n['id'] == args.id), 'revision': result['revision']}
+    return store.command(name, {'op': args.node_action, 'ids': args.ids})
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        result = run(args)
+        if result is not None:
+            if getattr(args, 'json', False):
+                print(json.dumps({'ok': True, 'data': result}, ensure_ascii=False, allow_nan=False))
+            elif args.action == 'init':
+                print('Initialized ' + str(Path(getattr(args, 'directory', '.')).resolve() / '.chalkboard'))
+            elif args.action == 'ls':
+                for board in result:
+                    print(board['name'] + (' — ' + board['description'] if board.get('description') else ''))
+            else:
+                print(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))
+        return 0
+    except (ChalkboardError, OSError) as exc:
+        code = getattr(exc, 'code', 'IO_ERROR')
+        message = getattr(exc, 'message', str(exc))
+        if getattr(args, 'json', False):
+            print(json.dumps({'ok': False, 'error': {'code': code, 'message': message}}))
+        else:
+            print(f'{code}: {message}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

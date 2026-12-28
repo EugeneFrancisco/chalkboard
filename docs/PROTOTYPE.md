@@ -1,0 +1,44 @@
+# Prototype 0.1
+
+## Scope and architecture
+
+The first prototype delivers the real CLI and a local browser canvas. It uses Python 3.10+ standard-library modules (`argparse`, `sqlite3`, `http.server`) and plain browser JavaScript/CSS. There are no runtime dependencies, no frontend build, and no platform-specific file APIs. Linux execution is validated; macOS and Windows validation remains pending.
+
+The globally installed package or this repository's development launcher supplies the executable code and web assets. The per-directory `.chalkboard/` folder currently holds state and metadata. A self-contained program bundle inside `.chalkboard/` remains a packaging task. See the root [README](../README.md) for running through SSH from a Mac.
+
+## Implemented domain decisions
+
+- Initialization is idempotent and creates no default board. `new NAME` creates a board and opens a local server unless `--no-open` is supplied. Repeated names are rejected.
+- Board names are case-sensitive, 1–80 characters, begin with a letter or digit, and permit spaces, dots, underscores, and hyphens thereafter. Board-specific machine commands require `--board NAME`.
+- Node coordinates use the top-left corner. One lattice unit is 24 CSS pixels at zoom 1. The initial world origin is centered in the viewport.
+- SQLite is authoritative for all committed board content, revisions, and up to 100 undo/redo states. Each command or batch is one transaction. A failed batch leaves no partial changes.
+- `.chalkboard/boards/<board-id>/metadata.json` is a derived, regenerable projection of metadata stored in SQLite. Editing that file does not edit the board. This keeps one transactional authority for state and descriptions.
+- Undo history persists across sessions. New effective commands clear redo. Revisions increase on effective changes, including undo/redo. No-op commands do not increment the revision.
+- Lock Scale defaults off. Images support proportional content scaling only and reject enabling Lock Scale.
+- Groups are flat. Grouping nodes in existing groups merges all members. Ungrouping any member dissolves its group. Removal clears singleton group relationships.
+- File references store absolute resolved paths. Node IDs remain stable independently of the path, but automatic rename/move tracking is deferred.
+- Supported images are PNG/JPEG/GIF/WebP/BMP. Text-like extensions and selected conventional filenames receive read-only UTF-8 previews; unsupported files and folders begin collapsed.
+- Collapse starts at 10 by 2 lattice units. Explicit expansion restores saved dimensions and font size around the current center. Shrinking below one world unit stores the prior command's expanded presentation before collapse.
+- Source content has no write operation. Board text, shapes, and image crop settings are presentation state only.
+
+## API and concurrent editing
+
+The CLI and HTTP service use `Store.command`. Mutating UI requests can include `expected_revision`; stale requests fail with `STALE_REVISION`. SQLite serializes writers across CLI and server processes. The UI polls the current board while idle to observe external command changes.
+
+HTTP serves a single loopback port and requires a random per-server session token. The initial token URL exchanges it for an HttpOnly, SameSite=Strict cookie. Cookie names include the server port to allow multiple local servers. Host checks and Origin checks reject cross-site access; responses disable caching and set a restrictive content security policy. This is a localhost development service, not a public remote deployment.
+
+The authenticated file picker can browse readable server directories, including explicitly selected external locations. Source preview endpoints resolve node IDs, not arbitrary client-supplied file paths. Text previews are capped at 1 MB and images at 32 MB. Referenced content is never copied into the board database or metadata exports.
+
+`GET /api/board?board=NAME` returns full committed state with source availability/version annotations. `POST /api/command?board=NAME` accepts the shared command object. The CLI `command` accepts a JSON argument, `@file`, or `-` for stdin. Supported operations are `add`, `update`, `transform`, `remove`, `group`, `ungroup`, `collapse`, `expand`, `describe`, `undo`, `redo`, and `batch`. Batches permit 1–500 ordered commands; nested batches and history operations inside batches are rejected. Generated node IDs are available in the resulting state; dependent references to newly created IDs within one batch are not supported.
+
+Structural snapshots contain full persisted board state, geometry conventions, and current source availability. Selection, focus, and camera are viewer-local and are not persisted. Visual SVG snapshots fit all nodes and provide an approximate static rendering; they do not capture live editors or text file preview contents and currently do not reproduce image crop or shape text wrapping. They may embed referenced raster images in the user-requested output, which must be outside `.chalkboard/`. Snapshot commands refuse existing output paths and current board source paths. PNG capture is deferred.
+
+## Limits and follow-up
+
+Safe writable Word/Excel integration requires selecting document engines and verifying round-trip fidelity. Unsupported files currently stay as reference cards. Source freshness uses periodic metadata checks and browser reloads, not filesystem event monitoring. Source renames/moves, cross-volume identity, relinking, and race-safe file writes remain follow-up work.
+
+The viewer supports trackpad and mouse input with browser APIs. Actual Safari/macOS trackpad behavior needs the owner's validation. System font fallbacks are used; Excalifont assets and Helvetica redistribution are deferred. There is no native desktop file picker and browser file drops do not upload files or provide trustworthy server paths.
+
+Image crop data can be set through `nodes update --changes` using normalized `crop: {x,y,width,height}`. Crop affects board presentation only. Check the viewer context menu for the available crop interaction; the SVG export remains approximate.
+
+Undo history stores complete board states up to a limit. This is deliberately simple for a small prototype; large-board memory, storage, and latency budgets are not yet established. Autosaving local board changes uses optimistic UI updates with backend acknowledgments; unsuccessful commands display an error and reconcile with the committed board.

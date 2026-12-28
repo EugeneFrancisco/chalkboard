@@ -4,7 +4,7 @@
 
 This directory is the broad **Chalkboard development repository**. Product source, development tooling, documentation, and tests belong here. The installed product creates a **`.chalkboard/` directory inside a user's working directory**. That directory bundles the local program components and presentation state needed for that directory's chalkboards. Do not confuse it with this repository or put this repository inside a generated `.chalkboard/` directory. Exact packaging remains an open design decision.
 
-The current project consists of a documented specification; no runtime, CLI, API, or tests have been implemented yet. Commands and layouts in the docs describe intended behavior or explicitly labeled proposals.
+A working Python/browser prototype now exists. Read [README.md](README.md) for setup and SSH viewing and [docs/PROTOTYPE.md](docs/PROTOTYPE.md) for implemented scope and decisions. The remaining design documents describe the broader product target; do not assume all specified features are implemented.
 
 ## Where to read
 

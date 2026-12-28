@@ -2,7 +2,7 @@
 
 ## Status and purpose
 
-This is the organized product specification supplied by the project owner. It describes intended behavior, not an existing implementation. Explicitly marked **proposals** are implementation recommendations; **open decisions** are collected in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). No language, framework, document engine, or persistence format has been selected.
+This is the organized product specification supplied by the project owner. It describes intended behavior, not an existing implementation. Explicitly marked **proposals** are implementation recommendations; **open decisions** are collected in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). The broader design leaves later components open. A first implementation now exists: see [PROTOTYPE.md](PROTOTYPE.md) for its Python/browser stack, storage decisions, scope, and limits.
 
 Chalkboard adds a local, infinite whiteboard interface to a directory. Users choose files to display, arrange their nodes spatially, and edit supported files through those nodes. Board-owned text and shapes add context around the files.
 
@@ -61,6 +61,7 @@ The product should support many file types eventually. The initial feature list 
 
 | Document | Canonical subject |
 | --- | --- |
+| [PROTOTYPE.md](PROTOTYPE.md) | Current implementation, decisions, and limitations |
 | [INTERACTIONS.md](INTERACTIONS.md) | Focus, selection, gestures, transforms, collapse, undo |
 | [NODE_TYPES.md](NODE_TYPES.md) | Type-specific rendering and editing contracts |
 | [VISUAL_DESIGN.md](VISUAL_DESIGN.md) | Canvas appearance, toolbar, typography, colors |

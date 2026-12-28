@@ -1,0 +1,100 @@
+# Chalkboard
+
+A local spatial workspace for files. This repository contains the development version of the `chalkboard` program. Each directory you initialize gets its own `.chalkboard/` state folder; source files stay where they are.
+
+The first prototype runs on Python 3.10+ with no runtime dependencies or frontend build step. Linux is tested here. macOS and Windows use the same portable Python code, but native platform validation is still pending.
+
+## Run the prototype
+
+On the Linux development machine:
+
+```sh
+cd /move/u/eugenef/chalkboard
+export PATH="$PWD/bin:$PATH"
+python3 scripts/create_demo.py /tmp/chalkboard-demo
+chalkboard -C /tmp/chalkboard-demo view demo --no-browser
+```
+
+Keep that command running. It prints a localhost URL containing a session token. In a **new terminal on your Mac**, forward the port through SSH:
+
+```sh
+ssh -N -L 8743:127.0.0.1:8743 YOUR_USERNAME@visionlab20.stanford.edu
+```
+
+Open the **complete URL printed by the Linux command** in your Mac's browser. It looks like `http://localhost:8743/?board=demo&token=...`. The token is exchanged for a session cookie and removed from the address bar. Reopening the server generates a new token. The board references Linux files while you view it this way.
+
+If local port 8743 is busy, use `-L 8744:127.0.0.1:8743` and change only the URL's port to 8744. If the Linux port is busy, start the viewer with `--port 8745` and forward to that port. Use Ctrl+C to stop either the server or SSH forwarding.
+
+The development launcher works from any directory once `bin/` is on PATH. The PATH change above applies to that shell. For a conventional installation in an environment with pip:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -e .
+```
+
+On Windows, activate with `.venv\Scripts\activate` and use the installed console command; the `bin/chalkboard` shell launcher is intended for Linux/macOS. Python installation and Windows behavior have not yet been validated. On your Mac, clone this repository and install it to work with files on the Mac itself.
+
+## Your own directory
+
+```sh
+mkdir -p /tmp/my-workspace
+cd /tmp/my-workspace
+chalkboard init
+chalkboard new research --no-browser
+```
+
+`new` creates a named board and starts its server. Use `--no-open` to create without starting a server. To resume later, use `chalkboard view research --no-browser`. `chalkboard ls` lists boards. Every board-specific agent command requires `--board NAME`.
+
+## Using the canvas
+
+| Action | Input |
+| --- | --- |
+| Select | Single click; Shift-click adds/removes selection |
+| Edit board text or a shape label | Double click; Escape returns to the board |
+| Finish a text node | Enter; Shift+Enter inserts a newline |
+| Move nodes | Drag selected nodes |
+| Select a region | Drag empty canvas; only fully enclosed nodes qualify |
+| Pan | Two-finger scroll; Space-drag or middle-button drag |
+| Zoom | Trackpad pinch / Ctrl+wheel, or bottom-right controls |
+| Resize selection | Drag a corner; opposite corner stays fixed |
+| Context actions | Right click for grouping, collapse/expand, Lock Scale, and removal |
+| Undo/redo | Toolbar arrows or Command/Ctrl+Z and Shift+Command/Ctrl+Z in board focus |
+| Add file references | Folder toolbar button opens the server's directory picker |
+
+Use the top toolbar for text, square/circle/diamond shapes, font controls, and colors. File picker paths refer to the machine running the server. Browser drag and drop of files from your Mac cannot provide a Linux source path; use the picker or CLI instead.
+
+## Agent commands
+
+```sh
+chalkboard -C /tmp/my-workspace nodes add --board research --text 'Next steps' --x 0 --y 0 --json
+chalkboard -C /tmp/my-workspace nodes add --board research --file reports/results.csv --x 12 --y 0 --json
+chalkboard -C /tmp/my-workspace nodes list --board research --json
+chalkboard -C /tmp/my-workspace describe --board research 'Results and notes'
+chalkboard -C /tmp/my-workspace command --board research --json \
+  '{"op":"batch","commands":[{"op":"add","node":{"type":"shape","shape":"ellipse","text":"Review","x":3,"y":8}},{"op":"describe","description":"Ready for review"}]}'
+chalkboard -C /tmp/my-workspace snapshot --board research --output /tmp/research.json
+chalkboard -C /tmp/my-workspace snapshot --board research --output /tmp/research.svg
+```
+
+Node commands return IDs. `nodes move`, `nodes resize`, and `nodes update` accept `--id`. `nodes remove/collapse/expand/group/ungroup` accept `--id ID [ID ...]`. Use `chalkboard ... --help` for arguments. `--json` returns `{ "ok": true, "data": ... }` or `{ "ok": false, "error": { "code": ..., "message": ... } }`; command failures exit with status 1. Argument syntax errors use argparse's standard stderr output/status 2.
+
+World positions use a node's top-left corner; one lattice unit is 24 CSS pixels at zoom 1. Positive x points right and positive y points down. Zoom and pan do not change node coordinates.
+
+## What works and what comes next
+
+The prototype includes named boards, transactional layout persistence, text/shapes, image and read-only text/code/CSV previews, folder browsing, file reference cards, selection and transforms, grouping, collapse/expand, board undo/redo, structured commands, atomic batches, and JSON/SVG snapshots. The viewer polls for CLI changes and source changes every two seconds while idle.
+
+Word/Excel editing, graphs, video, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture, font bundling, and authenticated public remote viewing remain future work. Unknown files, including Word and Excel documents, appear as collapsed reference cards. The server never edits source contents. Deleted files display missing-source placeholders; moved files currently need a new reference. The browser's image crop workflow and snapshot rendering details are documented in [docs/PROTOTYPE.md](docs/PROTOTYPE.md).
+
+Board state and history live in `.chalkboard/state.sqlite3`. Per-board `metadata.json` files are derived exports regenerated from committed state; use the CLI/API to change descriptions. The development version loads program assets from this repository or installed package. Copying only `.chalkboard/` is not yet a standalone application distribution.
+
+## Development and checks
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+Tests use disposable directories and cover persistence, source integrity, geometry, revisions, concurrency, CLI behavior, and HTTP integration. Optional browser checks are described in [tests/README.md](tests/README.md).
+
+See [AGENTS.md](AGENTS.md) for coding/testing agent routes and [docs/DESIGN.md](docs/DESIGN.md) for the full product target. [docs/PROTOTYPE.md](docs/PROTOTYPE.md) records the first implementation's scope and decisions.
