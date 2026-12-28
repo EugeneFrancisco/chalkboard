@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chalkboard-local"
+version = "0.1.0"
+description = "A local spatial workspace for files"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+chalkboard = "chalkboard.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["chalkboard*"]
+
+[tool.setuptools.package-data]
+chalkboard = ["web/*"]
