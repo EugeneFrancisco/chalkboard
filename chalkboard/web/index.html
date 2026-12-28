@@ -12,7 +12,7 @@
 </head>
 <body>
   <main id="canvas" aria-label="Chalkboard canvas" tabindex="0">
-    <div id="world"><div id="origin"></div><div id="nodes"></div><div id="selection-box" hidden></div></div>
+    <div id="world"><div id="nodes"></div><div id="selection-box" hidden></div></div>
     <div id="marquee" hidden></div>
   </main>
   <div id="history" role="toolbar" aria-label="History">
@@ -52,7 +52,7 @@
   <div id="menu" class="floating" role="menu" hidden></div>
   <div id="toast" role="alert" hidden></div>
   <dialog id="files-dialog" aria-labelledby="picker-title">
-    <div class="picker-workspace"><img src="/icons/folder.png" alt="" width="25" height="25"><span id="picker-title">Workspace</span></div>
+    <div class="picker-workspace"><img src="/icons/folder.png" alt="" width="25" height="25"><span id="picker-title">Workspace</span><button id="files-close" type="button" title="Close folder window" aria-label="Close folder window"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
     <nav id="file-breadcrumbs" aria-label="Folder location"></nav>
     <div id="file-list" role="listbox" aria-label="Workspace files" aria-multiselectable="true"></div>
     <div class="dialog-footer"><button id="add-files" class="primary" disabled>Add selected</button></div>

@@ -38,12 +38,11 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 #canvas {
   position: fixed; inset: 0; overflow: hidden; outline: 0; touch-action: none;
   -webkit-user-select: none; user-select: none;
-  background-image: radial-gradient(circle, #dce2db .9px, transparent 1px);
+  background: #fff;
   cursor: default;
 }
 #canvas.panning { cursor: grabbing; }
 #world { position: absolute; transform-origin: 0 0; left: 0; top: 0; }
-#origin { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; background: #aeb9ac; border-radius: 50%; pointer-events: none; }
 #history { position: fixed; z-index: 10; left: 22px; top: 22px; display: flex; align-items: center; gap: 5px; }
 #history button { width: 34px; height: 34px; }
 #history svg { width: 21px; height: 21px; }
@@ -134,8 +133,11 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 dialog { border: 1px solid #e2e7dd; border-radius: 14px; padding: 0; width: min(690px, 90vw); max-height: 85vh; box-shadow: 0 24px 100px #23391b26; overflow: hidden; color: var(--ink); }
 dialog::backdrop { background: #25362022; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 #files-dialog { width: min(650px, 90vw); padding-top: 10px; }
-.picker-workspace { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 24px 18px; font-size: 14px; font-weight: 500; }
-.picker-workspace img { object-fit: contain; }
+.picker-workspace { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 24px 18px; font-size: 14px; font-weight: 500; }
+.picker-workspace img { object-fit: contain; flex: none; }
+#picker-title { max-width: calc(100% - 90px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#files-close { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); width: 28px; min-width: 28px; height: 28px; padding: 5px; color: #929b8b; }
+#files-close svg { width: 17px; height: 17px; }
 #file-breadcrumbs { display: flex; align-items: center; gap: 2px; padding: 0 18px 10px; overflow: auto; }
 #file-breadcrumbs button { min-width: auto; height: 27px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
 #file-breadcrumbs button:disabled { opacity: 1; color: #7d8877; }
@@ -163,7 +165,7 @@ dialog::backdrop { background: #25362022; -webkit-backdrop-filter: blur(3px); ba
 #apply-crop { background: #536e50; color: white; }
 #canvas.crop-active #selection-box, #canvas.crop-active .selection-outline { display: none; }
 #crop-overlay { position: absolute; z-index: 30; overflow: visible; touch-action: none; cursor: crosshair; }
-#crop-source { position: absolute; display: block; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+#crop-source { position: absolute; display: block; object-fit: contain; pointer-events: auto; -webkit-user-drag: none; }
 #crop-mask { position: absolute; overflow: hidden; pointer-events: none; }
 #crop-region { position: absolute; border: 1px solid #fff; outline: 1px solid #526b4f; cursor: move; touch-action: none; }
 .crop-shade { position: absolute; box-shadow: 0 0 0 10000px #0005; }

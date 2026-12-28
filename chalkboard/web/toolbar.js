@@ -208,6 +208,7 @@
   }
   board.openFiles=openFiles;
   $('file-tool').onclick=()=>openFiles();
+  $('files-close').onclick=()=>$('files-dialog').close();
   document.addEventListener('chalkboard:open-files',event=>openFiles(event.detail?.path||''));
   $('add-files').onclick=()=>{
     const entries=picker?.data?.entries.filter(entry=>picker.selected.has(entry.path))||[];if(!entries.length)return;
@@ -259,19 +260,27 @@
     const node=board.getState().board.nodes.find(node=>node.id===crop.id);
     if(!node){endCrop();return;}
     const original=document.querySelector(`.node[data-id="${crop.id}"]`);if(original)original.style.visibility='hidden';
-    const overlay=$('crop-overlay'),image=$('crop-source');
-    Object.assign(overlay.style,{left:`${node.x*24}px`,top:`${node.y*24}px`,width:`${node.width*24}px`,height:`${node.height*24}px`});
+    const overlay=$('crop-overlay'),image=$('crop-source'),entry=crop.entry;
+    Object.assign(overlay.style,{left:`${entry.x*24}px`,top:`${entry.y*24}px`,width:`${entry.width*24}px`,height:`${entry.height*24}px`});
     if(!image.naturalWidth)return;
-    const scale=Math.min(node.width*24/image.naturalWidth,node.height*24/image.naturalHeight);
-    const width=image.naturalWidth*scale,height=image.naturalHeight*scale,left=(node.width*24-width)/2,top=(node.height*24-height)/2;
+    // Match the existing crop viewport exactly, then retain that source-to-world
+    // mapping while the user reveals and adjusts omitted image margins.
+    if(!crop.mapping){
+      const initial=crop.initialCrop,frameWidth=entry.width*24,frameHeight=entry.height*24;
+      const scale=Math.min(frameWidth/(image.naturalWidth*initial.width),frameHeight/(image.naturalHeight*initial.height));
+      const width=image.naturalWidth*scale,height=image.naturalHeight*scale;
+      crop.mapping={width,height,left:(frameWidth-initial.width*width)/2-initial.x*width,top:(frameHeight-initial.height*height)/2-initial.y*height};
+    }
+    const {width,height,left,top}=crop.mapping;
     Object.assign(image.style,{left:`${left}px`,top:`${top}px`,width:`${width}px`,height:`${height}px`});
     Object.assign($('crop-mask').style,{left:`${left}px`,top:`${top}px`,width:`${width}px`,height:`${height}px`});
     const value=crop.value,region=$('crop-region');
     Object.assign(region.style,{left:`${left+value.x*width}px`,top:`${top+value.y*height}px`,width:`${value.width*width}px`,height:`${value.height*height}px`});
     Object.assign(crop.shade.style,{left:`${value.x*width}px`,top:`${value.y*height}px`,width:`${value.width*width}px`,height:`${value.height*height}px`});
-    const zoom=overlay.getBoundingClientRect().width/(node.width*24);
+    const zoom=overlay.getBoundingClientRect().width/(entry.width*24);
     for(const handle of region.querySelectorAll('i')){handle.style.width=handle.style.height=`${9/zoom}px`;}
-    region.hidden=false;$('apply-crop').disabled=value.width<.001||value.height<.001;
+    region.hidden=false;
+    $('apply-crop').disabled=value.width<.001||value.height<.001||value.width*width/24<.01||value.height*height/24<.01;
   }
   function endCrop() {
     if(!crop)return;
@@ -279,8 +288,9 @@
     const node=document.querySelector(`.node[data-id="${id}"]`);if(node)node.style.visibility='';
     refresh();
   }
-  $('crop-image').onclick=()=>{
-    const items=board.selected();if(items.length!==1||items[0].type!=='image')return;
+  function openCrop(){
+    if(crop)return;
+    const items=board.selected();if(items.length!==1||items[0].type!=='image'||items[0].collapsed||items[0].source?.exists===false)return;
     board.finishEdit();closeColors();
     const node=items[0],overlay=document.createElement('div');overlay.id='crop-overlay';overlay.setAttribute('aria-label','Crop image on board');
     const image=document.createElement('img');image.id='crop-source';image.alt=node.source?.name||'';image.draggable=false;
@@ -289,7 +299,9 @@
     for(const direction of ['horizontal','vertical']){const line=document.createElement('span');line.className=`crop-grid ${direction}`;region.append(line);}
     for(const corner of ['nw','ne','sw','se']){const handle=document.createElement('i');handle.dataset.cropCorner=corner;region.append(handle);}
     overlay.append(image,mask,region);$('world').append(overlay);
-    crop={id:node.id,value:{...(node.crop||{x:0,y:0,width:1,height:1})},gesture:null,shade};$('canvas').classList.add('crop-active');board.interactionLocked=true;
+    const initialCrop={...(node.crop||{x:0,y:0,width:1,height:1})};
+    crop={id:node.id,entry:{x:node.x,y:node.y,width:node.width,height:node.height},initialCrop,value:{...initialCrop},mapping:null,gesture:null,shade};
+    $('apply-crop').disabled=true;$('canvas').classList.add('crop-active');board.interactionLocked=true;
     image.onload=()=>requestAnimationFrame(drawCrop);image.onerror=()=>{board.toast('The image could not be loaded.');endCrop();};
     image.src=node.source?.pending?board.apiURL('/api/file-preview',{path:node.source.path}):board.apiURL('/api/source',{id:node.id,revision:node.source?.version||''});
     overlay.addEventListener('pointerdown',event=>{
@@ -313,10 +325,21 @@
     for(const name of ['pointerup','pointercancel'])overlay.addEventListener(name,event=>{event.stopPropagation();if(crop)crop.gesture=null;});
     overlay.addEventListener('wheel',event=>{event.preventDefault();event.stopPropagation();},{passive:false});
     drawCrop();refresh();
-  };
+  }
+  board.openCrop=openCrop;
+  $('crop-image').onclick=openCrop;
   $('reset-crop').onclick=()=>{if(crop){crop.value={x:0,y:0,width:1,height:1};drawCrop();}};
   $('cancel-crop').onclick=endCrop;
-  $('apply-crop').onclick=()=>{if(!crop||$('apply-crop').disabled)return;const id=crop.id,value={...crop.value};endCrop();board.command({op:'update',id,changes:{crop:value}});};
+  $('apply-crop').onclick=()=>{
+    if(!crop||!crop.mapping||$('apply-crop').disabled)return;
+    const {id,entry,mapping,initialCrop}=crop,value={...crop.value};
+    if(['x','y','width','height'].every(key=>Math.abs(value[key]-initialCrop[key])<1e-9)){endCrop();return;}
+    const changes={crop:value,
+      x:entry.x+(mapping.left+value.x*mapping.width)/24,
+      y:entry.y+(mapping.top+value.y*mapping.height)/24,
+      width:value.width*mapping.width/24,height:value.height*mapping.height/24};
+    endCrop();board.command({op:'update',id,changes});
+  };
   window.addEventListener('resize',()=>{positionColors();drawCrop();});
   for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('click',event=>{
     if(event.target!==dialog)return;const rect=dialog.getBoundingClientRect();
