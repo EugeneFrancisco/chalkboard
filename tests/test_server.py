@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -99,6 +100,28 @@ class ServerTests(unittest.TestCase):
             second.shutdown()
             second.server_close()
             thread.join(timeout=3)
+
+    def test_non_ascii_tokens_return_structured_unauthorized_errors(self):
+        for path, headers in (
+            ('/?token=%F0%9F%94%92', {}),
+            ('/api/board', {'Authorization': 'Bearer caf\xe9'}),
+            ('/api/board', {'Cookie': self.server.cookie_name + '=caf\xe9'}),
+        ):
+            with self.subTest(path=path, headers=headers):
+                status, _, body = self.request(path=path, authenticated=False, headers=headers)
+                self.assertEqual(status, 401)
+                self.assertEqual(body['error']['code'], 'UNAUTHORIZED')
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'FIFO replacement is a POSIX filesystem test')
+    def test_source_replaced_by_fifo_is_not_opened_as_a_preview(self):
+        source = self.root / 'notes.txt'
+        source.write_text('regular at the time of addition')
+        node = self.store.command('demo', {'op': 'add', 'node': {'file': str(source)}})['nodes'][-1]
+        source.unlink()
+        os.mkfifo(source)
+        status, _, body = self.request(path='/api/source?id=' + node['id'])
+        self.assertEqual(status, 415)
+        self.assertTrue(body['error']['code'])
 
     def test_rejects_foreign_host_and_cross_origin_changes(self):
         status, _, body = self.request(headers={'Host': 'attacker.example'})
@@ -206,6 +229,12 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 404)
         self.assertEqual(body['error']['code'], 'SOURCE_MISSING')
         self.assertEqual(self.store.get_board('demo'), original_board)
+
+    def test_storage_failure_returns_a_structured_service_error(self):
+        (self.root / '.chalkboard' / 'state.sqlite3').write_bytes(b'not a SQLite database')
+        status, _, body = self.request()
+        self.assertEqual(status, 503)
+        self.assertEqual(body['error']['code'], 'STORAGE_ERROR')
 
     def test_files_picker_returns_paths_without_importing_file_data(self):
         nested = self.root / 'nested'

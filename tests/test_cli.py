@@ -1,6 +1,8 @@
 """Command-line integration exercises the same persisted boards as the viewer."""
 
+import base64
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -141,6 +143,52 @@ class CliTests(unittest.TestCase):
                 self.assertTrue(error['code'])
                 self.assertTrue(error['message'])
         self.assertEqual(self.run_cli('nodes', 'list', '--board', 'demo'), [])
+
+    def test_svg_snapshot_sanitizes_xml_control_characters(self):
+        self.initialize()
+        self.run_cli('nodes', 'add', '--board', 'demo', '--text', 'Visible\x01text\x0bnext <&>')
+        output = self.root / 'controls.svg'
+        self.run_cli('snapshot', '--board', 'demo', '--output', str(output))
+        parsed = ET.fromstring(output.read_text())
+        text = ''.join(parsed.itertext())
+        self.assertIn('Visible', text)
+        self.assertIn('next <&>', text)
+
+    def test_cropped_image_svg_export_cannot_reveal_uncropped_content(self):
+        self.initialize()
+        source = self.root / 'private-image.png'
+        source.write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aY1cAAAAASUVORK5CYII='))
+        added = self.run_cli('nodes', 'add', '--board', 'demo', '--file', str(source))
+        crop = {'x': .25, 'y': .25, 'width': .5, 'height': .5}
+        self.run_cli('nodes', 'update', '--board', 'demo', '--id', added['node']['id'],
+                     '--changes', json.dumps({'crop': crop}))
+        output = self.root / 'cropped.svg'
+        error = self.run_cli('snapshot', '--board', 'demo', '--output', str(output), expected=1)
+        self.assertTrue(error['code'])
+        self.assertFalse(output.exists())
+        snapshot = self.run_cli('snapshot', '--board', 'demo')
+        self.assertEqual(snapshot['nodes'][0]['crop'], crop)
+
+    @unittest.skipUnless(hasattr(os, 'symlink'), 'Symlink test needs filesystem support')
+    def test_snapshot_does_not_follow_dangling_output_symlink(self):
+        self.initialize()
+        link = self.root / 'output.svg'
+        target = self.root / 'unintended.svg'
+        try:
+            link.symlink_to(target)
+        except OSError as error:
+            self.skipTest(str(error))
+        error = self.run_cli('snapshot', '--board', 'demo', '--output', str(link), expected=1)
+        self.assertTrue(error['code'])
+        self.assertFalse(target.exists())
+        self.assertTrue(link.is_symlink())
+
+    def test_storage_failure_is_machine_readable(self):
+        self.initialize()
+        (self.root / '.chalkboard' / 'state.sqlite3').write_bytes(b'not a SQLite database')
+        error = self.run_cli('ls', expected=1)
+        self.assertEqual(error['code'], 'STORAGE_ERROR')
+        self.assertTrue(error['message'])
 
     def test_common_options_work_at_root_or_leaf(self):
         self.initialize()
