@@ -70,11 +70,12 @@ class ViewerServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, root, board, port=8743):
+    def __init__(self, root, board, port=8743, management_token=None):
         self.store = Store(Path(root))
         self.store.get_board(board)  # fail before binding if board is invalid
         self.board = board
         self.public_origin = None
+        self.management_token = management_token
         self.token = secrets.token_urlsafe(32)
         super().__init__(('127.0.0.1', port), ViewerHandler)
         self.cookie_name = f'chalkboard_session_{self.server_port}'
@@ -162,7 +163,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 public_host = urlsplit(self.server.public_origin).netloc if self.server.public_origin else None
                 tunneled = public_host and (self.headers.get('Host') == public_host or self.headers.get('X-Forwarded-Proto') == 'https')
                 secure = '; Secure' if tunneled else ''
-                self.respond(b'', 303, headers={'Location': location, 'Set-Cookie': f'{self.server.cookie_name}={self.server.token}; HttpOnly; SameSite=Strict; Path=/{secure}'})
+                self.respond(b'', 303, headers={'Location': location, 'Set-Cookie': f'{self.server.cookie_name}={self.server.token}; HttpOnly; SameSite=Lax; Path=/{secure}'})
                 return
             if not self.authenticated():
                 raise ChalkboardError('UNAUTHORIZED', 'Open the complete viewer URL printed by chalkboard view.', 401)
@@ -235,6 +236,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 allowed_origins.add(self.server.public_origin)
             if origin and origin not in allowed_origins:
                 raise ChalkboardError('INVALID_ORIGIN', 'Cross-origin changes are not allowed.', 403)
+            if path == '/api/shutdown':
+                if not self.server.management_token or not secure_equal(self.headers.get('X-Chalkboard-Management'), self.server.management_token):
+                    raise ChalkboardError('UNAUTHORIZED', 'Managed preview authentication is required.', 401)
+                self.respond({'stopping': True})
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
+                return
             if path != '/api/command':
                 raise ChalkboardError('NOT_FOUND', 'This endpoint does not exist.', 404)
             if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
@@ -263,10 +270,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.error('IO_ERROR', str(exc), 400)
 
 
-def serve(root, board, port=8743, open_browser=False, tunnel=False, cloudflared=None):
+def serve(root, board, port=8743, open_browser=False, tunnel=False, cloudflared=None, management_token=None, ready_callback=None):
     import webbrowser
     from .tunnel import QuickTunnel
-    server = ViewerServer(root, board, port)
+    server = ViewerServer(root, board, port, management_token=management_token)
     connector = None
     closing = threading.Event()
     try:
@@ -287,6 +294,8 @@ def serve(root, board, port=8743, open_browser=False, tunnel=False, cloudflared=
                     print('Cloudflare tunnel stopped. Restart with --tunnel for a new link.', flush=True)
                     server.shutdown()
             threading.Thread(target=monitor, name='cloudflared-monitor', daemon=True).start()
+        if ready_callback:
+            ready_callback(server, url)
         print('Press Ctrl+C to stop' + (' the viewer and tunnel.' if tunnel else '.'), flush=True)
         if open_browser:
             webbrowser.open(url)

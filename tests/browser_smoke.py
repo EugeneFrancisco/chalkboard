@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from html import escape
 from pathlib import Path
 import sys
 import tempfile
@@ -56,7 +57,12 @@ def run(headed=False, screenshot=None):
                 page = browser.new_page(viewport={"width": 1280, "height": 900})
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(server.url)
+                # Enter from a different site, like clicking the link in chat.
+                # SameSite=Strict used to drop the new cookie on the redirect.
+                page.route('http://preview-link.test/', lambda route: route.fulfill(
+                    content_type='text/html', body='<a id="preview-link" href="' + escape(server.url, quote=True) + '">Open</a>'))
+                page.goto('http://preview-link.test/')
+                page.click('#preview-link')
                 expect(page.locator("#save-state")).to_have_text("Saved")
                 assert "token=" not in page.url
                 assert page.locator(".node").count() == 0

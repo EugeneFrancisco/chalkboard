@@ -72,7 +72,7 @@ class ServerTests(unittest.TestCase):
         self.assertIn('board=demo', headers['Location'])
         cookie = headers['Set-Cookie']
         self.assertIn('HttpOnly', cookie)
-        self.assertIn('SameSite=Strict', cookie)
+        self.assertIn('SameSite=Lax', cookie)
         status, _, body = self.request(authenticated=False, headers={'Cookie': cookie.split(';')[0]})
         self.assertEqual(status, 200)
         self.assertEqual(body['name'], 'demo')
@@ -322,7 +322,7 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual(status, 303)
                 self.assertIn('Secure', headers['Set-Cookie'])
                 self.assertIn('HttpOnly', headers['Set-Cookie'])
-                self.assertIn('SameSite=Strict', headers['Set-Cookie'])
+                self.assertIn('SameSite=Lax', headers['Set-Cookie'])
                 self.assertNotIn('token=', headers['Location'])
         _, headers, _ = self.request(path=bootstrap, authenticated=False)
         self.assertNotIn('Secure', headers['Set-Cookie'])

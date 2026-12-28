@@ -13,10 +13,10 @@ cd /move/u/eugenef/chalkboard
 python3 scripts/install_cloudflared.py
 export PATH="$PWD/bin:$PATH"
 python3 scripts/create_demo.py /tmp/chalkboard-demo
-chalkboard -C /tmp/chalkboard-demo view demo --tunnel --no-browser
+chalkboard -C /tmp/chalkboard-demo view demo --tunnel --background --no-browser
 ```
 
-Open the complete **Public** URL printed by the command in your Mac's browser. Keep the command running; Ctrl+C stops the viewer and tunnel. Rerunning prints a new link. This gives token-authenticated access to the same Linux files and board without SSH port forwarding. See [remote previews](docs/REMOTE_PREVIEWS.md) for reusable commands, alternate executables, access boundaries, and troubleshooting.
+Open the complete **Public** URL printed by the command in your Mac's browser. The background preview continues after this terminal exits. Use `chalkboard -C /tmp/chalkboard-demo preview status --board demo` to retrieve its live link, and `preview stop --board demo` to stop it. Restarting a stopped preview creates a new link. This gives token-authenticated access to the same Linux files and board without SSH port forwarding. See [remote previews](docs/REMOTE_PREVIEWS.md) for reusable commands, alternate executables, access boundaries, and troubleshooting.
 
 ## Run locally or through SSH forwarding
 

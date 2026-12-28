@@ -30,12 +30,17 @@ def parser():
     for name in ('new', 'view'):
         child = add(name, 'Create and open a board' if name == 'new' else 'Open a board in the local viewer')
         child.add_argument('name')
+        child.add_argument('--background', action='store_true', help='Keep the preview running after this terminal exits')
         child.add_argument('--port', type=int, default=8743)
         child.add_argument('--tunnel', action='store_true', help='Open a temporary authenticated Cloudflare link')
         child.add_argument('--cloudflared', help='Path to the optional cloudflared executable')
         child.add_argument('--no-browser', action='store_true', help='Print URL without opening a browser')
         if name == 'new':
             child.add_argument('--no-open', action='store_true', help='Create the board without starting the viewer')
+    preview = add('preview', 'Inspect or stop a managed background viewer')
+    preview_commands = preview.add_subparsers(dest='preview_action', required=True)
+    for name in ('status', 'stop'):
+        common(preview_commands.add_parser(name))
     desc = add('describe', 'Read or set a board description')
     desc.add_argument('description', nargs='?')
     cmd = add('command', 'Run one shared API command or an atomic batch')
@@ -96,26 +101,32 @@ def run(args):
     if args.action == 'ls':
         return store.list_boards()
     if args.action in ('new', 'view'):
-        if args.action == 'new' and args.no_open and (args.tunnel or args.cloudflared):
-            raise ChalkboardError('INVALID_OPTION', '--tunnel/--cloudflared cannot be used with --no-open.')
+        if args.action == 'new' and args.no_open and (args.tunnel or args.cloudflared or args.background):
+            raise ChalkboardError('INVALID_OPTION', '--tunnel/--cloudflared/--background cannot be used with --no-open.')
         if args.cloudflared and not args.tunnel:
             raise ChalkboardError('INVALID_OPTION', '--cloudflared requires --tunnel.')
         if args.tunnel:
             from .tunnel import find_cloudflared
             find_cloudflared(args.cloudflared)  # Validate before creating a board.
-        if getattr(args, 'json', False) and not (args.action == 'new' and args.no_open):
+        if getattr(args, 'json', False) and not (args.background or args.action == 'new' and args.no_open):
             raise ChalkboardError('INVALID_OPTION', 'Use new --no-open --json for creation, or omit --json to start the viewer.')
         if not 0 <= args.port <= 65535:
             raise ChalkboardError('INVALID_PORT', 'Port must be between 0 and 65535.')
         board = store.create_board(args.name) if args.action == 'new' else store.get_board(args.name)
         if args.action == 'new' and args.no_open:
             return board
+        if args.background:
+            from .preview import start
+            return start(store.root, board['name'], args.port, tunnel=args.tunnel, cloudflared=args.cloudflared)
         from .server import serve
         serve(store.root, board['name'], args.port, open_browser=not args.no_browser, tunnel=args.tunnel, cloudflared=args.cloudflared)
         return None
     name = getattr(args, 'board', None)
     if not name:
         raise ChalkboardError('BOARD_REQUIRED', 'Select a board with --board NAME.')
+    if args.action == 'preview':
+        from . import preview
+        return getattr(preview, args.preview_action)(store.root, name)
     if args.action == 'snapshot':
         from .server import public_board
         board = public_board(store.get_board(name))
