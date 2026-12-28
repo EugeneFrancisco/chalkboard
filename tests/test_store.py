@@ -187,9 +187,23 @@ class StoreTests(unittest.TestCase):
             path = Path(external) / 'outside.txt'
             path.write_text('outside')
             node = self.command({'op': 'add', 'node': {'file': str(path)}})['nodes'][-1]
-            self.assertEqual(Path(node['source']['path']), path)
+            self.assertEqual(Path(node['source']['path']), path.resolve())
             self.assertEqual(path.read_text(), 'outside')
         self.assert_unchanged_after_error({'op': 'add', 'node': {'file': str(self.root / 'missing')}})
+
+    def test_source_reference_from_symlinked_directory_is_canonical(self):
+        physical = self.root / 'physical'
+        physical.mkdir()
+        link = self.root / 'alias'
+        try:
+            link.symlink_to(physical, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(str(error))
+        source = link / 'outside.txt'
+        source.write_text('source bytes', encoding='utf-8')
+        node = self.command({'op': 'add', 'node': {'file': str(source)}})['nodes'][-1]
+        self.assertEqual(Path(node['source']['path']), source.resolve())
+        self.assertEqual(source.read_text(encoding='utf-8'), 'source bytes')
 
     def test_folder_and_unsupported_sources_cannot_expand(self):
         folder = self.root / 'folder'

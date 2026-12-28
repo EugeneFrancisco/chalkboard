@@ -327,6 +327,21 @@ class ServerTests(unittest.TestCase):
         _, headers, _ = self.request(path=bootstrap, authenticated=False)
         self.assertNotIn('Secure', headers['Set-Cookie'])
 
+    def test_files_picker_canonicalizes_a_symlinked_directory(self):
+        physical = self.root / 'physical'
+        physical.mkdir()
+        link = self.root / 'alias'
+        try:
+            link.symlink_to(physical, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(str(error))
+        source = physical / 'notes.txt'
+        source.write_text('source', encoding='utf-8')
+        status, _, body = self.request(path='/api/files?path=' + quote(str(link)))
+        self.assertEqual(status, 200)
+        self.assertEqual(Path(body['path']), link.resolve())
+        self.assertEqual(Path(body['entries'][0]['path']), source.resolve())
+
     def test_files_picker_returns_paths_without_importing_file_data(self):
         nested = self.root / 'nested'
         nested.mkdir()
@@ -337,7 +352,7 @@ class ServerTests(unittest.TestCase):
         by_name = {entry['name']: entry for entry in body['entries']}
         self.assertTrue(by_name['nested']['directory'])
         self.assertFalse(by_name['my file.txt']['directory'])
-        self.assertEqual(Path(by_name['my file.txt']['path']), source)
+        self.assertEqual(Path(by_name['my file.txt']['path']), source.resolve())
         self.assertNotIn('.chalkboard', by_name)
         self.assertEqual(self.store.get_board('demo')['nodes'], [])
 
