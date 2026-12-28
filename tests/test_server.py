@@ -359,6 +359,23 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(Path(body['path']), link.resolve())
         self.assertEqual(Path(body['entries'][0]['path']), source.resolve())
 
+    @unittest.skipUnless(hasattr(os, 'symlink'), 'Looping symlinks need filesystem support')
+    def test_picker_skips_looping_symlink_and_rejects_opening_it_cleanly(self):
+        loop = self.root / 'loop'
+        try:
+            loop.symlink_to(loop)
+        except OSError as exc:
+            self.skipTest(str(exc))
+        (self.root / 'notes.txt').write_text('Readable source', encoding='utf-8')
+        status, _, body = self.request(path='/api/files')
+        self.assertEqual(status, 200)
+        names = [entry['name'] for entry in body['entries']]
+        self.assertIn('notes.txt', names)
+        self.assertNotIn('loop', names)
+        status, _, body = self.request(path='/api/files?path=' + quote(str(loop)))
+        self.assertEqual(status, 400)
+        self.assertEqual(body['error']['code'], 'INVALID_DIRECTORY')
+
     def test_picker_stays_inside_workspace_with_root_breadcrumbs(self):
         status, _, root = self.request(path='/api/files')
         self.assertEqual(status, 200)

@@ -6,9 +6,9 @@ is needed by Chalkboard itself or normal unittest discovery.
 from __future__ import annotations
 
 import argparse
-import base64
 from html import escape
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import threading
@@ -43,8 +43,7 @@ def run(headed=False, screenshot=None):
         (root / 'report.docx').write_bytes(b'unsupported fixture; never edited')
         (root / 'folder').mkdir()
         (root / 'folder' / 'nested.txt').write_text('Nested text', encoding='utf-8')
-        (root / 'sample.png').write_bytes(base64.b64decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a9sAAAAASUVORK5CYII='))
+        shutil.copyfile(Path(__file__).resolve().parents[1] / 'examples' / 'sample-files' / 'dog.jpg', root / 'dog.jpg')
         store = Store(root)
         store.init()
         store.create_board('browser')
@@ -102,11 +101,27 @@ def run(headed=False, screenshot=None):
                 page.get_by_role('button', name='Add text', exact=True).click()
                 assert not state()['nodes']  # Arming a tool must not create an object.
                 expect(page.locator('#canvas')).to_have_css('cursor','crosshair')
+                # Delay the add response while actual typing continues. A remote
+                # viewer must preserve early characters before a server ID arrives.
+                page.evaluate('''() => {
+                  const original=window.fetch;
+                  window.fetch=async (...args)=>{
+                    const result=await original(...args);
+                    const options=args[1];
+                    if(options?.body){try{const command=JSON.parse(options.body);
+                      if(command.op==='add'&&command.node.type==='text')await new Promise(resolve=>setTimeout(resolve,650));
+                    }catch(_){}}
+                    return result;
+                  };
+                }''')
                 page.mouse.click(270,260)
-                page.wait_for_selector('[contenteditable="true"]')
-                page.keyboard.insert_text('Prototype notes')
+                expect(page.locator('.pending-placement [contenteditable="true"]')).to_be_visible()
+                page.keyboard.type('Prototype draft text',delay=5)
+                page.keyboard.insert_text(' café')
+                page.keyboard.press('Backspace')
+                page.keyboard.insert_text('é')
                 page.keyboard.press('Enter')
-                text_id = eventually(lambda: state()['nodes'] and state()['nodes'][0].get('text') == 'Prototype notes' and state()['nodes'][0]['id'])
+                text_id = eventually(lambda: state()['nodes'] and state()['nodes'][0].get('text') == 'Prototype draft text café' and state()['nodes'][0]['id'])
                 saved()
                 expect(locator(text_id)).to_have_css('font-family','Helvetica, Arial, sans-serif')
                 assert page.locator('#toolbar #text-controls').count() == 1
@@ -284,15 +299,15 @@ def run(headed=False, screenshot=None):
                 assert (node(csv_id)['x'],node(csv_id)['y'])==(csv_before['x'],csv_before['y'])
 
                 print('Image proportional resize, crop UI, source integrity and undo')
-                image_id=add_fixture('sample.png',7,5,9,6)
+                image_id=add_fixture('dog.jpg',7,5,10,8)
                 selected(image_id)
                 assert not page.locator('.resize-handle[data-corner="e"]').count()
-                expect(locator(image_id).locator('img')).to_have_js_property('naturalWidth',1)
+                expect(locator(image_id).locator('img')).to_have_js_property('naturalWidth',1500)
                 before=node(image_id)
                 drag(page.locator('.resize-handle[data-corner="se"]'),35,8)
                 eventually(lambda:node(image_id)['width']>before['width'])
                 assert abs(node(image_id)['width']/node(image_id)['height']-before['width']/before['height'])<1e-6
-                image_source=(root/'sample.png').read_bytes()
+                image_source=(root/'dog.jpg').read_bytes()
                 page.get_by_role('button',name='Crop image',exact=True).click()
                 expect(page.locator('#crop-source')).to_be_visible()
                 eventually(lambda:page.locator('#crop-source').evaluate('(p)=>p.naturalWidth')>0)
@@ -303,14 +318,31 @@ def run(headed=False, screenshot=None):
                 drag(handle,-crop_box['width']*.25,-crop_box['height']*.2)
                 page.get_by_role('button',name='Apply crop',exact=True).click()
                 eventually(lambda:node(image_id).get('crop',{}).get('width',1)<.9)
-                assert (root/'sample.png').read_bytes()==image_source
+                assert (root/'dog.jpg').read_bytes()==image_source
                 cropped=node(image_id)['crop']
+                expect(page.locator('#crop-dialog')).not_to_be_visible()
+                expect(locator(image_id).locator('.image-crop-viewport')).to_be_visible()
+                eventually(lambda:locator(image_id).locator('img').evaluate('(image)=>image.complete&&image.naturalWidth===1500'))
                 assert 0<=cropped['x']<1 and 0<cropped['width']<1
+                # The crop coordinates refer to source pixels, not the node's
+                # letterboxed image element. Use a 3:2 photo in a 5:4 node.
+                image_box=locator(image_id).locator('img').bounding_box()
+                viewport=locator(image_id).locator('.node-content').bounding_box()
+                expected_scale=min(viewport['width']/(1500*cropped['width']),viewport['height']/(1000*cropped['height']))
+                assert abs(image_box['width']/image_box['height']-1.5)<.005,image_box
+                assert abs(image_box['width']-1500*expected_scale)<2,(image_box,viewport,cropped)
+                visible_left=image_box['x']+cropped['x']*image_box['width']
+                visible_top=image_box['y']+cropped['y']*image_box['height']
+                visible_width=image_box['width']*cropped['width']
+                visible_height=image_box['height']*cropped['height']
+                assert visible_left>=viewport['x']-1 and visible_top>=viewport['y']-1
+                assert visible_left+visible_width<=viewport['x']+viewport['width']+1
+                assert visible_top+visible_height<=viewport['y']+viewport['height']+1
                 page.get_by_role('button',name='Undo',exact=True).click()
                 eventually(lambda:not node(image_id).get('crop'))
                 page.get_by_role('button',name='Redo',exact=True).click()
                 eventually(lambda:node(image_id).get('crop')==cropped)
-                assert (root/'sample.png').read_bytes()==image_source
+                assert (root/'dog.jpg').read_bytes()==image_source
                 saved()
 
                 print('Source refresh, metadata, persistence and stale mutation rejection')
@@ -336,6 +368,15 @@ def run(headed=False, screenshot=None):
                 page.mouse.up()
                 expect(page.locator('#toast')).to_contain_text('changed elsewhere',timeout=8000)
                 assert node(third_id)['x']==before['x'] and node(third_id)['y']==before['y']
+                print('Escape cancels text placement even before its server ID arrives')
+                count=len(state()['nodes'])
+                page.get_by_role('button',name='Add text',exact=True).click()
+                page.mouse.click(1180,850)
+                expect(page.locator('.pending-placement [contenteditable="true"]')).to_be_visible()
+                page.keyboard.insert_text('Discard this draft')
+                page.keyboard.press('Escape')
+                eventually(lambda:len(state()['nodes'])==count and page.locator('.pending-placement').count()==0)
+                saved()
                 assert not errors,f'Browser errors: {errors}'
                 if screenshot:
                     page.screenshot(path=str(screenshot))
