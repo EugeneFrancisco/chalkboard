@@ -149,9 +149,6 @@
   function setSelection(ids) { selection = expandGroups(ids); renderSelection(); updateToolbar(); }
   function view() {
     world.style.transform = `translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`;
-    const grid = UNIT * camera.zoom;
-    canvas.style.backgroundSize = `${grid}px ${grid}px`;
-    canvas.style.backgroundPosition = `${camera.x}px ${camera.y}px`;
     $('zoom-level').textContent = `${Math.round(camera.zoom * 100)}%`;
   }
   function zoomAt(factor, sx = innerWidth / 2, sy = innerHeight / 2) {
@@ -461,7 +458,16 @@
   canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',event=>endGesture(event,true));
   canvas.addEventListener('dblclick',event=>{event.preventDefault();const el=event.target.closest('.node');if(!el)return;const n=nodeById(el.dataset.id);if(!n)return;if(n.type==='folder')document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:n.source.path,folderContents:true}}));else startEdit(n.id);});
   canvas.addEventListener('wheel',event=>{
-    if(window.Chalkboard?.interactionLocked||editing||(event.target.closest('.file-preview')&&!event.ctrlKey&&!event.metaKey))return;event.preventDefault();
+    if(window.Chalkboard?.interactionLocked||editing)return;
+    const preview=event.target.closest('.file-preview');
+    if(preview&&!event.ctrlKey&&!event.metaKey){
+      // Trackpads often report small deltas on both axes. Route the gesture
+      // according to its dominant axis, including at that scrollbar's limit.
+      const vertical=Math.abs(event.deltaY)>=Math.abs(event.deltaX);
+      const overflows=vertical?preview.scrollHeight>preview.clientHeight+1:preview.scrollWidth>preview.clientWidth+1;
+      if(overflows)return;
+    }
+    event.preventDefault();
     if(event.ctrlKey||event.metaKey){zoomAt(Math.exp(-event.deltaY*.008),event.clientX,event.clientY);renderSelection();}
     else{camera.x-=event.deltaX;camera.y-=event.deltaY;view();}
   },{passive:false});
@@ -469,11 +475,13 @@
   function menuAction(label,action,{danger=false,disabled=false}={}){const button=document.createElement('button');button.textContent=label;button.disabled=disabled;button.setAttribute('role','menuitem');if(danger)button.classList.add('danger');button.onclick=()=>{hideMenu();action();};$('menu').append(button);}
   function countLabel(action,items){return selection.size===1?`${action} node`:`${action} ${items.length===selection.size?'all':`${items.length} of ${selection.size}`} nodes`;}
   function openMenu(x,y){
+    if(window.Chalkboard?.interactionLocked)return;
     finishEdit();if(!selection.size)return;
     const menu=$('menu');menu.replaceChildren();
     const items=selected(),collapse=items.filter(n=>n.source&&!n.collapsed),expand=items.filter(canExpand),scalable=items.filter(n=>n.type!=='image');
     if(collapse.length)menuAction(countLabel('Collapse',collapse),()=>command({op:'collapse',ids:collapse.map(n=>n.id)}));
     if(expand.length)menuAction(countLabel('Expand',expand),()=>command({op:'expand',ids:expand.map(n=>n.id)}));
+    if(items.length===1&&items[0].type==='image'&&!items[0].collapsed&&items[0].source?.exists!==false)menuAction('Crop image',()=>window.Chalkboard.openCrop?.());
     if(scalable.length){const lock=!scalable.every(n=>n.lock_scale);menuAction(selection.size===1?`${lock?'Lock':'Unlock'} scale`:`${lock?'Lock':'Unlock'} scale on ${scalable.length===selection.size?'all nodes':`${scalable.length} of ${selection.size} nodes`}`,()=>command({op:'batch',commands:scalable.map(n=>({op:'update',id:n.id,changes:{lock_scale:lock}}))}));}
     if(items.length>1)menuAction('Group nodes',()=>command({op:'group',ids:items.map(n=>n.id)}));
     if(items.some(n=>n.group_id))menuAction('Ungroup nodes',()=>command({op:'ungroup',ids:items.map(n=>n.id)}));
