@@ -463,10 +463,16 @@ class Store:
                     node["font_color"] = value
                 if "border_color" not in changes:
                     node["border_color"] = value
+        crop_changed = "crop" in changes and changes["crop"] != previous.get("crop", {"x": 0, "y": 0, "width": 1, "height": 1})
+        crop_reframe = crop_changed and "width" in changes and "height" in changes
         if not creating and node["type"] == "image" and not node["collapsed"] and ("width" in changes or "height" in changes):
-            # One dimension can be supplied conveniently by a CLI; two must agree.
+            # Normal image resizing preserves proportions. A changed crop may
+            # reframe both dimensions to its source ROI while keeping pixel scale.
+            # One dimension alone still uses the normal proportional resize rule.
             ratio = previous["width"] / previous["height"]
-            if "width" in changes and "height" not in changes:
+            if crop_reframe:
+                pass  # Both dimensions were independently validated above.
+            elif "width" in changes and "height" not in changes:
                 node["height"] = node["width"] / ratio
             elif "height" in changes and "width" not in changes:
                 node["width"] = node["height"] * ratio
@@ -474,7 +480,7 @@ class Store:
                 _error("INVALID_GEOMETRY", "Image resize must preserve its aspect ratio.")
             _number(node["width"], "width", MIN_DIMENSION, MAX_DIMENSION)
             _number(node["height"], "height", MIN_DIMENSION, MAX_DIMENSION)
-        if node.get("source") and not node["collapsed"] and min(node["width"], node["height"]) < 1:
+        if node.get("source") and not node["collapsed"] and not crop_reframe and min(node["width"], node["height"]) < 1:
             # Keep the geometry from before this command, not the invalid tiny view.
             self._collapse(node, previous if not creating else None)
 

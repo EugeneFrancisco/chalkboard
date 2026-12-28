@@ -21,7 +21,7 @@ Selection alone never makes typing edit source content. Collapsed nodes have no 
 
 In board focus, dragging on empty canvas draws a selection rectangle. Include a node if and only if its entire bounds are enclosed. Partial overlap is insufficient. Boundary inclusivity and group interactions need a precise implementation decision.
 
-Board dragging and selection must not select browser text or leave blue selection ranges. Text selection is enabled only inside the active editor. Native document preview scrollbars and wheel scrolling operate inside the preview without moving its node. Dragging the preview body or its header moves the node; distinguish actual scrollbar targets from body drags.
+Board dragging and selection must not select browser text or leave blue selection ranges. Text selection is enabled only inside the active editor. Native document preview scrollbars and wheel scrolling operate inside the preview when it actually overflows in the gesture direction, without moving its node. When the preview fits and cannot scroll in that direction, two-finger scrolling pans the board instead. Pinch/Ctrl-wheel zoom continues to affect the board. Overflowing previews retain native scrolling at their scroll limits. Dragging the preview body or its header moves the node; distinguish actual scrollbar targets from body drags.
 
 Two-finger trackpad movement pans; pinching zooms. Pan and zoom change the viewport transform, not node world coordinates. Selected nodes can be dragged to reposition them. Mouse-only pan controls, selection modifiers, and Linux shortcut equivalents remain open.
 
@@ -52,11 +52,13 @@ Apply each node's own resize behavior within that group transform. A viewport-re
 
 Clicking the text tool arms a crosshair; the next canvas click places an empty text node and enters editing. Clicking a shape tool arms a crosshair; dragging draws its bounds. Escape cancels the active placement tool. Toolbar clicks alone do not immediately insert nodes.
 
+A `Crop image` context action appears only for exactly one eligible expanded image; it opens the same crop tool as the top toolbar. Re-entering crop preserves the current image content scale and visible crop position, exposing the omitted source margins around it. Crop handles move at that fixed scale. Applying a changed crop reframes the node to the selected source region without scaling the photo; cancel restores the unchanged presentation. Reframing and crop metadata save together as one undoable board operation, and source bytes remain unchanged.
+
 Right-click actions `Bring forward`, `Send backward`, `Bring to front`, and `Send to back` modify the board's back-to-front node ordering. A multi-selection retains its internal ordering. A step moves each selected run past one neighboring unselected layer, while front/back moves the selection as an ordered set to the relevant extreme. Layer changes are undoable board operations.
 
 ## Collapse and expansion
 
-File-nodes can collapse through a context menu or the toolbar. An expanded rectangular file-node also collapses when `min(width, height) < 1` world unit, meaning one lattice spacing. The threshold is in world units; zooming the camera alone cannot trigger collapse.
+File-nodes can collapse through a context menu or the toolbar. An expanded rectangular file-node also collapses when `min(width, height) < 1` world unit, meaning one lattice spacing. The threshold is in world units; zooming the camera alone cannot trigger collapse. Reframing an image to a changed crop does not trigger resize-based collapse.
 
 A collapsed node displays a file-type icon to the left of its filename. All nodes initially take the same collapsed size. Certain collapsed states can then be resized; the complete eligibility rule remains open.
 

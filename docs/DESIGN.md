@@ -30,7 +30,7 @@ There is one `.chalkboard/` directory per initialized directory, potentially con
 
 ## Core requirements
 
-- Present an infinite, lightly dotted white canvas with fixed world coordinates. The initial viewport centers on `(0, 0)`, with positive x right and positive y down.
+- Present an infinite plain white canvas with fixed world coordinates and no visible grid or origin marker. The initial viewport centers on `(0, 0)`, with positive x right and positive y down.
 - Keep node world positions and dimensions independent of viewport zoom and pan.
 - Show only files the user chooses to add. Support files from the directory, its subdirectories, and explicitly chosen external locations.
 - Allow multiple instances of a source file, with independent placement and presentation.

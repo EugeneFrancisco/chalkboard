@@ -28,9 +28,7 @@ def render_svg(board):
     # SVG screen dimensions use CSS pixels; state always uses lattice units.
     x, y, width, height = left * 24, top * 24, (right - left) * 24, (bottom - top) * 24
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="{x} {y} {width} {height}" width="{min(4096, width)}" height="{min(4096, height)}">',
-             '<defs><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1" fill="#ddd"/></pattern></defs>',
              f'<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="white"/>',
-             f'<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="url(#dots)"/>',
              f'<title>{escape(board["name"])} — revision {board["revision"]}</title>']
     for index, n in enumerate(nodes):
         nx, ny, w, h = n['x'] * 24, n['y'] * 24, n['width'] * 24, n['height'] * 24

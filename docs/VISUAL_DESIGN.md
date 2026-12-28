@@ -2,15 +2,15 @@
 
 ## Canvas and coordinates
 
-Use a clean white infinite canvas covered with very light gray lattice dots. Make the origin dot slightly darker and slightly larger, without labeling coordinates or adding grid numbers. The initial view centers on `(0, 0)`. Positive x points right; positive y points down.
+Use a clean white infinite canvas with no visible grid, lattice dots, origin marker, or coordinate labels. Remove the dot-rendering implementation rather than keeping a hidden toggle. The initial view centers on `(0, 0)`. Positive x points right; positive y points down.
 
-One world unit is one lattice spacing. Node positions and dimensions are in world units. Camera zoom changes their screen representation only. World-to-screen pixel mapping and the position anchor convention have not been selected.
+World coordinates remain measured in lattice units even though the lattice is not drawn. Node positions and dimensions are in world units. Camera zoom changes their screen representation only. The prototype uses a top-left node anchor and 24 CSS pixels per world unit at zoom 1.
 
 ## Toolbar and controls
 
 Place a clean floating toolbar with rounded corners at the top of the screen. Include a small folder icon for adding files, a capital `T` for text, and square, circle, and diamond shape tools. A graph icon is intended to open the future manual plot builder; whether to show it before that feature exists is undecided.
 
-The folder action opens a floating Finder-style picker scoped to the working directory and its subdirectories. The fixed header shows the uneditable workspace directory name, with breadcrumb navigation below it. Files and folders are selectable; folders can also be opened for navigation. Use dedicated PNG icons for folders and major file types. The footer has one `Add selected` button. Omit the editable path, Go, up arrow, top close X, separator line, explanatory caption, and Add this folder button. Escape or a backdrop click dismisses the picker. Explicit external references remain supported by the CLI, while the current picker stays within the workspace.
+The folder action opens a floating Finder-style picker scoped to the working directory and its subdirectories. The fixed header shows the uneditable workspace directory name, with breadcrumb navigation below it. Files and folders are selectable; folders can also be opened for navigation. Use dedicated PNG icons for folders and major file types. The footer has one `Add selected` button. Omit the editable path, Go, up arrow, separator line, explanatory caption, and Add this folder button. Include a small accessible X close button in the header; Escape or a backdrop click also dismisses the picker. Explicit external references remain supported by the CLI, while the current picker stays within the workspace.
 
 Append all contextual node actions to the existing top toolbar so it expands as needed. Do not create a second floating node toolbar. Text and shape selections expose font family, size, separate font/border/fill color dropdowns, and horizontal/vertical alignment. Font color uses a plain colored A without an underline, border color a solid line indicator without a dashed decoration, and fill color a solid swatch. Image selections expose Crop. Collapse remains available for eligible file-nodes. Avoid overlapping board shortcuts with an active file editor.
 
