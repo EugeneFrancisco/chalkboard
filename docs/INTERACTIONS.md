@@ -8,6 +8,7 @@ The later, detailed click rules in the original specification govern: a single c
 | --- | --- |
 | Single click on a node | Select it; remain in board focus |
 | Double click on an editable node | Enter node focus / edit mode |
+| Enter with one shape selected | Enter its editor, selecting existing text or placing an empty cursor |
 | Escape from node focus | Return keyboard ownership to the board |
 | Click outside an active editor | Return to board focus |
 | Command+Z in board focus | Undo a board operation |
@@ -20,7 +21,7 @@ Selection alone never makes typing edit source content. Collapsed nodes have no 
 
 In board focus, dragging on empty canvas draws a selection rectangle. Include a node if and only if its entire bounds are enclosed. Partial overlap is insufficient. Boundary inclusivity and group interactions need a precise implementation decision.
 
-Board dragging and selection must not select browser text or leave blue selection ranges. Text selection is enabled only inside the active editor. Native document preview scrollbars and wheel scrolling operate inside the preview without moving its node; use the file header to drag a preview node.
+Board dragging and selection must not select browser text or leave blue selection ranges. Text selection is enabled only inside the active editor. Native document preview scrollbars and wheel scrolling operate inside the preview without moving its node. Dragging the preview body or its header moves the node; distinguish actual scrollbar targets from body drags.
 
 Two-finger trackpad movement pans; pinching zooms. Pan and zoom change the viewport transform, not node world coordinates. Selected nodes can be dragged to reposition them. Mouse-only pan controls, selection modifiers, and Linux shortcut equivalents remain open.
 
@@ -28,7 +29,7 @@ Two-finger trackpad movement pans; pinching zooms. Pan and zoom change the viewp
 
 All nodes conceptually expose `Lock Scale`; file-nodes expose `Collapse Node` when applicable. Type-specific actions are listed in [NODE_TYPES.md](NODE_TYPES.md). Image and folder exceptions need a final menu policy.
 
-For several selected nodes, present the union of available actions. Apply an action only to eligible selected nodes. Include the affected count: for example, `Collapse 3 of 5 Nodes` or `Lock Scale on all nodes`. Mixed toggle states and wording are open decisions.
+For several selected nodes, present the union of available actions. Apply an action only to eligible selected nodes. Include the affected count: for example, `Collapse 3 of 5 Nodes` or `Lock Scale on all nodes`. For a single selected node, use the action name without “all nodes” or a redundant count. For multiple selections, show all/subset counts accurately, and apply actions only to eligible nodes. Mixed toggle states should expose the next action consistently.
 
 The `Group Nodes` action is available for multi-selection. Selecting one member thereafter selects all members. This is a selection relationship; it does not merge source files or content. Ungrouping, nested groups, and group membership after deletion remain unspecified.
 
@@ -75,3 +76,11 @@ Resizing an automatically collapsed node changes its collapsed presentation; it 
 Removing a file-node removes only the node instance. It does not delete or rename its source. Editing one instance of a shared file must eventually update every instance that renders that source.
 
 Undo/redo arrows appear in the upper left only in board focus and apply only to board operations. Exact redo shortcuts, gesture coalescing, persistent history, and file-editor history integration are open decisions.
+
+## Immediate visual feedback
+
+Additions, deletions, and completed shape gestures update the visible board immediately while a shared command persists them asynchronously. Nodes have stable IDs before persistence so later moves, edits, and deletion can queue safely. Show a real shape outline during shape drawing, not a generic selection rectangle. Pending commands must retain later optimistic edits when earlier saves complete, and failed/stale commands must reconcile to committed state without claiming an unsuccessful save succeeded.
+
+The More button toggles its context menu open/closed reliably, including clicks on its child elements. Right-click remains available independently.
+
+Both ways of opening the shared folder picker support pointer dragging. After a small movement threshold, fade/dismiss the picker, show a rendered node preview under the pointer, and continue dragging on the board. Drop at the release position and restore the picker. Cancelled drags add no node. File shells (name and icon) appear immediately; source content may load lazily.

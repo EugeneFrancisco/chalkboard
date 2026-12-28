@@ -31,6 +31,8 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 - Multi-selection menus show the union of actions, accurate eligible counts, and mutations only to eligible nodes.
 - Board gestures leave no native browser text highlight; editable spans still allow normal text selection.
 - Layer actions move selected nodes forward/backward without changing their relative order, persist across reload, and undo/redo correctly.
+- Single-node context labels omit “all nodes”; mixed selections show exact eligible counts for collapse, expansion, and Lock Scale, and apply only to that subset. More reliably toggles open/closed on repeated clicks.
+- Enter on one selected shape enters editing with text highlighted. Shape drawing shows the actual geometry during the pointer gesture and on release before save acknowledgment.
 
 ## Collapse and special presentation
 
@@ -40,7 +42,7 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 - Moving a collapsed node then expanding restores the former presentation around the new center.
 - Unsupported files remain collapsed, show filename/type, allow permitted resizing, and expose no expand action.
 - Folder contents open in a floating window; folder nodes have no default expanded document view.
-- The image toolbar crop dialog supports initial drag selection, resizing/moving a crop, apply/cancel/reset, and undo/redo; crop presentation persists while source image bytes remain unchanged.
+- The inline image crop controls on the board support initial drag selection, resizing/moving a crop, apply/cancel/reset, and undo/redo; crop presentation persists while source image bytes remain unchanged.
 
 ## Board-owned content
 
@@ -56,7 +58,7 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 - Multiple nodes may reference one file; presentation is independent and source edits update every instance.
 - Moving/resizing/cropping/collapsing/removing nodes leaves source bytes intact. Removing the last node never deletes the file.
 - CLI-added external files remain valid references. The Finder-style UI picker is scoped to the workspace and its subdirectories, with a fixed directory title, breadcrumb navigation, selectable folders/files, dedicated PNG icons, and one Add selected button. Escaping the workspace through paths or symlinks is rejected.
-- Native vertical and horizontal scrolling, including scrollbar pointer dragging, changes preview scroll position while node geometry stays fixed. The file header still supports node dragging.
+- Native vertical and horizontal scrolling, including scrollbar pointer dragging, changes preview scroll position while node geometry stays fixed. Dragging the body or header still moves the node; dragging the native scrollbar does not.
 - External edits refresh visible nodes promptly under a defined target.
 - Source rename/move preserves node identity when resolvable; deletion displays the required missing-file square/message.
 - Atomic replacement by an external application is handled as a source update under the chosen identity policy.
@@ -69,6 +71,10 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 Use independently prepared Word/Excel fixtures covering simple supported edits and features the editor does not support. Edit a targeted value/text/style and verify that unrelated structures survive reopening in an independent reader or application. Include Excel sheet switching and multi-sheet workbooks.
 
 Adapters that cannot preserve a fixture must refuse unsafe writes or expose a deliberately limited capability. Choose the exact supported feature matrix before making a compatibility claim. Test read-only adapters without unnecessary write machinery.
+
+## Folder-to-board pointer drags
+
+Both toolbar-opened and folder-node-opened picker windows share the drag behavior. Assert the pointer threshold, rapid fade/dismissal, visible rendered node following the pointer before drop, exact drop coordinates, and restoration of the same folder window afterward. Images use actual preview content when available; every type has a frame immediately. Cancelling a drag creates no node. Test file and folder entries, and retain click selection/double-click folder navigation.
 
 ## Lifecycle, recovery, and agent parity
 
@@ -83,7 +89,7 @@ Adapters that cannot preserve a fixture must refuse unsafe writes or expose a de
 
 ## Performance and platform checks
 
-Measure frontend response independently of backend commit time. Simulated slow storage or remote data loading must not block basic board dragging, resizing, pan, or zoom. Once remote viewing is implemented, test blank-region lazy loading and reconciliation with injected network delay.
+Measure frontend response independently of backend commit time. Inject at least 750 ms delay into node creation and deletion requests and verify the local node frame or removal before the response; queued edits must retain their stable ID, and rejected commands must reconcile without discarding acknowledged changes. Simulated slow storage or remote data loading must not block basic board dragging, resizing, pan, or zoom. Once remote viewing is implemented, test blank-region lazy loading and reconciliation with injected network delay.
 
 Define representative board sizes, source sizes, refresh latency, input latency, and memory budgets before claiming performance targets. Use automated platform checks where feasible and manual macOS trackpad/native picker validation with the owner. Development on Linux must remain supported.
 

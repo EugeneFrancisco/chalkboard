@@ -81,3 +81,9 @@ These illustrate composition and discovery goals, including future adapters. Age
 Node updates accept independent `font_color`, `border_color`, and `fill` fields; border/fill also accept `transparent`. `horizontal_align` accepts `left`, `center`, or `right`, while `vertical_align` accepts `top`, `middle`, or `bottom` on text/shape nodes. Legacy `color` sets font and border together when the separate fields are omitted. Non-image dimensions can be changed independently; image resizes preserve proportions.
 
 Persisted node-array order is back-to-front. Use the shared command `{ "op": "reorder", "ids": ["node_123"], "direction": "up" }` or the CLI `chalkboard nodes reorder --board NAME --id node_123 --direction up`. Directions are `up`, `down`, `front`, and `back`; a selection retains its internal order and the change supports board undo/redo.
+
+## Stable IDs for immediate viewer feedback
+
+`add` can include a client-generated `node.id` of the form `node_` followed by 32 lowercase hexadecimal characters; omission retains server-generated IDs. IDs are unique within a board, immutable after creation, and duplicates fail with `NODE_EXISTS`. Clients can therefore queue a move, edit, or removal using the same ID before its addition is acknowledged. Batches remain atomic and can refer to explicitly supplied earlier IDs.
+
+Authenticated `GET /api/file-preview?path=...` serves read-only image/text previews within the current workspace before a file-node is committed. It applies the same size limits and regular-file checks as node previews, rejects paths or symlinks escaping the workspace, and refuses application control folders. It creates no node or file copy.

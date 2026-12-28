@@ -153,6 +153,25 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 return node
         raise ChalkboardError('NODE_NOT_FOUND', 'The referenced node does not exist.', 404)
 
+    def send_preview(self, source, info):
+        if not info['exists']:
+            raise ChalkboardError('SOURCE_MISSING', 'The source file cannot be found.', 404)
+        if info['kind'] == 'image':
+            if info['size'] > 32 * 1024 * 1024:
+                raise ChalkboardError('SOURCE_TOO_LARGE', 'Image preview is limited to 32 MB.', 413)
+            data = preview_bytes(source, 32 * 1024 * 1024)
+            if len(data) > 32 * 1024 * 1024:
+                raise ChalkboardError('SOURCE_TOO_LARGE', 'Image preview is limited to 32 MB.', 413)
+            self.respond(data, content_type=IMAGE_TYPES[source.suffix.lower()])
+        elif info['kind'] == 'text':
+            data = preview_bytes(source, 1024 * 1024)
+            text = data[:1024 * 1024].decode('utf-8', errors='replace')
+            if len(data) > 1024 * 1024:
+                text += '\n\n[Preview truncated at 1 MB]'
+            self.respond(text, content_type='text/plain; charset=utf-8')
+        else:
+            raise ChalkboardError('UNSUPPORTED_PREVIEW', 'This file type has no preview in the prototype.', 415)
+
     def do_GET(self):
         try:
             path, query = self.request_context()
@@ -188,24 +207,27 @@ class ViewerHandler(BaseHTTPRequestHandler):
             elif path == '/api/source':
                 node = self.node(query)
                 info = source_info(node)
-                if not info['exists']:
-                    raise ChalkboardError('SOURCE_MISSING', 'The source file cannot be found.', 404)
-                source = Path(info['path'])
-                if info['kind'] == 'image':
-                    if info['size'] > 32 * 1024 * 1024:
-                        raise ChalkboardError('SOURCE_TOO_LARGE', 'Image preview is limited to 32 MB.', 413)
-                    data = preview_bytes(source, 32 * 1024 * 1024)
-                    if len(data) > 32 * 1024 * 1024:
-                        raise ChalkboardError('SOURCE_TOO_LARGE', 'Image preview is limited to 32 MB.', 413)
-                    self.respond(data, content_type=IMAGE_TYPES[source.suffix.lower()])
-                elif info['kind'] == 'text':
-                    data = preview_bytes(source, 1024 * 1024)
-                    text = data[:1024 * 1024].decode('utf-8', errors='replace')
-                    if len(data) > 1024 * 1024:
-                        text += '\n\n[Preview truncated at 1 MB]'
-                    self.respond(text, content_type='text/plain; charset=utf-8')
-                else:
-                    raise ChalkboardError('UNSUPPORTED_PREVIEW', 'This file type has no preview in the prototype.', 415)
+                self.send_preview(Path(info['path']), info)
+            elif path == '/api/file-preview':
+                # A pending node needs source content before its add command has
+                # committed. Limit this path-based preview to the visible workspace.
+                root = self.server.store.root
+                supplied = query.get('path', [''])[0]
+                if not supplied:
+                    raise ChalkboardError('INVALID_SOURCE', 'A workspace file path is required.', 400)
+                candidate = Path(supplied).expanduser()
+                if not candidate.is_absolute():
+                    candidate = root / candidate
+                try:
+                    source = candidate.resolve()
+                except (OSError, RuntimeError) as exc:
+                    raise ChalkboardError('INVALID_SOURCE', 'This file path cannot be resolved.', 400) from exc
+                if not source.is_relative_to(root):
+                    raise ChalkboardError('OUTSIDE_WORKSPACE', 'Preview files inside this Chalkboard directory.', 403)
+                if any(part in ('.chalkboard', '.git', '__pycache__') for part in source.relative_to(root).parts):
+                    raise ChalkboardError('UNSUPPORTED_PREVIEW', 'This application folder cannot be previewed.', 403)
+                info = source_info({'source': {'path': str(source), 'name': source.name}})
+                self.send_preview(source, info)
             elif path == '/api/files':
                 root = self.server.store.root
                 supplied_path = query.get('path', [''])[0]

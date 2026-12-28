@@ -262,7 +262,10 @@ class Store:
             _fields(command, {"op", "node"}, "command")
             if len(board["nodes"]) >= MAX_NODES:
                 _error("NODE_LIMIT", f"Boards support at most {MAX_NODES} nodes.")
-            board["nodes"].append(self._new_node(command.get("node")))
+            node = self._new_node(command.get("node"))
+            if any(existing["id"] == node["id"] for existing in board["nodes"]):
+                _error("NODE_EXISTS", "A node with this ID already exists on the board.", 409)
+            board["nodes"].append(node)
         elif op == "update":
             _fields(command, {"op", "id", "changes"}, "command")
             node = self._ids(board, [command.get("id")])[0]
@@ -348,9 +351,15 @@ class Store:
                 node.pop("group_id", None)
 
     def _new_node(self, spec):
-        allowed = {"type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "lock_scale", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
+        allowed = {"id", "type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "lock_scale", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
         _fields(spec, allowed, "node")
         spec = deepcopy(spec)
+        if "id" in spec:
+            node_id = spec.pop("id")
+            if not isinstance(node_id, str) or not re.fullmatch(r"node_[0-9a-f]{32}", node_id):
+                _error("INVALID_NODE_ID", "Node IDs must be node_ followed by 32 lowercase hexadecimal characters.")
+        else:
+            node_id = "node_" + uuid.uuid4().hex
         source = None
         if "file" in spec or "source" in spec:
             if "file" in spec and "source" in spec:
@@ -382,7 +391,7 @@ class Store:
                 _error("INVALID_NODE", "File, image, and folder nodes require a file path.")
             expandable = False
         spec.pop("type", None)
-        node = {"id": "node_" + uuid.uuid4().hex, "type": kind, "x": 0, "y": 0,
+        node = {"id": node_id, "type": kind, "x": 0, "y": 0,
                 "width": 10 if kind != "shape" else 6,
                 "height": 2 if kind == "text" else 5 if kind == "shape" else 8,
                 "font_size": 24, "font_family": "Helvetica", "color": "#171717",

@@ -76,7 +76,7 @@ chalkboard new research --no-browser
 | Undo/redo | Toolbar arrows or Command/Ctrl+Z and Shift+Command/Ctrl+Z in board focus |
 | Add file references | Folder toolbar button opens the server's directory picker |
 
-Use T then click the canvas to type; choose a shape tool then drag its bounds. Contextual font, independent font/border/fill colors, alignment, and image cropping expand the same top toolbar. Right click to adjust layer order. Preview content scrolls natively; drag its header to move the node. File picker paths refer to the machine running the server. Browser drag and drop of files from your Mac cannot provide a Linux source path; use the picker or CLI instead.
+Use T then click the canvas to type; choose a shape tool then drag its bounds. Contextual font, independent font/border/fill colors, alignment, and image cropping expand the same top toolbar. Right click to adjust layer order. Preview content scrolls natively with the wheel or scrollbars; drag its body or header to move the node. Crop images directly on the board. Files and folders can be dragged from either folder window onto the canvas. File picker paths refer to the machine running the server. Browser drag and drop of files from your Mac cannot provide a Linux source path; use the picker or CLI instead.
 
 ## Agent commands
 

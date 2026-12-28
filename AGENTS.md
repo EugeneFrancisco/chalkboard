@@ -34,6 +34,7 @@ When the user needs to open a server running on this SSH host, prefer an authent
 - Use explicit resize behaviors: **Lock Scale on = resize viewport; Lock Scale off = scale content**. The original node nicknames conflict; see the open questions.
 - Maintain one shared command path for human UI actions and agent actions. Avoid implementations that require agents to edit state files directly.
 - Keep macOS and Linux compatibility, responsive interactions, and file integrity central to implementation choices.
+- Visible UI text must add useful information. Avoid redundant instructions such as “Drag to select an area” beside crop controls; see docs/VISUAL_DESIGN.md. Prefer the visual interaction itself and accessible icon names.
 - Requirements are documented separately from proposals. Do not present unimplemented commands or proposed schemas as working features. Record consequential decisions and update the affected docs when they are settled.
 - Testing agents should use isolated fake directories and the acceptance criteria in `docs/TESTING.md`. Use real temporary files where filesystem or document integrity behavior requires them.
 
