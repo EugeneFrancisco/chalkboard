@@ -80,7 +80,7 @@
     if(change.op==='batch'){change.commands.forEach(c=>applyLocal(target,c));return;}
     if(change.op==='add'){if(!find(change.node.id))target.nodes.push(optimisticNode(change.node));}
     else if(change.op==='remove')target.nodes=target.nodes.filter(n=>!ids.has(n.id));
-    else if(change.op==='update'){const node=find(change.id);if(node)Object.assign(node,change.changes);}
+    else if(change.op==='update'){const node=find(change.id);if(node){Object.assign(node,change.changes);if('color' in change.changes){if(!('font_color' in change.changes))node.font_color=change.changes.color;if(!('border_color' in change.changes))node.border_color=change.changes.color;}}}
     else if(change.op==='transform')for(const value of change.nodes){const node=find(value.id);if(node)Object.assign(node,value);}
     else if(change.op==='describe')target.description=change.description;
     else if(change.op==='group'){const group='pending-group-'+[...ids].join('');for(const n of target.nodes)if(ids.has(n.id))n.group_id=group;}
