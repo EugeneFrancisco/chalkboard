@@ -4,7 +4,7 @@
 
 This directory is the broad **Chalkboard development repository**. Product source, development tooling, documentation, and tests belong here. The installed product creates a **`.chalkboard/` directory inside a user's working directory**. That directory bundles the local program components and presentation state needed for that directory's chalkboards. Do not confuse it with this repository or put this repository inside a generated `.chalkboard/` directory. Exact packaging remains an open design decision.
 
-A working Python/browser prototype now exists. Read [README.md](README.md) for setup and SSH viewing and [docs/PROTOTYPE.md](docs/PROTOTYPE.md) for implemented scope and decisions. The remaining design documents describe the broader product target; do not assume all specified features are implemented.
+A working Python/browser prototype now exists. Read [README.md](README.md) for setup and remote viewing and [docs/PROTOTYPE.md](docs/PROTOTYPE.md) for implemented scope and decisions. The remaining design documents describe the broader product target; do not assume all specified features are implemented.
 
 ## Where to read
 
@@ -14,11 +14,16 @@ All agents should start with [docs/DESIGN.md](docs/DESIGN.md), then read only th
 | --- | --- | --- |
 | Coding: canvas, selection, gestures, undo | [INTERACTIONS.md](docs/INTERACTIONS.md) | [VISUAL_DESIGN.md](docs/VISUAL_DESIGN.md), [NODE_TYPES.md](docs/NODE_TYPES.md) |
 | Coding: renderers and editors | [NODE_TYPES.md](docs/NODE_TYPES.md) | [INTERACTIONS.md](docs/INTERACTIONS.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Coding: remote preview and tunnels | [REMOTE_PREVIEWS.md](docs/REMOTE_PREVIEWS.md) | [PROTOTYPE.md](docs/PROTOTYPE.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Coding: CLI, server, persistence, filesystem | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | [AGENT_API.md](docs/AGENT_API.md) |
 | Coding: agent tools and integrations | [AGENT_API.md](docs/AGENT_API.md) | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [INTERACTIONS.md](docs/INTERACTIONS.md) |
 | Coding: UI and styling | [VISUAL_DESIGN.md](docs/VISUAL_DESIGN.md) | [INTERACTIONS.md](docs/INTERACTIONS.md), [NODE_TYPES.md](docs/NODE_TYPES.md) |
 | Testing agents | [TESTING.md](docs/TESTING.md) | The domain document for the feature under test; [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) for unresolved expectations |
 | Planning and design agents | [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | The affected domain documents |
+
+## Remote previews over SSH
+
+When the user needs to open a server running on this SSH host, prefer an authenticated Cloudflare preview and give the complete public login URL. Use `chalkboard view NAME --tunnel --no-browser`; follow [docs/REMOTE_PREVIEWS.md](docs/REMOTE_PREVIEWS.md) for setup and lifecycle. Public URLs expire/change, so always use the current command output instead of saving a hostname in docs. Use `python3 scripts/tunnel.py LOCAL_URL` for other local development servers with their own origin/authentication rules. Keep token values and current URLs out of tracked files. Permanent remote deployment remains separate.
 
 ## Working rules
 

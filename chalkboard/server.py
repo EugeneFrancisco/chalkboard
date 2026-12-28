@@ -8,11 +8,13 @@ import json
 import os
 import sqlite3
 import stat
+import threading
 from pathlib import Path
 import secrets
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from .store import ChalkboardError, Store, TEXT_SUFFIXES, TEXT_NAMES
+from .tunnel import validate_public_origin
 
 WEB = Path(__file__).parent / 'web'
 IMAGE_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp'}
@@ -72,9 +74,13 @@ class ViewerServer(ThreadingHTTPServer):
         self.store = Store(Path(root))
         self.store.get_board(board)  # fail before binding if board is invalid
         self.board = board
+        self.public_origin = None
         self.token = secrets.token_urlsafe(32)
         super().__init__(('127.0.0.1', port), ViewerHandler)
         self.cookie_name = f'chalkboard_session_{self.server_port}'
+
+    def configure_public_origin(self, origin):
+        self.public_origin = validate_public_origin(origin) if origin is not None else None
 
     @property
     def url(self):
@@ -112,11 +118,17 @@ class ViewerHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
         host = self.headers.get('Host', '')
         try:
-            hostname = urlsplit('http://' + host).hostname
+            parsed_host = urlsplit('http://' + host)
+            hostname = parsed_host.hostname
+            valid_host = (not parsed_host.username and not parsed_host.password and
+                          not parsed_host.path and not parsed_host.query and not parsed_host.fragment and
+                          (parsed_host.port is None or 1 <= parsed_host.port <= 65535) and
+                          len(self.headers.get_all('Host', [])) == 1)
         except ValueError:
-            hostname = None
-        if hostname not in ('localhost', '127.0.0.1', '::1'):
-            raise ChalkboardError('INVALID_HOST', 'Use the localhost viewer address.', 403)
+            hostname, valid_host = None, False
+        public_host = urlsplit(self.server.public_origin).netloc if self.server.public_origin else None
+        if not valid_host or (hostname not in ('localhost', '127.0.0.1', '::1') and host != public_host):
+            raise ChalkboardError('INVALID_HOST', 'Use the localhost or configured tunnel viewer address.', 403)
         return parsed.path, query
 
     def authenticated(self):
@@ -147,7 +159,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 if not secure_equal(query['token'][0], self.server.token):
                     raise ChalkboardError('UNAUTHORIZED', 'Open the complete viewer URL printed by chalkboard view.', 401)
                 location = '/?' + urlencode({'board': query.get('board', [self.server.board])[0]})
-                self.respond(b'', 303, headers={'Location': location, 'Set-Cookie': f'{self.server.cookie_name}={self.server.token}; HttpOnly; SameSite=Strict; Path=/'})
+                public_host = urlsplit(self.server.public_origin).netloc if self.server.public_origin else None
+                tunneled = public_host and (self.headers.get('Host') == public_host or self.headers.get('X-Forwarded-Proto') == 'https')
+                secure = '; Secure' if tunneled else ''
+                self.respond(b'', 303, headers={'Location': location, 'Set-Cookie': f'{self.server.cookie_name}={self.server.token}; HttpOnly; SameSite=Strict; Path=/{secure}'})
                 return
             if not self.authenticated():
                 raise ChalkboardError('UNAUTHORIZED', 'Open the complete viewer URL printed by chalkboard view.', 401)
@@ -213,7 +228,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
             if not self.authenticated():
                 raise ChalkboardError('UNAUTHORIZED', 'Viewer authentication is required.', 401)
             origin = self.headers.get('Origin')
-            if origin and origin != 'http://' + self.headers.get('Host', ''):
+            host = self.headers.get('Host', '')
+            local = urlsplit('http://' + host).hostname in ('localhost', '127.0.0.1', '::1')
+            allowed_origins = {'http://' + host} if local else set()
+            if self.server.public_origin:
+                allowed_origins.add(self.server.public_origin)
+            if origin and origin not in allowed_origins:
                 raise ChalkboardError('INVALID_ORIGIN', 'Cross-origin changes are not allowed.', 403)
             if path != '/api/command':
                 raise ChalkboardError('NOT_FOUND', 'This endpoint does not exist.', 404)
@@ -243,17 +263,38 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.error('IO_ERROR', str(exc), 400)
 
 
-def serve(root, board, port=8743, open_browser=False):
+def serve(root, board, port=8743, open_browser=False, tunnel=False, cloudflared=None):
     import webbrowser
+    from .tunnel import QuickTunnel
     server = ViewerServer(root, board, port)
-    print(f'Chalkboard: {board}', flush=True)
-    print(server.url, flush=True)
-    print('Listening on 127.0.0.1. Press Ctrl+C to stop.', flush=True)
-    if open_browser:
-        webbrowser.open(server.url)
+    connector = None
+    closing = threading.Event()
     try:
+        print(f'Chalkboard: {board}', flush=True)
+        print('Local: ' + server.url, flush=True)
+        url = server.url
+        if tunnel:
+            print('Connecting Cloudflare tunnel…', flush=True)
+            connector = QuickTunnel(f'http://127.0.0.1:{server.server_port}', binary=cloudflared)
+            origin = connector.start()
+            server.configure_public_origin(origin)
+            url = origin + '/?' + urlencode({'board': board, 'token': server.token})
+            print('Public: ' + url, flush=True)
+            tunnel_process = connector.process
+            def monitor():
+                tunnel_process.wait()
+                if not closing.is_set():
+                    print('Cloudflare tunnel stopped. Restart with --tunnel for a new link.', flush=True)
+                    server.shutdown()
+            threading.Thread(target=monitor, name='cloudflared-monitor', daemon=True).start()
+        print('Press Ctrl+C to stop' + (' the viewer and tunnel.' if tunnel else '.'), flush=True)
+        if open_browser:
+            webbrowser.open(url)
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        closing.set()
+        if connector:
+            connector.stop()
         server.server_close()

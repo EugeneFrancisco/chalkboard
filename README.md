@@ -4,7 +4,21 @@ A local spatial workspace for files. This repository contains the development ve
 
 The first prototype runs on Python 3.10+ with no runtime dependencies or frontend build step. Linux is tested here. macOS and Windows use the same portable Python code, but native platform validation is still pending.
 
-## Run the prototype
+## Open it remotely through Cloudflare
+
+On the Linux machine reached over SSH:
+
+```sh
+cd /move/u/eugenef/chalkboard
+python3 scripts/install_cloudflared.py
+export PATH="$PWD/bin:$PATH"
+python3 scripts/create_demo.py /tmp/chalkboard-demo
+chalkboard -C /tmp/chalkboard-demo view demo --tunnel --no-browser
+```
+
+Open the complete **Public** URL printed by the command in your Mac's browser. Keep the command running; Ctrl+C stops the viewer and tunnel. Rerunning prints a new link. This gives token-authenticated access to the same Linux files and board without SSH port forwarding. See [remote previews](docs/REMOTE_PREVIEWS.md) for reusable commands, alternate executables, access boundaries, and troubleshooting.
+
+## Run locally or through SSH forwarding
 
 On the Linux development machine:
 
@@ -85,7 +99,7 @@ World positions use a node's top-left corner; one lattice unit is 24 CSS pixels 
 
 The prototype includes named boards, transactional layout persistence, text/shapes, image and read-only text/code/CSV previews, folder browsing, file reference cards, selection and transforms, grouping, collapse/expand, board undo/redo, structured commands, atomic batches, and JSON/SVG snapshots. The viewer polls for CLI changes and source changes every two seconds while idle.
 
-Word/Excel editing, graphs, video, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture, font bundling, and authenticated public remote viewing remain future work. Unknown files, including Word and Excel documents, appear as collapsed reference cards. The server never edits source contents. Deleted files display missing-source placeholders; moved files currently need a new reference. The browser's image crop workflow and snapshot rendering details are documented in [docs/PROTOTYPE.md](docs/PROTOTYPE.md).
+Word/Excel editing, graphs, video, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture, font bundling, and a permanent remote deployment remain future work. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. Unknown files, including Word and Excel documents, appear as collapsed reference cards. The server never edits source contents. Deleted files display missing-source placeholders; moved files currently need a new reference. The browser's image crop workflow and snapshot rendering details are documented in [docs/PROTOTYPE.md](docs/PROTOTYPE.md).
 
 Board state and history live in `.chalkboard/state.sqlite3`. Per-board `metadata.json` files are derived exports regenerated from committed state; use the CLI/API to change descriptions. The development version loads program assets from this repository or installed package. Copying only `.chalkboard/` is not yet a standalone application distribution.
 

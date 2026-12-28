@@ -61,6 +61,7 @@ The product should support many file types eventually. The initial feature list 
 
 | Document | Canonical subject |
 | --- | --- |
+| [REMOTE_PREVIEWS.md](REMOTE_PREVIEWS.md) | Reusable Cloudflare development previews and access rules |
 | [PROTOTYPE.md](PROTOTYPE.md) | Current implementation, decisions, and limitations |
 | [INTERACTIONS.md](INTERACTIONS.md) | Focus, selection, gestures, transforms, collapse, undo |
 | [NODE_TYPES.md](NODE_TYPES.md) | Type-specific rendering and editing contracts |
