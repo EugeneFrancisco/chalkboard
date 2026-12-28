@@ -212,7 +212,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 directory = Path(supplied_path).expanduser() if supplied_path else root
                 if not directory.is_absolute():
                     directory = root / directory
-                directory = directory.resolve()
+                try:
+                    directory = directory.resolve()
+                except (OSError, RuntimeError) as exc:
+                    raise ChalkboardError('INVALID_DIRECTORY', 'This directory path cannot be resolved.', 400) from exc
                 if not directory.is_relative_to(root):
                     raise ChalkboardError('OUTSIDE_WORKSPACE', 'Browse files inside this Chalkboard directory.', 403)
                 if not directory.is_dir():
@@ -224,7 +227,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     try:
                         if child.resolve().is_relative_to(root):
                             entries.append({'name': child.name, 'path': str(child), 'directory': child.is_dir()})
-                    except OSError:
+                    except (OSError, RuntimeError):
                         continue
                 entries.sort(key=lambda item: (not item['directory'], item['name'].casefold()))
                 breadcrumbs = [{'name': root.name or str(root), 'path': str(root)}]
