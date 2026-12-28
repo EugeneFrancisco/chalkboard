@@ -26,9 +26,11 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 - Single click selects without editing; double click edits; Escape/outside click returns to board focus.
 - Board and editor undo route correctly, including edits to board-owned text and shapes once history behavior is decided.
 - Dragging selected nodes moves the intended selection; group member selection selects the entire group.
-- A corner resize preserves the selection aspect ratio and opposite anchor, transforming node positions along with dimensions.
+- Non-image corner resizing changes width and height independently and anchors the opposite corner; edge and full-border drags change only the relevant dimension. Group transforms move positions along with dimensions. Image-only resizing remains proportional, including images within mixed selections.
 - Mixed selections respect each node's content-scale or viewport-resize mode. Images preserve proportions.
 - Multi-selection menus show the union of actions, accurate eligible counts, and mutations only to eligible nodes.
+- Board gestures leave no native browser text highlight; editable spans still allow normal text selection.
+- Layer actions move selected nodes forward/backward without changing their relative order, persist across reload, and undo/redo correctly.
 
 ## Collapse and special presentation
 
@@ -38,21 +40,23 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 - Moving a collapsed node then expanding restores the former presentation around the new center.
 - Unsupported files remain collapsed, show filename/type, allow permitted resizing, and expose no expand action.
 - Folder contents open in a floating window; folder nodes have no default expanded document view.
-- Image crops persist on the board while source image bytes remain unchanged.
+- The image toolbar crop dialog supports initial drag selection, resizing/moving a crop, apply/cancel/reset, and undo/redo; crop presentation persists while source image bytes remain unchanged.
 
 ## Board-owned content
 
 - Text grows horizontally; resizing scales text; Shift+Enter adds a line break; Enter returns to board focus.
-- Double-click text editing allows replacement/editing of the existing text.
+- Text toolbar clicks arm a crosshair, a canvas click places text, and shape tools drag out bounds; Escape cancels placement. Typing while creation is waiting on network latency must not lose characters or trigger board shortcuts.
+- Double-click text editing allows replacement/editing of the existing text without shifting its horizontal or vertical alignment.
 - Shapes resize through their handles, keep their dimensions when text changes, wrap text, shrink overflowing text, and grow it again when space permits under the selected font-fit policy.
-- Text toolbar controls update family, size, and color; text and shape edits persist as board state without creating source files in the user directory.
+- Contextual controls stay within the same expanding main toolbar. Font, border, and fill colors are independent, and horizontal/vertical alignment round-trip through state. Text and shape edits persist as board state without creating source files in the user directory.
 
 ## File references and source safety
 
 - Adding nodes references sources without copying their contents into `.chalkboard/`.
 - Multiple nodes may reference one file; presentation is independent and source edits update every instance.
 - Moving/resizing/cropping/collapsing/removing nodes leaves source bytes intact. Removing the last node never deletes the file.
-- Explicitly selected external files work as references. Test directory, subdirectory, and external paths, including spaces and Unicode names.
+- CLI-added external files remain valid references. The Finder-style UI picker is scoped to the workspace and its subdirectories, with a fixed directory title, breadcrumb navigation, selectable folders/files, dedicated PNG icons, and one Add selected button. Escaping the workspace through paths or symlinks is rejected.
+- Native vertical and horizontal scrolling, including scrollbar pointer dragging, changes preview scroll position while node geometry stays fixed. The file header still supports node dragging.
 - External edits refresh visible nodes promptly under a defined target.
 - Source rename/move preserves node identity when resolvable; deletion displays the required missing-file square/message.
 - Atomic replacement by an external application is handled as a source update under the chosen identity policy.

@@ -75,3 +75,9 @@ The delivered product should include concise usage documents for major agent env
 - Put a revenue graph at the center and investor reports on the right, ordered by year.
 
 These illustrate composition and discovery goals, including future adapters. Agents still inspect and analyze source files directly when needed; the board adds a spatial human/agent interface to the directory.
+
+## Implemented style and stacking updates
+
+Node updates accept independent `font_color`, `border_color`, and `fill` fields; border/fill also accept `transparent`. `horizontal_align` accepts `left`, `center`, or `right`, while `vertical_align` accepts `top`, `middle`, or `bottom` on text/shape nodes. Legacy `color` sets font and border together when the separate fields are omitted. Non-image dimensions can be changed independently; image resizes preserve proportions.
+
+Persisted node-array order is back-to-front. Use the shared command `{ "op": "reorder", "ids": ["node_123"], "direction": "up" }` or the CLI `chalkboard nodes reorder --board NAME --id node_123 --direction up`. Directions are `up`, `down`, `front`, and `back`; a selection retains its internal order and the change supports board undo/redo.
