@@ -1,0 +1,226 @@
+"""HTTP integration checks against a real isolated localhost service."""
+
+import http.client
+import json
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from urllib.parse import quote, urlsplit
+
+from chalkboard.server import ViewerServer
+from chalkboard.store import Store
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root)
+        self.store.init()
+        self.store.create_board('demo')
+        self.server = ViewerServer(self.root, 'demo', port=0)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.stop_server)
+
+    def stop_server(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=3)
+
+    def request(self, method='GET', path='/api/board', body=None, authenticated=True, headers=None):
+        request_headers = {}
+        if authenticated:
+            request_headers['Authorization'] = 'Bearer ' + self.server.token
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body).encode()
+            request_headers['Content-Type'] = 'application/json'
+        request_headers.update(headers or {})
+        connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
+        try:
+            connection.request(method, path, body=body, headers=request_headers)
+            response = connection.getresponse()
+            payload = response.read()
+            response_headers = dict(response.getheaders())
+            if payload and response_headers.get('Content-Type', '').startswith('application/json'):
+                payload = json.loads(payload)
+            return response.status, response_headers, payload
+        finally:
+            connection.close()
+
+    def test_loopback_binding_and_authentication(self):
+        self.assertEqual(self.server.server_address[0], '127.0.0.1')
+        for path in ('/', '/api/board', '/api/files', '/app.js'):
+            with self.subTest(path=path):
+                status, _, body = self.request(path=path, authenticated=False)
+                self.assertEqual(status, 401)
+                self.assertEqual(body['error']['code'], 'UNAUTHORIZED')
+        status, _, body = self.request()
+        self.assertEqual(status, 200)
+        self.assertEqual(body['name'], 'demo')
+        self.assertEqual(body['coordinates']['unit'], 'lattice')
+        self.assertEqual(body['coordinates']['anchor'], 'top-left')
+
+    def test_bootstrap_exchanges_token_for_cookie_and_removes_url_token(self):
+        url = urlsplit(self.server.url)
+        status, headers, _ = self.request(path='/?' + url.query, authenticated=False)
+        self.assertEqual(status, 303)
+        self.assertNotIn('token=', headers['Location'])
+        self.assertIn('board=demo', headers['Location'])
+        cookie = headers['Set-Cookie']
+        self.assertIn('HttpOnly', cookie)
+        self.assertIn('SameSite=Strict', cookie)
+        status, _, body = self.request(authenticated=False, headers={'Cookie': cookie.split(';')[0]})
+        self.assertEqual(status, 200)
+        self.assertEqual(body['name'], 'demo')
+        status, _, _ = self.request(path='/?token=wrong', authenticated=False)
+        self.assertEqual(status, 401)
+
+    def test_separate_viewers_can_share_a_browser_cookie_jar(self):
+        first = self.server
+        second = ViewerServer(self.root, 'demo', port=0)
+        thread = threading.Thread(target=second.serve_forever, daemon=True)
+        thread.start()
+        try:
+            _, first_headers, _ = self.request(path='/?' + urlsplit(first.url).query, authenticated=False)
+            self.server = second
+            _, second_headers, _ = self.request(path='/?' + urlsplit(second.url).query, authenticated=False)
+            cookie = '; '.join(headers['Set-Cookie'].split(';')[0]
+                               for headers in (first_headers, second_headers))
+            for server in (first, second):
+                self.server = server
+                status, _, body = self.request(authenticated=False, headers={'Cookie': cookie})
+                self.assertEqual(status, 200)
+                self.assertEqual(body['name'], 'demo')
+        finally:
+            self.server = first
+            second.shutdown()
+            second.server_close()
+            thread.join(timeout=3)
+
+    def test_rejects_foreign_host_and_cross_origin_changes(self):
+        status, _, body = self.request(headers={'Host': 'attacker.example'})
+        self.assertEqual(status, 403)
+        self.assertEqual(body['error']['code'], 'INVALID_HOST')
+        command = {'op': 'add', 'node': {'type': 'text', 'text': 'unwanted'}}
+        status, _, body = self.request('POST', '/api/command', command,
+                                       headers={'Origin': 'http://attacker.example'})
+        self.assertEqual(status, 403)
+        self.assertEqual(body['error']['code'], 'INVALID_ORIGIN')
+        self.assertEqual(self.store.get_board('demo')['nodes'], [])
+
+    def test_static_assets_have_explicit_types_and_security_headers(self):
+        for path, content_type in (('/', 'text/html'), ('/app.js', 'text/javascript'), ('/style.css', 'text/css')):
+            with self.subTest(path=path):
+                status, headers, body = self.request(path=path)
+                self.assertEqual(status, 200)
+                self.assertTrue(headers['Content-Type'].startswith(content_type))
+                self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')
+                self.assertEqual(headers['Referrer-Policy'], 'no-referrer')
+                self.assertIn("frame-ancestors 'none'", headers['Content-Security-Policy'])
+                self.assertTrue(body)
+        status, _, _ = self.request(path='/../../etc/passwd')
+        self.assertEqual(status, 404)
+
+    def test_commands_persist_through_shared_store_and_reject_stale_state(self):
+        revision = self.store.get_board('demo')['revision']
+        status, _, body = self.request('POST', '/api/command', {
+            'op': 'add', 'node': {'type': 'text', 'text': 'From browser', 'x': 4, 'y': -2},
+            'expected_revision': revision,
+        })
+        self.assertEqual(status, 200)
+        node_id = body['nodes'][0]['id']
+        self.assertEqual(self.store.get_board('demo')['nodes'][0]['id'], node_id)
+        status, _, body = self.request('POST', '/api/command', {
+            'op': 'describe', 'description': 'stale', 'expected_revision': revision,
+        })
+        self.assertEqual(status, 409)
+        self.assertEqual(body['error']['code'], 'STALE_REVISION')
+        self.assertEqual(self.store.get_board('demo')['description'], '')
+
+    def test_board_selector_cannot_change_wrong_board(self):
+        self.store.create_board('other board')
+        status, _, result = self.request('POST', '/api/command?board=' + quote('other board'), {
+            'op': 'describe', 'description': 'other only',
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(result['name'], 'other board')
+        self.assertEqual(self.store.get_board('demo')['description'], '')
+        self.assertEqual(self.store.get_board('other board')['description'], 'other only')
+        status, _, result = self.request(path='/api/boards')
+        self.assertEqual(status, 200)
+        self.assertEqual({board['name'] for board in result}, {'demo', 'other board'})
+
+    def test_invalid_command_bodies_have_structured_errors(self):
+        cases = [
+            (b'{broken', {'Content-Type': 'application/json'}, 400),
+            (b'[]', {'Content-Type': 'application/json'}, 400),
+            (b'{"op":"add","node":{"x":NaN}}', {'Content-Type': 'application/json'}, 400),
+            (b'{}', {'Content-Type': 'text/plain'}, 415),
+            (b'{}', {'Content-Type': 'application/json', 'Content-Length': str(3 * 1024 * 1024)}, 413),
+        ]
+        for data, headers, expected_status in cases:
+            with self.subTest(data=data, headers=headers):
+                status, _, body = self.request('POST', '/api/command', data, headers=headers)
+                self.assertEqual(status, expected_status)
+                self.assertTrue(body['error']['code'])
+                self.assertTrue(body['error']['message'])
+        self.assertEqual(self.store.get_board('demo')['nodes'], [])
+
+    def test_source_endpoint_only_serves_referenced_previewable_files(self):
+        source = self.root / 'notes.txt'
+        source.write_text('source text <script>not HTML</script>')
+        node = self.store.command('demo', {'op': 'add', 'node': {'file': str(source)}})['nodes'][-1]
+        status, headers, content = self.request(path='/api/source?id=' + node['id'])
+        self.assertEqual(status, 200)
+        self.assertTrue(headers['Content-Type'].startswith('text/plain'))
+        self.assertEqual(content.decode(), source.read_text())
+        status, _, _ = self.request(path='/api/source?path=' + quote(str(source)))
+        self.assertEqual(status, 404)
+        other = self.root / 'secret.bin'
+        other.write_bytes(b'no downloadable adapter')
+        node = self.store.command('demo', {'op': 'add', 'node': {'file': str(other)}})['nodes'][-1]
+        status, _, _ = self.request(path='/api/source?id=' + node['id'])
+        self.assertEqual(status, 415)
+        self.assertEqual(other.read_bytes(), b'no downloadable adapter')
+
+    def test_source_changes_and_deletion_are_reflected_without_board_mutation(self):
+        source = self.root / 'notes.txt'
+        source.write_text('before')
+        node = self.store.command('demo', {'op': 'add', 'node': {'file': str(source)}})['nodes'][-1]
+        original_board = self.store.get_board('demo')
+        status, _, before = self.request(path='/api/source-info?id=' + node['id'])
+        self.assertEqual(status, 200)
+        source.write_text('after with different size')
+        _, _, after = self.request(path='/api/source-info?id=' + node['id'])
+        self.assertNotEqual(before['version'], after['version'])
+        status, _, content = self.request(path='/api/source?id=' + node['id'])
+        self.assertEqual(status, 200)
+        self.assertEqual(content.decode(), 'after with different size')
+        source.unlink()
+        _, _, missing = self.request(path='/api/board')
+        self.assertFalse(missing['nodes'][0]['source']['exists'])
+        status, _, body = self.request(path='/api/source?id=' + node['id'])
+        self.assertEqual(status, 404)
+        self.assertEqual(body['error']['code'], 'SOURCE_MISSING')
+        self.assertEqual(self.store.get_board('demo'), original_board)
+
+    def test_files_picker_returns_paths_without_importing_file_data(self):
+        nested = self.root / 'nested'
+        nested.mkdir()
+        source = self.root / 'my file.txt'
+        source.write_text('never upload')
+        status, _, body = self.request(path='/api/files')
+        self.assertEqual(status, 200)
+        by_name = {entry['name']: entry for entry in body['entries']}
+        self.assertTrue(by_name['nested']['directory'])
+        self.assertFalse(by_name['my file.txt']['directory'])
+        self.assertEqual(Path(by_name['my file.txt']['path']), source)
+        self.assertNotIn('.chalkboard', by_name)
+        self.assertEqual(self.store.get_board('demo')['nodes'], [])
+
+
+if __name__ == '__main__':
+    unittest.main()

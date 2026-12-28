@@ -1,0 +1,155 @@
+"""Command-line integration exercises the same persisted boards as the viewer."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+from chalkboard.store import Store
+
+
+REPO = Path(__file__).resolve().parents[1]
+LAUNCHER = REPO / 'bin' / 'chalkboard'
+
+
+class CliTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def run_cli(self, *arguments, expected=0, input=None):
+        result = subprocess.run([sys.executable, str(LAUNCHER), '-C', str(self.root),
+                                 '--json', *arguments], cwd=self.root,
+                                text=True, input=input, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, expected, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload['ok'], expected == 0, payload)
+        return payload.get('data') if expected == 0 else payload['error']
+
+    def initialize(self):
+        self.run_cli('init')
+        self.run_cli('new', 'demo', '--no-open')
+
+    def test_initialization_lifecycle_and_explicit_board_selection(self):
+        error = self.run_cli('ls', expected=1)
+        self.assertEqual(error['code'], 'NOT_INITIALIZED')
+        self.initialize()
+        self.run_cli('init')
+        boards = self.run_cli('ls')
+        self.assertEqual([b['name'] for b in boards], ['demo'])
+        error = self.run_cli('nodes', 'list', expected=1)
+        self.assertEqual(error['code'], 'BOARD_REQUIRED')
+        self.assertEqual(self.run_cli('nodes', 'list', '--board', 'demo'), [])
+        error = self.run_cli('new', 'demo', '--no-open', expected=1)
+        self.assertEqual(error['code'], 'BOARD_EXISTS')
+
+    def test_invalid_open_options_do_not_create_a_board(self):
+        self.run_cli('init')
+        error = self.run_cli('new', 'must-not-exist', expected=1)
+        self.assertEqual(error['code'], 'INVALID_OPTION')
+        self.assertEqual(self.run_cli('ls'), [])
+        error = self.run_cli('new', 'also-must-not-exist', '--no-open', '--port', '-1', expected=1)
+        self.assertEqual(error['code'], 'INVALID_PORT')
+        self.assertEqual(self.run_cli('ls'), [])
+
+    def test_node_commands_and_file_source_preservation(self):
+        self.initialize()
+        source = self.root / 'data.txt'
+        source.write_text('underlying source')
+        added = self.run_cli('nodes', 'add', '--board', 'demo', '--file', 'data.txt', '--x', '4', '--y', '-5')
+        node_id = added['node']['id']
+        moved = self.run_cli('nodes', 'move', '--board', 'demo', '--id', node_id, '--x', '20', '--y', '30')
+        self.assertEqual((moved['node']['x'], moved['node']['y']), (20, 30))
+        resized = self.run_cli('nodes', 'resize', '--board', 'demo', '--id', node_id, '--width', '10', '--height', '6')
+        self.assertEqual((resized['node']['width'], resized['node']['height']), (10, 6))
+        self.run_cli('nodes', 'remove', '--board', 'demo', '--id', node_id)
+        self.assertEqual(self.run_cli('nodes', 'list', '--board', 'demo'), [])
+        self.assertEqual(source.read_text(), 'underlying source')
+
+    def test_text_shape_update_and_undo_redo(self):
+        self.initialize()
+        text = self.run_cli('nodes', 'add', '--board', 'demo', '--text', 'Hello')
+        shape = self.run_cli('nodes', 'add', '--board', 'demo', '--shape', 'diamond', '--label', 'Question')
+        self.assertEqual(shape['node']['shape'], 'diamond')
+        updated = self.run_cli('nodes', 'update', '--board', 'demo', '--id', text['node']['id'],
+                               '--changes', '{"text":"Updated","font_size":32}')
+        self.assertEqual(updated['node']['text'], 'Updated')
+        self.assertEqual(self.run_cli('undo', '--board', 'demo')['nodes'][0]['text'], 'Hello')
+        self.assertEqual(self.run_cli('redo', '--board', 'demo')['nodes'][0]['text'], 'Updated')
+
+    def test_description_and_snapshot_round_trip(self):
+        self.initialize()
+        self.assertEqual(self.run_cli('describe', '--board', 'demo')['description'], '')
+        self.run_cli('describe', '--board', 'demo', 'Board about revenue')
+        self.run_cli('nodes', 'add', '--board', 'demo', '--text', '<unsafe & text>')
+        snapshot = self.run_cli('snapshot', '--board', 'demo')
+        self.assertEqual(snapshot['description'], 'Board about revenue')
+        self.assertEqual(snapshot['coordinates']['unit'], 'lattice')
+        output = self.root / 'snapshot.json'
+        self.run_cli('snapshot', '--board', 'demo', '--output', str(output))
+        self.assertEqual(json.loads(output.read_text()), snapshot)
+        svg = self.root / 'snapshot.svg'
+        self.run_cli('snapshot', '--board', 'demo', '--output', str(svg))
+        parsed = ET.fromstring(svg.read_text())
+        self.assertEqual(parsed.tag, '{http://www.w3.org/2000/svg}svg')
+        self.assertIn('<unsafe & text>', ''.join(parsed.itertext()))
+
+    def test_snapshot_refuses_overwriting_existing_files_or_bundle_content(self):
+        self.initialize()
+        source = self.root / 'data.json'
+        source.write_text('{"original":true}')
+        self.run_cli('nodes', 'add', '--board', 'demo', '--file', str(source))
+        error = self.run_cli('snapshot', '--board', 'demo', '--output', str(source), expected=1)
+        self.assertEqual(error['code'], 'INVALID_OUTPUT')
+        self.assertEqual(source.read_text(), '{"original":true}')
+        error = self.run_cli('snapshot', '--board', 'demo', '--output',
+                             str(self.root / '.chalkboard' / 'export.svg'), expected=1)
+        self.assertEqual(error['code'], 'INVALID_OUTPUT')
+        output = self.root / 'existing.svg'
+        output.write_text('existing content')
+        self.run_cli('snapshot', '--board', 'demo', '--output', str(output), expected=1)
+        self.assertEqual(output.read_text(), 'existing content')
+        error = self.run_cli('snapshot', '--board', 'demo', '--output', str(self.root / 'unsupported.png'), expected=1)
+        self.assertEqual(error['code'], 'UNSUPPORTED_FORMAT')
+
+    def test_batch_input_from_stdin_and_file_with_stale_revision(self):
+        self.initialize()
+        command = {'op': 'batch', 'commands': [
+            {'op': 'add', 'node': {'type': 'text', 'text': 'One'}},
+            {'op': 'add', 'node': {'type': 'shape', 'shape': 'ellipse'}},
+        ]}
+        result = self.run_cli('command', '--board', 'demo', '-', input=json.dumps(command))
+        self.assertEqual(len(result['nodes']), 2)
+        file = self.root / 'command.json'
+        file.write_text(json.dumps({'op': 'describe', 'description': 'from file'}))
+        result = self.run_cli('command', '--board', 'demo', '@' + str(file))
+        self.assertEqual(result['description'], 'from file')
+        error = self.run_cli('command', '--board', 'demo', '{"op":"describe","description":"stale"}',
+                             '--expected-revision', '0', expected=1)
+        self.assertEqual(error['code'], 'STALE_REVISION')
+        self.assertEqual(Store(self.root).get_board('demo')['description'], 'from file')
+
+    def test_invalid_json_is_structured_and_does_not_change_board(self):
+        self.initialize()
+        for payload in ('{', '{"op":"add","node":{"width":NaN}}', 'null', '[]'):
+            with self.subTest(payload=payload):
+                error = self.run_cli('command', '--board', 'demo', payload, expected=1)
+                self.assertTrue(error['code'])
+                self.assertTrue(error['message'])
+        self.assertEqual(self.run_cli('nodes', 'list', '--board', 'demo'), [])
+
+    def test_common_options_work_at_root_or_leaf(self):
+        self.initialize()
+        command = [sys.executable, str(LAUNCHER), 'nodes', 'list', '-C', str(self.root),
+                   '--board', 'demo', '--json']
+        result = subprocess.run(command, text=True, capture_output=True, cwd=self.root, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {'ok': True, 'data': []})
+
+
+if __name__ == '__main__':
+    unittest.main()

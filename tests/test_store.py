@@ -1,0 +1,321 @@
+"""Behavioral checks for isolated board persistence and source-reference safety."""
+
+import base64
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from chalkboard.store import ChalkboardError, Store
+
+
+PNG = base64.b64decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aY1cAAAAASUVORK5CYII='
+)
+
+
+class StoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root)
+        self.store.init()
+        self.store.create_board('demo')
+
+    def command(self, command, **kwargs):
+        return self.store.command('demo', command, **kwargs)
+
+    def add_text(self, text='Hello', **overrides):
+        node = {'type': 'text', 'text': text, 'x': 2, 'y': -3, 'width': 10, 'height': 2}
+        node.update(overrides)
+        return self.command({'op': 'add', 'node': node})['nodes'][-1]
+
+    def add_image(self, **overrides):
+        path = self.root / 'image.png'
+        path.write_bytes(PNG)
+        node = {'file': str(path), 'x': 3, 'y': 5, 'width': 10, 'height': 6}
+        node.update(overrides)
+        return self.command({'op': 'add', 'node': node})['nodes'][-1]
+
+    def assert_unchanged_after_error(self, command, **kwargs):
+        before = self.store.get_board('demo')
+        with self.assertRaises(ChalkboardError):
+            self.command(command, **kwargs)
+        self.assertEqual(self.store.get_board('demo'), before)
+
+    @staticmethod
+    def center(node):
+        return (node['x'] + node['width'] / 2, node['y'] + node['height'] / 2)
+
+    def test_initialization_is_idempotent_and_required(self):
+        self.store.init()
+        self.assertEqual([b['name'] for b in self.store.list_boards()], ['demo'])
+        other = self.root / 'other'
+        other.mkdir()
+        with self.assertRaises(ChalkboardError):
+            Store(other).create_board('missing-init')
+        self.assertFalse((other / '.chalkboard').exists())
+
+    def test_board_metadata_and_reopen(self):
+        initial = self.store.get_board('demo')
+        self.assertEqual(initial['description'], '')
+        self.assertEqual(initial['nodes'], [])
+        self.assertIn('created_at', initial)
+        self.assertTrue(initial['id'])
+        changed = self.command({'op': 'describe', 'description': 'Revenue and reports'})
+        self.assertEqual(changed['id'], initial['id'])
+        self.assertGreater(changed['revision'], initial['revision'])
+        self.assertEqual(Store(self.root).get_board('demo'), changed)
+        metadata = json.loads((self.root / '.chalkboard' / 'boards' / initial['id'] / 'metadata.json').read_text())
+        self.assertEqual(metadata['description'], 'Revenue and reports')
+        self.assertEqual(metadata['created_at'], initial['created_at'])
+
+    def test_named_boards_are_isolated(self):
+        self.store.create_board('other')
+        self.add_text()
+        self.assertEqual(self.store.get_board('other')['nodes'], [])
+        with self.assertRaises(ChalkboardError):
+            self.store.create_board('demo')
+        with self.assertRaises(ChalkboardError):
+            self.store.get_board('does-not-exist')
+
+    def test_text_and_shape_geometry_persists(self):
+        text = self.add_text('Unicode: café 你好')
+        shape = self.command({'op': 'add', 'node': {
+            'type': 'shape', 'shape': 'diamond', 'text': 'Decision',
+            'x': -8, 'y': 7, 'width': 5, 'height': 4,
+        }})['nodes'][-1]
+        reopened = Store(self.root).get_board('demo')
+        self.assertEqual(reopened['nodes'], [text, shape])
+        self.assertEqual(text['text'], 'Unicode: café 你好')
+        self.assertNotEqual(text['id'], shape['id'])
+
+    def test_invalid_geometry_is_rejected_without_mutation(self):
+        for field in ('x', 'y', 'width', 'height'):
+            for value in (True, False, float('nan'), float('inf'), -float('inf'), '12', None):
+                with self.subTest(field=field, value=value):
+                    node = {'type': 'text', 'text': 'invalid', 'x': 0, 'y': 0, 'width': 5, 'height': 2}
+                    node[field] = value
+                    self.assert_unchanged_after_error({'op': 'add', 'node': node})
+        for field in ('width', 'height'):
+            for value in (0, -1):
+                with self.subTest(field=field, value=value):
+                    self.assert_unchanged_after_error({'op': 'add', 'node': {
+                        'type': 'text', 'text': 'invalid', field: value,
+                    }})
+
+    def test_update_validates_and_preserves_node_identity(self):
+        node = self.add_text()
+        changed = self.command({'op': 'update', 'id': node['id'], 'changes': {
+            'text': 'Updated', 'x': -12, 'font_size': 36,
+        }})['nodes'][0]
+        self.assertEqual(changed['id'], node['id'])
+        self.assertEqual(changed['text'], 'Updated')
+        self.assertEqual(changed['x'], -12)
+        for changes in ({'id': 'forged'}, {'type': 'image'}, {'source': {'path': '/etc/passwd'}},
+                        {'width': float('nan')}, {'invented': 'value'}):
+            with self.subTest(changes=changes):
+                self.assert_unchanged_after_error({'op': 'update', 'id': node['id'], 'changes': changes})
+
+    def test_unknown_commands_and_nodes_do_not_mutate(self):
+        for command in ({'op': 'destroy-files'}, {'op': 'update', 'id': 'missing', 'changes': {'x': 3}},
+                        {'op': 'transform', 'nodes': [{'id': 'missing', 'x': 2}]},
+                        {'op': 'add', 'node': {'type': 'unimplemented'}}):
+            with self.subTest(command=command):
+                self.assert_unchanged_after_error(command)
+
+    def test_stale_revision_does_not_overwrite(self):
+        old_revision = self.store.get_board('demo')['revision']
+        self.add_text()
+        self.assert_unchanged_after_error({'op': 'describe', 'description': 'stale'},
+                                          expected_revision=old_revision)
+        current = self.store.get_board('demo')['revision']
+        result = self.command({'op': 'describe', 'description': 'current'}, expected_revision=current)
+        self.assertEqual(result['description'], 'current')
+
+    def test_batch_is_one_undoable_atomic_transaction(self):
+        initial = self.store.get_board('demo')
+        added = self.command({'op': 'batch', 'commands': [
+            {'op': 'add', 'node': {'type': 'text', 'text': 'One'}},
+            {'op': 'add', 'node': {'type': 'shape', 'shape': 'ellipse', 'text': 'Two'}},
+        ]})
+        self.assertEqual(len(added['nodes']), 2)
+        undone = self.command({'op': 'undo'})
+        self.assertEqual(undone['nodes'], initial['nodes'])
+        redone = self.command({'op': 'redo'})
+        self.assertEqual(redone['nodes'], added['nodes'])
+        self.assert_unchanged_after_error({'op': 'batch', 'commands': [
+            {'op': 'add', 'node': {'type': 'text', 'text': 'must roll back'}},
+            {'op': 'update', 'id': 'not-a-node', 'changes': {'x': 5}},
+        ]})
+
+    def test_undo_redo_persists_and_new_command_clears_redo(self):
+        node = self.add_text()
+        undone = self.command({'op': 'undo'})
+        self.assertEqual(undone['nodes'], [])
+        self.assertTrue(undone['can_redo'])
+        self.store = Store(self.root)
+        redone = self.command({'op': 'redo'})
+        self.assertEqual(redone['nodes'][0]['id'], node['id'])
+        self.command({'op': 'undo'})
+        self.add_text('Different')
+        self.assertFalse(self.store.get_board('demo')['can_redo'])
+
+    def test_files_are_referenced_without_copying_or_modification(self):
+        path = self.root / 'report with spaces 你好.xlsx'
+        original = b'Unique opaque source payload, never copied into board state.'
+        path.write_bytes(original)
+        first = self.command({'op': 'add', 'node': {'file': str(path), 'x': 1, 'y': 2}})['nodes'][-1]
+        second = self.command({'op': 'add', 'node': {'file': str(path), 'x': 8, 'y': 9}})['nodes'][-1]
+        self.assertNotEqual(first['id'], second['id'])
+        self.assertEqual(first['source']['path'], second['source']['path'])
+        self.assertTrue(first['collapsed'])
+        self.assertFalse(first['expandable'])
+        self.command({'op': 'transform', 'nodes': [
+            {'id': first['id'], 'x': 40, 'y': -20, 'width': 7, 'height': 3},
+        ]})
+        self.command({'op': 'remove', 'ids': [first['id'], second['id']]})
+        self.assertEqual(path.read_bytes(), original)
+        for state_file in (self.root / '.chalkboard').rglob('*'):
+            if state_file.is_file():
+                self.assertNotIn(original, state_file.read_bytes(), str(state_file))
+
+    def test_external_source_reference_and_missing_add(self):
+        with tempfile.TemporaryDirectory() as external:
+            path = Path(external) / 'outside.txt'
+            path.write_text('outside')
+            node = self.command({'op': 'add', 'node': {'file': str(path)}})['nodes'][-1]
+            self.assertEqual(Path(node['source']['path']), path)
+            self.assertEqual(path.read_text(), 'outside')
+        self.assert_unchanged_after_error({'op': 'add', 'node': {'file': str(self.root / 'missing')}})
+
+    def test_folder_and_unsupported_sources_cannot_expand(self):
+        folder = self.root / 'folder'
+        folder.mkdir()
+        folder_node = self.command({'op': 'add', 'node': {'file': str(folder)}})['nodes'][-1]
+        self.assertEqual(folder_node['type'], 'folder')
+        self.assertTrue(folder_node['collapsed'])
+        self.assertFalse(folder_node['expandable'])
+        unsupported = self.root / 'checkpoint.pt'
+        unsupported.write_bytes(b'opaque')
+        file_node = self.command({'op': 'add', 'node': {'file': str(unsupported)}})['nodes'][-1]
+        self.assertTrue(file_node['collapsed'])
+        self.assertFalse(file_node['expandable'])
+        self.assert_unchanged_after_error({'op': 'expand', 'ids': [file_node['id']]})
+
+    def test_collapse_and_moved_expansion_restore_size_and_center(self):
+        original = self.add_image()
+        collapsed = self.command({'op': 'collapse', 'ids': [original['id']]})['nodes'][0]
+        self.assertTrue(collapsed['collapsed'])
+        self.assertEqual(self.center(collapsed), self.center(original))
+        moved = self.command({'op': 'update', 'id': original['id'], 'changes': {
+            'x': collapsed['x'] + 20, 'y': collapsed['y'] - 10,
+        }})['nodes'][0]
+        expanded = self.command({'op': 'expand', 'ids': [original['id']]})['nodes'][0]
+        self.assertFalse(expanded['collapsed'])
+        self.assertEqual(expanded['width'], original['width'])
+        self.assertEqual(expanded['height'], original['height'])
+        self.assertEqual(self.center(expanded), self.center(moved))
+
+    def test_auto_collapse_uses_world_units_and_never_auto_expands(self):
+        original = self.add_image(width=6, height=6)
+        at_boundary = self.command({'op': 'transform', 'nodes': [{
+            'id': original['id'], 'x': 0, 'y': 0, 'width': 1, 'height': 1,
+        }]})['nodes'][0]
+        self.assertFalse(at_boundary['collapsed'])
+        collapsed = self.command({'op': 'transform', 'nodes': [{
+            'id': original['id'], 'x': 0, 'y': 0, 'width': .5, 'height': .5,
+        }]})['nodes'][0]
+        self.assertTrue(collapsed['collapsed'])
+        resized = self.command({'op': 'transform', 'nodes': [{
+            'id': original['id'], 'x': 10, 'y': 20, 'width': 20, 'height': 20,
+        }]})['nodes'][0]
+        self.assertTrue(resized['collapsed'])
+        expanded = self.command({'op': 'expand', 'ids': [original['id']]})['nodes'][0]
+        self.assertFalse(expanded['collapsed'])
+        self.assertEqual((expanded['width'], expanded['height']), (1, 1))
+        self.assertEqual(self.center(expanded), self.center(resized))
+
+    def test_image_resize_preserves_ratio_with_one_dimension(self):
+        original = self.add_image(width=10, height=5)
+        resized = self.command({'op': 'update', 'id': original['id'], 'changes': {'width': 20}})['nodes'][0]
+        self.assertEqual((resized['width'], resized['height']), (20, 10))
+        self.assert_unchanged_after_error({'op': 'update', 'id': original['id'], 'changes': {
+            'width': 20, 'height': 20,
+        }})
+
+    def test_derived_image_dimensions_cannot_exceed_geometry_limits(self):
+        original = self.add_image(width=10000, height=1)
+        self.assert_unchanged_after_error({'op': 'update', 'id': original['id'], 'changes': {
+            'height': 100000,
+        }})
+
+    def test_revision_type_validation_rejects_booleans(self):
+        for revision in (True, False, 0.0, '0'):
+            with self.subTest(revision=revision):
+                self.assert_unchanged_after_error({'op': 'describe', 'description': 'invalid'},
+                                                  expected_revision=revision)
+
+    def test_invalid_board_names_cannot_escape_board_directory(self):
+        for name in ('', '../escape', '/absolute', '..', 'a/b', 'a\\b'):
+            with self.subTest(name=name):
+                with self.assertRaises(ChalkboardError):
+                    self.store.create_board(name)
+        self.assertEqual([b['name'] for b in self.store.list_boards()], ['demo'])
+
+    def test_numeric_style_validation(self):
+        node = self.add_text()
+        for field in ('font_size', 'stroke_width'):
+            for value in (True, float('nan'), float('inf'), -1, '24'):
+                with self.subTest(field=field, value=value):
+                    self.assert_unchanged_after_error({'op': 'update', 'id': node['id'],
+                                                       'changes': {field: value}})
+
+    def test_crop_changes_only_presentation_and_rejects_out_of_bounds(self):
+        node = self.add_image()
+        crop = {'x': .1, 'y': .2, 'width': .5, 'height': .6}
+        updated = self.command({'op': 'update', 'id': node['id'], 'changes': {'crop': crop}})['nodes'][0]
+        self.assertEqual(updated['crop'], crop)
+        self.assertEqual((self.root / 'image.png').read_bytes(), PNG)
+        for invalid in ({'x': .8, 'y': 0, 'width': .5, 'height': 1},
+                        {'x': 0, 'y': 0, 'width': 0, 'height': 1},
+                        {'x': 0, 'width': 1, 'height': 1}):
+            with self.subTest(crop=invalid):
+                self.assert_unchanged_after_error({'op': 'update', 'id': node['id'],
+                                                   'changes': {'crop': invalid}})
+
+    def test_group_and_ungroup_preserve_content_and_geometry(self):
+        first = self.add_text('First')
+        second = self.add_text('Second', x=20)
+        grouped = self.command({'op': 'group', 'ids': [first['id'], second['id']]})['nodes']
+        self.assertTrue(grouped[0]['group_id'])
+        self.assertEqual(grouped[0]['group_id'], grouped[1]['group_id'])
+        ungrouped = self.command({'op': 'ungroup', 'ids': [first['id'], second['id']]})['nodes']
+        self.assertTrue(all(not n.get('group_id') for n in ungrouped))
+        self.assertEqual([(n['x'], n['y'], n['text']) for n in ungrouped],
+                         [(n['x'], n['y'], n['text']) for n in [first, second]])
+
+    def test_transform_rejects_partial_invalid_selection(self):
+        first = self.add_text('First')
+        second = self.add_text('Second')
+        self.assert_unchanged_after_error({'op': 'transform', 'nodes': [
+            {'id': first['id'], 'x': 100, 'y': 100, 'width': 2, 'height': 2},
+            {'id': second['id'], 'x': 200, 'y': 200, 'width': -1, 'height': 2},
+        ]})
+
+    def test_concurrent_writers_do_not_lose_committed_nodes(self):
+        def add(index):
+            return Store(self.root).command('demo', {'op': 'add', 'node': {
+                'type': 'text', 'text': f'node-{index}', 'x': index, 'y': 0,
+            }})
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(add, range(18)))
+        board = self.store.get_board('demo')
+        self.assertEqual({n['text'] for n in board['nodes']}, {f'node-{i}' for i in range(18)})
+        self.assertEqual(len({n['id'] for n in board['nodes']}), 18)
+
+
+if __name__ == '__main__':
+    unittest.main()
