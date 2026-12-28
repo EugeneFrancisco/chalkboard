@@ -1,0 +1,453 @@
+"""Transactional board state, shared by the CLI and localhost service.
+
+The SQLite database is authoritative. Per-board metadata.json files are derived
+projections: they can be recreated by reading a board, and are never read back
+as input. This lets board state/history commit atomically without pretending
+that SQLite and filesystem writes constitute one transaction. Source file
+contents are never stored here and no operation writes to a referenced source.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from copy import deepcopy
+from datetime import datetime, timezone
+import json
+import math
+import os
+from pathlib import Path
+import re
+import sqlite3
+import tempfile
+import uuid
+
+
+class ChalkboardError(Exception):
+    def __init__(self, code: str, message: str, status: int = 400):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status = status
+
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+TEXT_SUFFIXES = {".txt", ".md", ".rst", ".csv", ".tsv", ".json", ".jsonl",
+                 ".yaml", ".yml", ".toml", ".ini", ".cfg", ".log", ".py",
+                 ".js", ".ts", ".jsx", ".tsx", ".css", ".html", ".xml",
+                 ".sh", ".c", ".h", ".cpp", ".rs", ".go", ".sql"}
+TEXT_NAMES = {"Dockerfile", "Makefile", "LICENSE", ".gitignore", ".env.example"}
+SCHEMA_VERSION = 1
+HISTORY_LIMIT = 100
+MAX_NODES = 10000
+MAX_TEXT = 100000
+MAX_COORD = 1000000
+MIN_DIMENSION = 0.01
+MAX_DIMENSION = 100000
+COLLAPSED_WIDTH = 10
+COLLAPSED_HEIGHT = 2
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _json(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def _error(code, message, status=400):
+    raise ChalkboardError(code, message, status)
+
+
+def _number(value, label, low, high):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        _error("INVALID_GEOMETRY", f"{label} must be a finite number.")
+    if not low <= value <= high or not math.isfinite(value):
+        _error("INVALID_GEOMETRY", f"{label} must be between {low} and {high}.")
+    return value
+
+
+def _string(value, label, limit=MAX_TEXT):
+    if not isinstance(value, str) or len(value) > limit or "\x00" in value:
+        _error("INVALID_NODE", f"{label} must be text of at most {limit} characters.")
+    return value
+
+
+def _name(name):
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}", name):
+        _error("INVALID_NAME", "Use a board name of 1–80 letters, digits, spaces, dots, underscores, or hyphens, starting with a letter or digit.")
+    return name
+
+
+def _fields(value, allowed, label):
+    if not isinstance(value, dict):
+        _error("INVALID_COMMAND", f"{label} must be an object.")
+    unknown = value.keys() - allowed
+    if unknown:
+        _error("INVALID_COMMAND", f"Unknown {label} fields: {', '.join(sorted(unknown))}.")
+
+
+def _atomic_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    encoded = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    try:
+        if path.read_text(encoding="utf-8") == encoded:
+            return
+    except (OSError, UnicodeError):
+        pass
+    name = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".metadata-", suffix=".tmp", delete=False) as stream:
+            name = stream.name
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        if name and os.path.exists(name):
+            os.unlink(name)
+
+
+def _metadata(board):
+    return {key: board[key] for key in ("id", "name", "description", "created_at", "updated_at", "revision")}
+
+
+class Store:
+    def __init__(self, root):
+        self.root = Path(root).expanduser().resolve()
+        self.directory = self.root / ".chalkboard"
+        self.db_path = self.directory / "state.sqlite3"
+
+    @contextmanager
+    def _connection(self):
+        if not self.db_path.is_file():
+            _error("NOT_INITIALIZED", "Run chalkboard init in this directory first.", 404)
+        conn = sqlite3.connect(self.db_path, timeout=15)
+        conn.row_factory = sqlite3.Row
+        try:
+            if conn.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+                _error("SCHEMA_VERSION", "This board bundle uses an unsupported storage version.", 409)
+            yield conn
+        finally:
+            conn.close()
+
+    def init(self):
+        if not self.root.is_dir():
+            _error("INVALID_DIRECTORY", "The working directory does not exist.", 404)
+        self.directory.mkdir(mode=0o700, exist_ok=True)
+        conn = sqlite3.connect(self.db_path, timeout=15)
+        try:
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, SCHEMA_VERSION):
+                _error("SCHEMA_VERSION", "This board bundle uses an unsupported storage version.", 409)
+            with conn:
+                conn.execute("CREATE TABLE IF NOT EXISTS boards (name TEXT PRIMARY KEY, state TEXT NOT NULL, undo TEXT NOT NULL DEFAULT '[]', redo TEXT NOT NULL DEFAULT '[]')")
+                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        finally:
+            conn.close()
+        return {"root": str(self.root), "directory": str(self.directory), "schema_version": SCHEMA_VERSION}
+
+    def _project_metadata(self, board):
+        # A failed cache export cannot turn an already committed command into an
+        # apparent failure; get_board/list_boards attempt it again on the next read.
+        try:
+            _atomic_json(self.directory / "boards" / board["id"] / "metadata.json", _metadata(board))
+        except OSError:
+            pass
+
+    def list_boards(self):
+        with self._connection() as conn:
+            boards = [json.loads(row["state"]) for row in conn.execute("SELECT state FROM boards ORDER BY name COLLATE NOCASE, name")]
+        for board in boards:
+            self._project_metadata(board)
+        return [_metadata(board) for board in boards]
+
+    def create_board(self, name):
+        _name(name)
+        timestamp = _now()
+        board = {"id": "board_" + uuid.uuid4().hex, "name": name,
+                 "description": "", "created_at": timestamp, "updated_at": timestamp,
+                 "revision": 0, "nodes": []}
+        try:
+            with self._connection() as conn, conn:
+                conn.execute("INSERT INTO boards(name,state) VALUES (?,?)", (name, _json(board)))
+        except sqlite3.IntegrityError:
+            _error("BOARD_EXISTS", f"A board named {name!r} already exists.", 409)
+        self._project_metadata(board)
+        return {**board, "can_undo": False, "can_redo": False}
+
+    def _row(self, conn, name):
+        _name(name)
+        row = conn.execute("SELECT state,undo,redo FROM boards WHERE name=?", (name,)).fetchone()
+        if row is None:
+            _error("BOARD_NOT_FOUND", f"Board {name!r} does not exist.", 404)
+        return row
+
+    def get_board(self, name):
+        with self._connection() as conn:
+            row = self._row(conn, name)
+            board = json.loads(row["state"])
+        self._project_metadata(board)
+        return {**board, "can_undo": bool(json.loads(row["undo"])), "can_redo": bool(json.loads(row["redo"]))}
+
+    def command(self, name, command, expected_revision=None):
+        with self._connection() as conn:
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                row = self._row(conn, name)
+                board, undo, redo = (json.loads(row[key]) for key in ("state", "undo", "redo"))
+                if expected_revision is not None:
+                    if isinstance(expected_revision, bool) or not isinstance(expected_revision, int):
+                        _error("INVALID_COMMAND", "expected_revision must be an integer.")
+                    if board["revision"] != expected_revision:
+                        _error("STALE_REVISION", "The board changed. Reload its current state before retrying.", 409)
+                _fields(command, {"op", "node", "id", "ids", "changes", "nodes", "description", "commands"}, "command")
+                op = command.get("op")
+                before = self._content(board)
+                if op in ("undo", "redo"):
+                    _fields(command, {"op"}, "command")
+                    source, target = (undo, redo) if op == "undo" else (redo, undo)
+                    if source:
+                        target.append(before)
+                        board.update(source.pop())
+                        del target[:-HISTORY_LIMIT]
+                else:
+                    self._apply(board, command)
+                    if self._content(board) != before:
+                        undo.append(before)
+                        del undo[:-HISTORY_LIMIT]
+                        redo.clear()
+                if self._content(board) != before:
+                    board["revision"] += 1
+                    board["updated_at"] = _now()
+                    conn.execute("UPDATE boards SET state=?,undo=?,redo=? WHERE name=?", (_json(board), _json(undo), _json(redo), name))
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
+        self._project_metadata(board)
+        return {**board, "can_undo": bool(undo), "can_redo": bool(redo)}
+
+    @staticmethod
+    def _content(board):
+        return deepcopy({"nodes": board["nodes"], "description": board["description"]})
+
+    def _ids(self, board, ids):
+        if not isinstance(ids, list) or not ids or any(not isinstance(item, str) for item in ids):
+            _error("INVALID_COMMAND", "ids must be a nonempty list of node IDs.")
+        if len(ids) != len(set(ids)):
+            _error("INVALID_COMMAND", "Node IDs must not be repeated.")
+        index = {node["id"]: node for node in board["nodes"]}
+        for identifier in ids:
+            if identifier not in index:
+                _error("NODE_NOT_FOUND", f"Node {identifier!r} does not exist.", 404)
+        return [index[identifier] for identifier in ids]
+
+    def _apply(self, board, command, depth=0):
+        if depth > 1:
+            _error("INVALID_COMMAND", "Nested batches are not supported.")
+        if not isinstance(command, dict):
+            _error("INVALID_COMMAND", "Each command must be an object.")
+        op = command.get("op")
+        if op == "batch":
+            _fields(command, {"op", "commands"}, "command")
+            commands = command.get("commands")
+            if not isinstance(commands, list) or not 1 <= len(commands) <= 500:
+                _error("INVALID_COMMAND", "A batch must contain 1–500 commands.")
+            for child in commands:
+                if not isinstance(child, dict) or child.get("op") in ("batch", "undo", "redo"):
+                    _error("INVALID_COMMAND", "Batches cannot contain batch, undo, or redo commands.")
+                self._apply(board, child, depth + 1)
+        elif op == "add":
+            _fields(command, {"op", "node"}, "command")
+            if len(board["nodes"]) >= MAX_NODES:
+                _error("NODE_LIMIT", f"Boards support at most {MAX_NODES} nodes.")
+            board["nodes"].append(self._new_node(command.get("node")))
+        elif op == "update":
+            _fields(command, {"op", "id", "changes"}, "command")
+            node = self._ids(board, [command.get("id")])[0]
+            self._update(node, command.get("changes"))
+        elif op == "transform":
+            _fields(command, {"op", "nodes"}, "command")
+            entries = command.get("nodes")
+            if not isinstance(entries, list) or not entries:
+                _error("INVALID_COMMAND", "A transform needs a nonempty nodes list.")
+            if any(not isinstance(entry, dict) for entry in entries):
+                _error("INVALID_COMMAND", "Transform nodes must be objects.")
+            nodes = self._ids(board, [entry.get("id") for entry in entries])
+            for node, entry in zip(nodes, entries):
+                _fields(entry, {"id", "x", "y", "width", "height", "font_size"}, "transform")
+                self._update(node, {key: value for key, value in entry.items() if key != "id"})
+        elif op in ("remove", "group", "ungroup", "collapse", "expand"):
+            _fields(command, {"op", "ids"}, "command")
+            nodes = self._ids(board, command.get("ids"))
+            if op == "remove":
+                ids = set(command["ids"])
+                board["nodes"] = [node for node in board["nodes"] if node["id"] not in ids]
+                self._clean_groups(board)
+            elif op == "group":
+                if len(nodes) < 2:
+                    _error("INVALID_COMMAND", "Select at least two nodes to group.")
+                groups = {node.get("group_id") for node in nodes} - {None}
+                selected_ids = {node["id"] for node in nodes}
+                # Regrouping includes all members of existing selected groups.
+                nodes = [node for node in board["nodes"] if node["id"] in selected_ids or node.get("group_id") in groups]
+                group = "group_" + uuid.uuid4().hex
+                for node in nodes:
+                    node["group_id"] = group
+            elif op == "ungroup":
+                groups = {node.get("group_id") for node in nodes} - {None}
+                for node in board["nodes"]:
+                    if node.get("group_id") in groups:
+                        node.pop("group_id", None)
+            elif op == "collapse":
+                eligible = [node for node in nodes if node.get("source") and not node["collapsed"]]
+                for node in eligible:
+                    self._collapse(node)
+            else:
+                eligible = [node for node in nodes if node.get("expandable") and node["collapsed"]]
+                if not eligible:
+                    _error("UNSUPPORTED_ACTION", "No selected nodes can be expanded.")
+                for node in eligible:
+                    self._expand(node)
+        elif op == "describe":
+            _fields(command, {"op", "description"}, "command")
+            board["description"] = _string(command.get("description"), "description", 10000)
+        else:
+            _error("INVALID_COMMAND", f"Unknown operation: {op!r}.")
+
+    @staticmethod
+    def _clean_groups(board):
+        counts = {}
+        for node in board["nodes"]:
+            group = node.get("group_id")
+            if group:
+                counts[group] = counts.get(group, 0) + 1
+        for node in board["nodes"]:
+            if counts.get(node.get("group_id"), 0) < 2:
+                node.pop("group_id", None)
+
+    def _new_node(self, spec):
+        allowed = {"type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "lock_scale", "fill", "stroke_width", "crop"}
+        _fields(spec, allowed, "node")
+        spec = deepcopy(spec)
+        source = None
+        if "file" in spec or "source" in spec:
+            if "file" in spec and "source" in spec:
+                _error("INVALID_NODE", "Use either file or source, not both.")
+            if "source" in spec:
+                _fields(spec["source"], {"path"}, "source")
+                path = spec.pop("source").get("path")
+            else:
+                path = spec.pop("file")
+            _string(path, "file path", 10000)
+            if not path:
+                _error("INVALID_SOURCE", "The file path must not be empty.")
+            source_path = Path(path).expanduser()
+            if not source_path.is_absolute():
+                source_path = self.root / source_path
+            try:
+                source_path = source_path.resolve(strict=True)
+                if not source_path.is_dir() and not source_path.is_file():
+                    _error("INVALID_SOURCE", "Only regular files and folders can be referenced.")
+            except (OSError, RuntimeError) as exc:
+                _error("SOURCE_NOT_FOUND", f"The source could not be opened: {path}.", 404)
+            kind = "folder" if source_path.is_dir() else "image" if source_path.suffix.lower() in IMAGE_SUFFIXES else "file"
+            expandable = kind == "image" or (kind == "file" and (source_path.suffix.lower() in TEXT_SUFFIXES or source_path.name in TEXT_NAMES))
+            source = {"id": "source_" + uuid.uuid5(uuid.NAMESPACE_URL, str(source_path)).hex,
+                      "path": str(source_path), "name": source_path.name}
+        else:
+            kind = spec.get("type", "text")
+            if kind not in ("text", "shape"):
+                _error("INVALID_NODE", "File, image, and folder nodes require a file path.")
+            expandable = False
+        spec.pop("type", None)
+        node = {"id": "node_" + uuid.uuid4().hex, "type": kind, "x": 0, "y": 0,
+                "width": 10 if kind != "shape" else 6,
+                "height": 2 if kind == "text" else 5 if kind == "shape" else 8,
+                "font_size": 24, "font_family": "Helvetica", "color": "#171717",
+                "fill": "transparent", "stroke_width": 2, "lock_scale": False,
+                "collapsed": bool(source and not expandable), "expandable": expandable}
+        if kind in ("text", "shape"):
+            node["text"] = ""
+        if kind == "shape":
+            node["shape"] = "rectangle"
+        if source:
+            node["source"] = source
+        if node["collapsed"]:
+            node.update(width=COLLAPSED_WIDTH, height=COLLAPSED_HEIGHT)
+        self._update(node, spec, creating=True)
+        return node
+
+    def _update(self, node, changes, creating=False):
+        allowed = {"x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "lock_scale", "crop"}
+        _fields(changes, allowed, "changes")
+        previous = deepcopy(node)
+        for key, value in changes.items():
+            if key in ("x", "y"):
+                _number(value, key, -MAX_COORD, MAX_COORD)
+            elif key in ("width", "height"):
+                _number(value, key, MIN_DIMENSION, MAX_DIMENSION)
+            elif key == "font_size":
+                _number(value, key, 1, 10000)
+            elif key == "stroke_width":
+                _number(value, key, 0, 20)
+            elif key == "text":
+                if node["type"] not in ("text", "shape"):
+                    _error("UNSUPPORTED_ACTION", "File contents cannot be changed through board state.")
+                _string(value, key)
+            elif key == "shape":
+                if node["type"] != "shape" or value not in ("rectangle", "ellipse", "diamond"):
+                    _error("INVALID_NODE", "shape must be rectangle, ellipse, or diamond on a shape node.")
+            elif key in ("color", "fill"):
+                if not isinstance(value, str) or not (re.fullmatch(r"#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})", value) or key == "fill" and value == "transparent"):
+                    _error("INVALID_NODE", f"{key} must be a hex color.")
+            elif key == "font_family":
+                _string(value, key, 200)
+            elif key == "lock_scale":
+                if not isinstance(value, bool):
+                    _error("INVALID_NODE", "lock_scale must be true or false.")
+                if value and node["type"] == "image":
+                    _error("UNSUPPORTED_ACTION", "Images only support proportional content scaling.")
+            elif key == "crop":
+                if node["type"] != "image":
+                    _error("UNSUPPORTED_ACTION", "Only image nodes can be cropped.")
+                _fields(value, {"x", "y", "width", "height"}, "crop")
+                if set(value) != {"x", "y", "width", "height"}:
+                    _error("INVALID_NODE", "crop needs x, y, width, and height.")
+                for part in value:
+                    _number(value[part], "crop." + part, 0 if part in ("x", "y") else 0.001, 1)
+                if value["x"] + value["width"] > 1.000001 or value["y"] + value["height"] > 1.000001:
+                    _error("INVALID_NODE", "Crop must remain within the image.")
+            node[key] = deepcopy(value)
+        if not creating and node["type"] == "image" and not node["collapsed"] and ("width" in changes or "height" in changes):
+            # One dimension can be supplied conveniently by a CLI; two must agree.
+            ratio = previous["width"] / previous["height"]
+            if "width" in changes and "height" not in changes:
+                node["height"] = node["width"] / ratio
+            elif "height" in changes and "width" not in changes:
+                node["width"] = node["height"] * ratio
+            elif not math.isclose(node["width"] / node["height"], ratio, rel_tol=1e-4):
+                _error("INVALID_GEOMETRY", "Image resize must preserve its aspect ratio.")
+        if node.get("source") and not node["collapsed"] and min(node["width"], node["height"]) < 1:
+            # Keep the geometry from before this command, not the invalid tiny view.
+            self._collapse(node, previous if not creating else None)
+
+    @staticmethod
+    def _collapse(node, previous=None):
+        saved = previous or node
+        node["expanded"] = {"width": saved["width"], "height": saved["height"], "font_size": saved["font_size"]}
+        center_x = node["x"] + node["width"] / 2
+        center_y = node["y"] + node["height"] / 2
+        node.update(collapsed=True, width=COLLAPSED_WIDTH, height=COLLAPSED_HEIGHT,
+                    x=center_x - COLLAPSED_WIDTH / 2, y=center_y - COLLAPSED_HEIGHT / 2)
+
+    @staticmethod
+    def _expand(node):
+        saved = node.get("expanded", {"width": 12, "height": 8, "font_size": 24})
+        center_x = node["x"] + node["width"] / 2
+        center_y = node["y"] + node["height"] / 2
+        width, height = max(1, saved["width"]), max(1, saved["height"])
+        node.update(collapsed=False, width=width, height=height,
+                    x=center_x - width / 2, y=center_y - height / 2,
+                    font_size=saved.get("font_size", node["font_size"]))
