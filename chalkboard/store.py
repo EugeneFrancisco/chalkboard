@@ -429,6 +429,8 @@ class Store:
                 node["width"] = node["height"] * ratio
             elif not math.isclose(node["width"] / node["height"], ratio, rel_tol=1e-4):
                 _error("INVALID_GEOMETRY", "Image resize must preserve its aspect ratio.")
+            _number(node["width"], "width", MIN_DIMENSION, MAX_DIMENSION)
+            _number(node["height"], "height", MIN_DIMENSION, MAX_DIMENSION)
         if node.get("source") and not node["collapsed"] and min(node["width"], node["height"]) < 1:
             # Keep the geometry from before this command, not the invalid tiny view.
             self._collapse(node, previous if not creating else None)
