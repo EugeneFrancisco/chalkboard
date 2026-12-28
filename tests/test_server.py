@@ -226,6 +226,78 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 415)
         self.assertEqual(other.read_bytes(), b'no downloadable adapter')
 
+    def test_workspace_file_preview_can_load_before_node_creation_without_importing_data(self):
+        source = self.root / 'notes.md'
+        source.write_text('Preview before the node has a server ID. 你好 café', encoding='utf-8')
+        path = '/api/file-preview?path=' + quote(str(source))
+        status, _, body = self.request(path=path, authenticated=False)
+        self.assertEqual(status, 401)
+        before = self.store.get_board('demo')
+        status, headers, body = self.request(path=path)
+        self.assertEqual(status, 200)
+        self.assertTrue(headers['Content-Type'].startswith('text/plain'))
+        self.assertEqual(body.decode('utf-8'), source.read_text(encoding='utf-8'))
+        self.assertEqual(self.store.get_board('demo'), before)
+        photo = self.root / 'dog.jpg'
+        image = (Path(__file__).resolve().parents[1] / 'examples' / 'sample-files' / 'dog.jpg').read_bytes()
+        photo.write_bytes(image)
+        status, headers, body = self.request(path='/api/file-preview?path=' + quote(str(photo)))
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Content-Type'], 'image/jpeg')
+        self.assertEqual(body, image)
+        self.assertEqual(self.store.get_board('demo'), before)
+
+    def test_workspace_file_preview_rejects_external_private_and_unsupported_paths(self):
+        with tempfile.TemporaryDirectory() as outside:
+            source = Path(outside) / 'outside.txt'
+            source.write_text('Not approved for the workspace picker preview', encoding='utf-8')
+            for path in (str(source), '../outside.txt'):
+                status, _, body = self.request(path='/api/file-preview?path=' + quote(path))
+                self.assertEqual(status, 403)
+                self.assertTrue(body['error']['code'])
+            link = self.root / 'escape.txt'
+            try:
+                link.symlink_to(source)
+            except OSError:
+                pass
+            else:
+                status, _, _ = self.request(path='/api/file-preview?path=' + quote(str(link)))
+                self.assertEqual(status, 403)
+        private = self.root / '.chalkboard' / 'private.txt'
+        private.write_text('runtime and board state must not be previewed', encoding='utf-8')
+        status, _, _ = self.request(path='/api/file-preview?path=' + quote(str(private)))
+        self.assertEqual(status, 403)
+        unsupported = self.root / 'raw.bin'
+        unsupported.write_bytes(b'not a supported preview')
+        status, _, _ = self.request(path='/api/file-preview?path=' + quote(str(unsupported)))
+        self.assertEqual(status, 415)
+        status, _, _ = self.request(path='/api/file-preview?path=' + quote(str(self.root)))
+        self.assertEqual(status, 415)
+        status, _, _ = self.request(path='/api/file-preview?path=' + quote(str(self.root / 'missing.txt')))
+        self.assertEqual(status, 404)
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'FIFO preview rejection requires POSIX')
+    def test_workspace_preview_does_not_open_nonregular_files(self):
+        source = self.root / 'pipe.txt'
+        os.mkfifo(source)
+        status, _, body = self.request(path='/api/file-preview?path=' + quote(str(source)))
+        self.assertEqual(status, 415)
+        self.assertTrue(body['error']['code'])
+
+    def test_workspace_preview_enforces_image_and_text_size_limits(self):
+        source = self.root / 'large.txt'
+        source.write_bytes(b'x' * (1024 * 1024 + 50))
+        status, _, body = self.request(path='/api/file-preview?path=' + quote(str(source)))
+        self.assertEqual(status, 200)
+        self.assertLess(len(body), 1024 * 1024 + 200)
+        self.assertIn(b'truncated', body.lower())
+        image = self.root / 'large.png'
+        with image.open('wb') as stream:
+            stream.truncate(32 * 1024 * 1024 + 1)
+        status, _, body = self.request(path='/api/file-preview?path=' + quote(str(image)))
+        self.assertEqual(status, 413)
+        self.assertTrue(body['error']['code'])
+
     def test_source_changes_and_deletion_are_reflected_without_board_mutation(self):
         source = self.root / 'notes.txt'
         source.write_text('before')

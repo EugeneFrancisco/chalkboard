@@ -106,6 +106,54 @@ class StoreTests(unittest.TestCase):
                         'type': 'text', 'text': 'invalid', field: value,
                     }})
 
+    def test_client_supplied_ids_support_dependent_atomic_operations(self):
+        first, second = 'node_' + 'a' * 32, 'node_' + 'b' * 32
+        result = self.command({'op': 'batch', 'commands': [
+            {'op': 'add', 'node': {'id': first, 'type': 'shape', 'text': 'Optimistic frame'}},
+            {'op': 'add', 'node': {'id': second, 'type': 'text', 'text': 'Queued label'}},
+            {'op': 'update', 'id': first, 'changes': {'x': 12, 'width': 20}},
+            {'op': 'remove', 'ids': [second]},
+        ]})
+        self.assertEqual(len(result['nodes']), 1)
+        self.assertEqual(result['nodes'][0]['id'], first)
+        self.assertEqual((result['nodes'][0]['x'], result['nodes'][0]['width']), (12, 20))
+        self.assertEqual(Store(self.root).get_board('demo')['nodes'], result['nodes'])
+        self.assertEqual(self.command({'op': 'undo'})['nodes'], [])
+        self.assertEqual(self.command({'op': 'redo'})['nodes'], result['nodes'])
+
+    def test_client_id_validation_and_duplicate_rollback(self):
+        valid = 'node_' + 'a1' * 16
+        self.add_text('Existing', id=valid)
+        for node_id in ('', 'node_123', 'node_' + 'g' * 32, 'node_' + 'a' * 31,
+                        'node_' + 'a' * 33, '../node_' + 'a' * 32, 'node_' + 'A' * 32, True, None, 42, [], {}):
+            with self.subTest(node_id=node_id):
+                self.assert_unchanged_after_error({'op': 'add', 'node': {'id': node_id, 'text': 'Invalid'}})
+        self.assert_unchanged_after_error({'op': 'add', 'node': {'id': valid, 'text': 'Duplicate'}})
+        self.assert_unchanged_after_error({'op': 'batch', 'commands': [
+            {'op': 'add', 'node': {'id': 'node_' + 'b' * 32, 'text': 'Must roll back'}},
+            {'op': 'add', 'node': {'id': valid, 'text': 'Duplicate in batch'}},
+        ]})
+        same = 'node_' + 'c' * 32
+        self.assert_unchanged_after_error({'op': 'batch', 'commands': [
+            {'op': 'add', 'node': {'id': same, 'text': 'One'}},
+            {'op': 'add', 'node': {'id': same, 'text': 'Two'}},
+        ]})
+
+    def test_client_id_concurrent_duplicates_commit_only_one_node(self):
+        chosen = 'node_' + 'd' * 32
+        def add(label):
+            try:
+                return Store(self.root).command('demo', {'op': 'add', 'node': {'id': chosen, 'text': label}})
+            except ChalkboardError as exc:
+                return exc
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(add, ('First', 'Second')))
+        self.assertEqual(sum(isinstance(result, ChalkboardError) for result in results), 1)
+        board = self.store.get_board('demo')
+        self.assertEqual(len(board['nodes']), 1)
+        self.assertEqual(board['nodes'][0]['id'], chosen)
+        self.assertEqual(board['revision'], 1)
+
     def test_update_validates_and_preserves_node_identity(self):
         node = self.add_text()
         changed = self.command({'op': 'update', 'id': node['id'], 'changes': {
