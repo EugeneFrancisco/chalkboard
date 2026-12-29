@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import tempfile
+import shutil
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -19,6 +22,8 @@ from .tunnel import validate_public_origin
 
 WEB = Path(__file__).parent / 'web'
 IMAGE_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp'}
+MARKDOWN_LIMIT = 1024 * 1024
+MARKDOWN_LOCK = threading.Lock()
 MAX_BODY = 2 * 1024 * 1024
 
 
@@ -72,6 +77,58 @@ def open_preview(path):
 def preview_bytes(path, limit):
     with open_preview(path) as stream:
         return stream.read(limit + 1)
+
+
+def markdown_version(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def save_markdown(root, node, command):
+    source = Path(node.get('source', {}).get('path', ''))
+    if source.suffix.lower() != '.md' or not source.is_relative_to(root) or any(
+            part in ('.chalkboard', '.git', '__pycache__') for part in source.relative_to(root).parts):
+        raise ChalkboardError('INVALID_SOURCE', 'Only workspace Markdown files can be edited.', 403)
+    text = command.get('text')
+    if not isinstance(text, str) or '\x00' in text:
+        raise ChalkboardError('INVALID_TEXT', 'Expected a Markdown text document.')
+    with MARKDOWN_LOCK:
+        temporary = None
+        try:
+            if source.resolve(strict=True) != source:
+                raise ChalkboardError('SOURCE_CHANGED', 'The file location changed. Copy your draft and reload.', 409)
+            status = source.stat()
+            if status.st_nlink != 1 or (hasattr(os, 'geteuid') and status.st_uid != os.geteuid()) or not os.access(source, os.W_OK) or not status.st_mode & 0o222:
+                raise ChalkboardError('READ_ONLY', 'This file is read-only or shared through hard links.', 403)
+            original = preview_bytes(source, MARKDOWN_LIMIT)
+            if len(original) > MARKDOWN_LIMIT or markdown_version(original) != command.get('version'):
+                raise ChalkboardError('SOURCE_CHANGED', 'File changed on disk. Copy your draft before reloading.', 409)
+            decoded = original.decode('utf-8-sig')
+            other_lines = decoded.replace('\r\n', '')
+            if '\x00' in decoded or '\r' in other_lines or ('\r\n' in decoded and '\n' in other_lines):
+                raise ChalkboardError('INVALID_TEXT', 'Binary or mixed line endings. Copy your draft before reloading.', 415)
+            if '\r\n' in decoded:
+                text = text.replace('\r\n', '\n').replace('\n', '\r\n')
+            data = text.encode('utf-8-sig' if original.startswith(b'\xef\xbb\xbf') else 'utf-8')
+            if len(data) > MARKDOWN_LIMIT:
+                raise ChalkboardError('TOO_LARGE', 'Markdown editing is limited to 1 MiB.', 413)
+            with tempfile.NamedTemporaryFile(dir=source.parent, delete=False) as stream:
+                temporary = Path(stream.name)
+                stream.write(data)
+                stream.flush()
+                shutil.copymode(source, temporary)
+                os.fsync(stream.fileno())
+            if source.resolve(strict=True) != source or source.stat() != status or preview_bytes(source, MARKDOWN_LIMIT) != original:
+                raise ChalkboardError('SOURCE_CHANGED', 'File changed on disk. Copy your draft before reloading.', 409)
+            os.replace(temporary, source)
+            temporary = None
+            return {'version': markdown_version(data)}
+        except UnicodeError as exc:
+            raise ChalkboardError('INVALID_TEXT', 'Markdown editing requires UTF-8.', 415) from exc
+        except (OSError, RuntimeError) as exc:
+            raise ChalkboardError('SAVE_FAILED', 'Could not save the file. Your draft is still open.', 409) from exc
+        finally:
+            if temporary:
+                temporary.unlink(missing_ok=True)
 
 
 class ViewerServer(ThreadingHTTPServer):
@@ -212,7 +269,15 @@ class ViewerHandler(BaseHTTPRequestHandler):
             text = data[:1024 * 1024].decode('utf-8', errors='replace')
             if len(data) > 1024 * 1024:
                 text += '\n\n[Preview truncated at 1 MB]'
-            self.respond(text, content_type='text/plain; charset=utf-8')
+            headers = {}
+            if source.suffix.lower() == '.md' and len(data) <= MARKDOWN_LIMIT:
+                try:
+                    decoded = data.decode('utf-8-sig')
+                    if '\x00' not in decoded:
+                        headers['X-Markdown-Version'] = markdown_version(data)
+                except UnicodeError:
+                    pass
+            self.respond(text, content_type='text/plain; charset=utf-8', headers=headers)
         else:
             raise ChalkboardError('UNSUPPORTED_PREVIEW', 'This file type has no preview in the prototype.', 415)
 
@@ -230,7 +295,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 return
             if not self.authenticated():
                 raise ChalkboardError('UNAUTHORIZED', 'Open the complete viewer URL printed by chalkboard view.', 401)
-            if path in ('/', '/app.js', '/toolbar.js', '/style.css'):
+            if re.fullmatch(r'/vendor/[a-zA-Z0-9_.-]+\.(js|css|woff2)', path):
+                asset = WEB / path[1:]
+                if not asset.is_file():
+                    raise ChalkboardError('NOT_FOUND', 'Unknown asset.', 404)
+                self.respond(asset.read_bytes(), content_type={'.js':'text/javascript', '.css':'text/css', '.woff2':'font/woff2'}[asset.suffix])
+            elif path in ('/', '/markdown.js', '/app.js', '/toolbar.js', '/style.css'):
                 asset = WEB / ('index.html' if path == '/' else path[1:])
                 types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'}
                 self.respond(asset.read_bytes(), content_type=types[asset.suffix] + '; charset=utf-8')
@@ -259,7 +329,15 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 supplied = query.get('path', [''])[0]
                 if not supplied:
                     raise ChalkboardError('INVALID_SOURCE', 'A workspace file path is required.', 400)
-                candidate = Path(supplied).expanduser()
+                if 'relative_to' in query:
+                    reference = self.node({**query, 'id': query['relative_to']})
+                    if not reference.get('source', {}).get('name', '').lower().endswith('.md'):
+                        raise ChalkboardError('INVALID_SOURCE', 'Expected a Markdown node.', 400)
+                    if Path(supplied).suffix.lower() not in IMAGE_TYPES or Path(supplied).is_absolute():
+                        raise ChalkboardError('INVALID_SOURCE', 'Expected a relative image path.', 400)
+                    candidate = Path(reference['source']['path']).parent / supplied
+                else:
+                    candidate = Path(supplied).expanduser()
                 if not candidate.is_absolute():
                     candidate = root / candidate
                 try:
@@ -334,7 +412,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self.respond({'stopping': True})
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
-            if path != '/api/command':
+            if path not in ('/api/command', '/api/markdown'):
                 raise ChalkboardError('NOT_FOUND', 'This endpoint does not exist.', 404)
             if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
                 raise ChalkboardError('INVALID_CONTENT_TYPE', 'Send commands as application/json.', 415)
@@ -350,6 +428,11 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 raise ChalkboardError('INVALID_JSON', 'The command body must be valid JSON.', 400)
             if not isinstance(command, dict):
                 raise ChalkboardError('INVALID_COMMAND', 'A command must be a JSON object.', 400)
+            if path == '/api/markdown':
+                if not origin:
+                    raise ChalkboardError('INVALID_ORIGIN', 'A viewer origin is required.', 403)
+                self.respond(save_markdown(self.server.store.root, self.node(query), command))
+                return
             revision = command.pop('expected_revision', None)
             board = self.selected_board(query)
             result = self.server.store.command(board['name'], command, expected_revision=revision)

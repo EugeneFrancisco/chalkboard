@@ -51,6 +51,30 @@ class ServerTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_markdown_save_preserves_format_and_rejects_stale_edits(self):
+        source = self.root / 'note.md'
+        source.write_bytes(b'\xef\xbb\xbf# First\r\n')
+        source.chmod(0o640)
+        node = self.store.command('demo', {'op': 'add', 'node': {'file': 'note.md'}})['nodes'][0]
+        board = self.store.get_board('demo')
+        query = '?id=' + node['id']
+        status, headers, _ = self.request(path='/api/source' + query)
+        self.assertEqual(status, 200)
+        body = {'version': headers['X-Markdown-Version'], 'text': '# Second\n'}
+        origin = {'Origin': f'http://127.0.0.1:{self.server.server_port}'}
+        endpoint = '/api/markdown' + query
+        self.assertEqual(self.request('POST', endpoint, body)[0], 403)
+        status, _, result = self.request('POST', endpoint, body, headers=origin)
+        self.assertEqual(status, 200, result)
+        self.assertEqual(source.read_bytes(), b'\xef\xbb\xbf# Second\r\n')
+        self.assertEqual(source.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(self.request('POST', endpoint, body, headers=origin)[0], 409)
+        source.write_bytes(b'External change')
+        body['version'] = result['version']
+        self.assertEqual(self.request('POST', endpoint, body, headers=origin)[0], 409)
+        self.assertEqual(source.read_bytes(), b'External change')
+        self.assertEqual(self.store.get_board('demo'), board)
+
     def test_video_seek(self):
         (self.root / 'dog.MP4').write_bytes(b'0123456789')
         node = self.store.command('demo', {'op': 'add', 'node': {'file': 'dog.MP4'}})['nodes'][0]

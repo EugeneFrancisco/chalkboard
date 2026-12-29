@@ -335,27 +335,147 @@
       const header = document.createElement('div'); header.className = 'file-header';
       const glyph=document.createElement('img');glyph.className='file-icon';glyph.alt='';glyph.draggable=false;const kind=node.type==='folder'?'folder':node.type==='image'?'image':/\.docx?$/i.test(node.source?.name || '')?'word':/\.xlsx?$/i.test(node.source?.name || '')?'excel':isPreview(node)?'text':'generic';glyph.src=window.Chalkboard?.fileIcon?window.Chalkboard.fileIcon(node.source?.name || '',node.type):`/icons/${kind}.png`;
       const label=document.createElement('span'); label.textContent=node.source?.name || 'File'; header.append(glyph,label); content.append(header);
-      const pre=document.createElement('pre');pre.className='file-preview';pre.dataset.nodeId=node.id;pre.addEventListener('scroll',()=>{if(pre.isConnected&&pre.dataset.loading!=='true')previewOffsets.set(node.id,{left:pre.scrollLeft,top:pre.scrollTop});});content.append(pre);
+      const pre=document.createElement(isMarkdown(node) ? 'div' : 'pre');pre.className='file-preview';pre.dataset.nodeId=node.id;pre.addEventListener('scroll',()=>{if(pre.isConnected&&pre.dataset.loading!=='true')previewOffsets.set(node.id,{left:pre.scrollLeft,top:pre.scrollTop});});content.append(pre);
       if (isPreview(node)) loadPreview(node, pre); else pre.textContent='Preview unavailable';
     }
     renderedSignatures.set(element,contentSignature(node));
     return element;
   }
+  const isMarkdown = node => /\.md$/i.test(node.source?.name || '');
+  let markdownEdit = null;
+
+  async function showMarkdown(node, pre, documentData) {
+    pre.classList.add('markdown');
+    pre.documentData = documentData;
+    try {
+      await MarkdownPreview.render(node, pre, documentData.text, apiURL);
+    } catch {
+      pre.textContent = documentData.text;
+      pre.classList.remove('markdown');
+      pre.classList.add('markdown-plain');
+    }
+    pre.dataset.loading = 'false';
+    restorePreviewScroll(pre);
+  }
+
+  function startMarkdown(node, event) {
+    const element = event.target.closest('.node');
+    const pre = element.querySelector('.file-preview');
+    if (!pre || markdownEdit || node.source.pending) return;
+    if (!pre.documentData?.version) {
+      toast('Editing requires a complete UTF-8 Markdown preview up to 1 MiB.');
+      return;
+    }
+    setSelection([node.id]);
+    const input = document.createElement('textarea');
+    input.className = 'markdown-source';
+    input.setAttribute('aria-label', node.source.name);
+    input.spellcheck = false;
+    input.value = pre.documentData.text;
+    // Pointer capture during board selection can retarget dblclick to the node.
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    const block = pre.contains(hit) ? hit.closest('[data-line]') : null;
+    const line = Number(block?.dataset.line || 0);
+    const viewRect = pre.getBoundingClientRect();
+    const anchor = block ? (block.getBoundingClientRect().top - viewRect.top) / viewRect.height : 0;
+    markdownEdit = {input, node, pre, original:input.value, version:pre.documentData.version};
+    element.classList.add('editing');
+    pre.hidden = true;
+    pre.after(input);
+    input.focus({preventScroll:true});
+    MarkdownPreview.positionEditor(input, line, anchor);
+  }
+
+  async function saveMarkdown(exit, discard = false) {
+    const session = markdownEdit;
+    if (!session) return;
+    if (session.busy) {
+      if (exit) session.exitAfterSave = true;
+      return;
+    }
+    const {input, node, pre} = session;
+    session.busy = true;
+    input.readOnly = true;
+    try {
+      if (!discard && input.value !== session.original) {
+        saveState('Saving…');
+        const result = await api('/api/markdown?id=' + encodeURIComponent(node.id), {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({version:session.version, text:input.value})
+        });
+        session.original = input.value;
+        session.version = result.version;
+        previewCache.delete(node.id + ':' + node.source.version);
+        saveState('Saved');
+      }
+      if (!exit && !session.exitAfterSave) return;
+      const element = pre.closest('.node');
+      session.reload?.remove();
+      input.remove();
+      pre.hidden = false;
+      element.classList.remove('editing');
+      markdownEdit = null;
+      canvas.focus({preventScroll:true});
+      if (discard || pre.documentData.version !== session.version) {
+        await loadBoard();
+        if (pre.isConnected) {
+          previewCache.delete(node.id + ':' + node.source.version);
+          await loadPreview(node, pre);
+        }
+      }
+    } catch (error) {
+      saveState('Unsaved draft', true);
+      toast(error.message, true);
+      if (!session.reload) {
+        const reload = document.createElement('button');
+        reload.textContent = 'Discard draft and reload';
+        reload.onclick = () => {
+          if (confirm('Discard your unsaved Markdown edits and reload the file?')) saveMarkdown(true, true);
+        };
+        pre.parentElement.querySelector('.file-header').append(reload);
+        session.reload = reload;
+      }
+      input.focus();
+    } finally {
+      input.readOnly = false;
+      session.exitAfterSave = false;
+      session.busy = false;
+    }
+  }
+
+  document.addEventListener('pointerdown', event => {
+    if (!markdownEdit || event.target === markdownEdit.input || event.target === markdownEdit.reload) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    saveMarkdown(true);
+  }, true);
+  document.addEventListener('keydown', event => {
+    if (!markdownEdit || event.isComposing) return;
+    event.stopImmediatePropagation();
+    if (event.key === 'Escape' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's')) {
+      event.preventDefault();
+      saveMarkdown(event.key === 'Escape');
+    }
+  }, true);
+
   async function loadPreview(node, pre) {
     pre.dataset.loading='true';
     const key = `${node.id}:${node.source?.version || ''}`;
+    if (isMarkdown(node) && previewCache.has(key)) return showMarkdown(node, pre, previewCache.get(key));
     if (previewCache.has(key)) { pre.textContent = previewCache.get(key);pre.dataset.loading='false';return; }
     pre.textContent = 'Loading…';
     try {
       const response = await fetch(node.source?.pending?apiURL('/api/file-preview',{path:node.source.path}):apiURL('/api/source', {id:node.id, revision:node.source?.version || revision}), {credentials:'same-origin'});
       if (!response.ok) throw new Error();
-      const text = await response.text(); previewCache.set(key, text); if (previewCache.size > 100) previewCache.delete(previewCache.keys().next().value);
+      const text = await response.text(); const data = isMarkdown(node) ? {text, version:response.headers.get('X-Markdown-Version')} : text;
+      previewCache.set(key, data); if (previewCache.size > 100) previewCache.delete(previewCache.keys().next().value);
+      if (isMarkdown(node) && pre.isConnected) return showMarkdown(node, pre, data);
       if(pre.isConnected){pre.textContent=text;pre.dataset.loading='false';restorePreviewScroll(pre);}
     } catch (_) { if(pre.isConnected){pre.textContent='Preview unavailable';pre.dataset.loading='false';} }
   }
   function restorePreviewScroll(pre){const offset=previewOffsets.get(pre.dataset.nodeId);if(offset){pre.scrollLeft=offset.left;pre.scrollTop=offset.top;}}
   function render() {
-    if (editing) return;
+    if (editing || markdownEdit) return;
     for(const pre of nodesElement.querySelectorAll('.file-preview'))if(pre.dataset.loading!=='true')previewOffsets.set(pre.dataset.nodeId,{left:pre.scrollLeft,top:pre.scrollTop});
     const existing=new Map([...nodesElement.children].map(element=>[element.dataset.id,element]));
     const wanted=new Set(board.nodes.map(node=>node.id));
@@ -477,7 +597,7 @@
   }
   // Pointer interactions use the same transforms sent to the CLI/server command path.
   canvas.addEventListener('pointerdown', event => {
-    if(window.Chalkboard?.interactionLocked||event.button===2)return;
+    if(markdownEdit||window.Chalkboard?.interactionLocked||event.button===2)return;
     hideMenu();
     if(event.target.closest('.video-controls'))return;
     const preview=event.target.closest('.file-preview');
@@ -549,15 +669,17 @@
     if(g.moved||g.type==='pan')render();renderSelection();
   }
   canvas.addEventListener('selectstart',event=>{
+    if(markdownEdit)return;
     if(!editing || !event.target.closest('[contenteditable="true"]'))event.preventDefault();
   });
   canvas.addEventListener('dragstart',event=>{
+    if(markdownEdit)return;
     if(!editing || !event.target.closest('[contenteditable="true"]'))event.preventDefault();
   });
   canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',event=>endGesture(event,true));
-  canvas.addEventListener('dblclick',event=>{event.preventDefault();if(window.Chalkboard?.interactionLocked)return;const el=event.target.closest('.node');if(!el)return;const n=nodeById(el.dataset.id);if(!n)return;if(n.type==='folder')document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:n.source.path,folderContents:true}}));else startEdit(n.id);});
+  canvas.addEventListener('dblclick',event=>{if(markdownEdit)return;event.preventDefault();if(window.Chalkboard?.interactionLocked)return;const el=event.target.closest('.node');if(!el)return;const n=nodeById(el.dataset.id);if(!n)return;if(isMarkdown(n))return startMarkdown(n,event);if(n.type==='folder')document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:n.source.path,folderContents:true}}));else startEdit(n.id);});
   canvas.addEventListener('wheel',event=>{
-    if(editing)return;
+    if(editing||markdownEdit)return;
     const preview=window.Chalkboard?.interactionLocked?null:event.target.closest('.file-preview');
     if(preview&&!event.ctrlKey&&!event.metaKey){
       // Trackpads often report small deltas on both axes. Route the gesture
@@ -590,7 +712,7 @@
     menu.hidden=false;const rect=menu.getBoundingClientRect();menu.style.left=`${Math.max(8,Math.min(x,innerWidth-rect.width-8))}px`;menu.style.top=`${Math.max(8,Math.min(y,innerHeight-rect.height-8))}px`;
   }
   function toggleMenu(x,y){if(!$('menu').hidden)hideMenu();else openMenu(x,y);}
-  canvas.addEventListener('contextmenu',event=>{event.preventDefault();if(window.Chalkboard?.interactionLocked)return;const el=event.target.closest('.node');if(el&&!selection.has(el.dataset.id))setSelection([el.dataset.id]);if(!el&&!selection.size)return;openMenu(event.clientX,event.clientY);});
+  canvas.addEventListener('contextmenu',event=>{if(markdownEdit)return;event.preventDefault();if(window.Chalkboard?.interactionLocked)return;const el=event.target.closest('.node');if(el&&!selection.has(el.dataset.id))setSelection([el.dataset.id]);if(!el&&!selection.size)return;openMenu(event.clientX,event.clientY);});
   document.addEventListener('pointerdown',event=>{if(!$('menu').contains(event.target)&&!event.target.closest('#more'))hideMenu();});
   function addPaths(paths,point){
     if(!paths.length)return Promise.resolve(null);
@@ -637,18 +759,18 @@
   document.addEventListener('keyup',event=>{if(event.code==='Space'){spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';}});
   window.addEventListener('blur',()=>{spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';});
   window.addEventListener('resize',()=>{view();renderSelection();});
-  window.addEventListener('beforeunload',event=>{if(pending||editing){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{if(pending||editing||markdownEdit){event.preventDefault();event.returnValue='';}});
   setInterval(async()=>{
-    if(pending||gesture||editing||polling||document.querySelector('dialog[open]'))return;
+    if(pending||gesture||editing||markdownEdit||polling||document.querySelector('dialog[open]'))return;
     polling=true;
     try{
       const next=await api('/api/board');
-      if(!pending&&!gesture&&!editing){
+      if(!pending&&!gesture&&!editing&&!markdownEdit){
         const sourceChanged=JSON.stringify(next.nodes.map(n=>n.source))!==JSON.stringify(board.nodes.map(n=>n.source));
         if(next.revision!==revision||sourceChanged)adopt(next);if(!saveError)saveState('Saved');
       }
     }catch(_){saveState('Disconnected',true);}finally{polling=false;}
   },2000);
-  window.Chalkboard={getState:()=>({board,selection:[...selection],editing:editing?.id,activeTool,pending}),selected,setTool,updateSelected,command,finishEdit,api,apiURL,toast,addPaths,beginFileDrag,setSelection,openMenu,toggleMenu,zoomAt,resetZoom:()=>zoomAt(1/camera.zoom),fit};
+  window.Chalkboard={getState:()=>({board,selection:[...selection],editing:editing?.id || markdownEdit?.node.id,activeTool,pending}),selected,setTool,updateSelected,command,finishEdit,api,apiURL,toast,addPaths,beginFileDrag,setSelection,openMenu,toggleMenu,zoomAt,resetZoom:()=>zoomAt(1/camera.zoom),fit};
   view();initialLoad=loadBoard();
 })();

@@ -243,3 +243,33 @@ dialog::backdrop { background: #25362022; -webkit-backdrop-filter: blur(3px); ba
 .video-timeline:has(input:focus-visible) { outline: 2px solid white; outline-offset: 2px; }
 .video-timeline input::-webkit-slider-thumb { appearance: none; width: 15px; height: 15px; }
 .video-timeline input::-moz-range-thumb { width: 15px; height: 15px; border: none; }
+
+.node.file .markdown, .node.file .markdown-source {
+  font-size: .65em;
+  height: calc(100% - var(--file-header-em) * .5em / .65);
+  padding: 1em 1.45em;
+  background: white;
+  color: #242d30;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.markdown { font-family: Helvetica, Arial, sans-serif; white-space: normal; }
+.markdown > :first-child { margin-top: 0; }
+.markdown :is(h1,h2,h3,h4,h5,h6) { line-height: 1.22; margin: 1.1em 0 .45em; }
+.markdown h1 { font-size: 2em; letter-spacing: -.035em; }
+.markdown h2 { font-size: 1.48em; }
+.markdown h3 { font-size: 1.2em; }
+.markdown p { margin: .65em 0; }
+.markdown img { max-width: 100%; display: block; }
+.markdown a { color:#147565; text-decoration:underline; }
+.markdown code, .markdown pre { background:#f4f6f7; font: .92em/1.5 monospace; padding:.12em .28em; border-radius:4px; }
+.markdown pre { padding:.9em; overflow:auto; }
+.markdown pre code { font-size:1em; padding:0; }
+.markdown blockquote { margin:1em 0; border-left:3px solid #88a69b; padding-left:1em; color:#49635c; }
+.markdown table { border-collapse:collapse; }
+.markdown :is(th,td) { border:1px solid #d4dedc; padding:.3em .8em; }
+.markdown th { background:#edf4f0; }
+.markdown .katex-display { overflow:auto hidden; padding:.25em; }
+.node.file .markdown-source { width:100%; display:block; resize:none; border:0; outline:none; font-family:monospace; cursor:text; }
+.node.file .markdown[hidden] { display:none; }
+.file-header button { margin-left:auto; font-size:12px; color:#a33; }

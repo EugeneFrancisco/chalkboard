@@ -2,7 +2,7 @@
 
 A local spatial workspace for files. This repository contains the development version of the `chalkboard` program. Each directory you initialize gets its own `.chalkboard/` state folder; source files stay where they are.
 
-The first prototype runs on Python 3.10+ with no runtime dependencies or frontend build step. Linux is tested here. macOS and Windows use the same portable Python code, but native platform validation is still pending.
+The first prototype runs on Python 3.10+ with no additional Python dependencies or frontend build step. Linux is tested here. macOS and Windows use the same portable Python code, but native platform validation is still pending.
 
 ## Open it remotely through Cloudflare
 
@@ -99,7 +99,7 @@ World positions use a node's top-left corner; one lattice unit is 24 CSS pixels 
 
 The prototype includes named boards, transactional layout persistence, text/shapes, image, video, and read-only text/code/CSV previews, folder browsing, file reference cards, selection and transforms, grouping, collapse/expand, board undo/redo, structured commands, atomic batches, and JSON/SVG snapshots. The viewer polls for CLI changes and source changes every two seconds while idle.
 
-Word/Excel editing, graphs, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture, font bundling, and a permanent remote deployment remain future work. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. Unknown files, including Word and Excel documents, appear as collapsed reference cards. The server never edits source contents. Deleted files display missing-source placeholders; moved files currently need a new reference. The image crop workflow and snapshot rendering details are documented in [docs/PROTOTYPE.md](docs/PROTOTYPE.md).
+Word/Excel editing, graphs, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture, font bundling, and a permanent remote deployment remain future work. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. Unknown files, including Word and Excel documents, appear as collapsed reference cards. Double-click a workspace Markdown preview to edit its source. Click outside or press Escape to save and return to reading. Cmd/Ctrl-S saves while editing. Deleted files display missing-source placeholders; moved files currently need a new reference. The image crop workflow and snapshot rendering details are documented in [docs/PROTOTYPE.md](docs/PROTOTYPE.md).
 
 Board state and history live in `.chalkboard/state.sqlite3`. Per-board `metadata.json` files are derived exports regenerated from committed state; use the CLI/API to change descriptions. The development version loads program assets from this repository or installed package. Copying only `.chalkboard/` is not yet a standalone application distribution.
 

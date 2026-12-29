@@ -36,7 +36,7 @@ def run(headed=False, screenshot=None):
         raise SystemExit('Optional browser checks require Playwright. See tests/README.md.')
     with tempfile.TemporaryDirectory(prefix='chalkboard-browser-') as temporary:
         root = Path(temporary)
-        source = root / 'notes.md'
+        source = root / 'notes.txt'
         source.write_text('Original source text\n' + '\n'.join(f'Row {i:03} ' + 'wide text ' * 28 for i in range(120)), encoding='utf-8')
         csv = root / 'results.csv'
         csv.write_text('run,score,notes\n' + '\n'.join(f'{i},0.{i:02},' + 'sample,' * 30 for i in range(100)), encoding='utf-8')
@@ -275,11 +275,11 @@ def run(headed=False, screenshot=None):
                 expect(page.get_by_role('option').filter(has_text='nested.txt')).to_be_visible()
                 expect(page.locator('#picker-title')).to_have_text(root.name)
                 page.locator('#file-breadcrumbs').get_by_role('button',name=root.name,exact=True).click()
-                page.get_by_role('option').filter(has_text='notes.md').click()
+                page.get_by_role('option').filter(has_text='notes.txt').click()
                 icons=page.locator('#file-list .file-row-icon')
                 assert all(icons.evaluate_all('(xs)=>xs.map(x=>x.complete&&x.naturalWidth>0&&x.src.endsWith(".png"))'))
                 page.get_by_role('button',name='Add selected',exact=True).click()
-                source_id=eventually(lambda:next((n['id'] for n in state()['nodes'] if n.get('source',{}).get('name')=='notes.md'),None))
+                source_id=eventually(lambda:next((n['id'] for n in state()['nodes'] if n.get('source',{}).get('name')=='notes.txt'),None))
                 saved()
                 # Position the reference away from text/shapes, without source writes.
                 store.command('browser',{'op':'update','id':source_id,'changes':{'x':-24,'y':3,'width':13,'height':8}})
@@ -507,6 +507,22 @@ def run(headed=False, screenshot=None):
                 assert not errors,f'Browser errors: {errors}'
                 if screenshot:
                     page.screenshot(path=str(screenshot))
+                # Repeated paragraphs must resolve by source position even after wrapping.
+                store.create_board('paragraphs')
+                paragraph = 'Repeated **words** ' + 'wrapped text ' * 30
+                (root / 'repeat.md').write_text('\n\n'.join([paragraph] * 40), encoding='utf-8')
+                store.command('paragraphs', {'op':'add', 'node':{
+                    'file':'repeat.md', 'x':-9, 'y':-9, 'width':18, 'height':18}})
+                page.goto(server.url.split('?')[0] + '?board=paragraphs')
+                target = page.locator('.markdown p').nth(20)
+                target.evaluate('p => p.scrollIntoView({block:"center"})')
+                target.dblclick()
+                editor = page.locator('.markdown-source')
+                expect(editor).to_have_js_property('selectionStart', 20 * (len(paragraph) + 2))
+                assert editor.evaluate('e => e.scrollTop > e.scrollHeight * .3')
+                editor.press('Escape')
+                expect(editor).to_have_count(0)
+                assert not errors, errors
                 browser.close()
                 print('Browser acceptance checks passed (isolated temporary board).')
         finally:
