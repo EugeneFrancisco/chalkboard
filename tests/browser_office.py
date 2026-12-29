@@ -61,6 +61,7 @@ def run():
                 workbook.click(button='right')
                 page.get_by_role('menuitem', name='Expand node', exact=True).click()
                 expect(workbook.get_by_role('table', name='Measurements')).to_be_visible()
+                expect(page.get_by_role("status")).to_have_text("Saved")
                 expect(page.locator('[contenteditable=true]')).to_have_count(0)
                 assert {name: (root / name).read_bytes() for name in sources} == sources
                 assert not errors, errors
