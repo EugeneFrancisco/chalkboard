@@ -40,6 +40,12 @@ def run():
             board = 'wheel-' + name
             store.create_board(board)
             ids[board] = store.command(board, {'op': 'add', 'node': {'file': str(root / (name + '.txt')), 'x': -8, 'y': -4, 'width': 16, 'height': 8}})['nodes'][0]['id']
+        store.create_board('zoom-text')
+        store.command('zoom-text', {'op': 'add', 'node': {
+            'file': str(root / 'vertical.txt'), 'x': -10, 'y': -4, 'width': 6, 'height': 5}})
+        store.command('zoom-text', {'op': 'add', 'node': {
+            'type': 'shape', 'shape': 'rectangle', 'text': 'What should we explore next?',
+            'font_size': 25, 'x': -2, 'y': -4, 'width': 12, 'height': 7}})
         crops = [
             ('dog.jpg', 12, 8, {'x': .2, 'y': .15, 'width': .5, 'height': .4}, 1),
             ('dog.jpg', 10, 14, {'x': .1, 'y': .1, 'width': .3, 'height': .75}, .7),
@@ -70,7 +76,7 @@ def run():
                     page.evaluate("()=>{window.wheelCount=0;window.addEventListener('wheel',()=>window.wheelCount++,{capture:true,passive:true});}")
 
                 def camera():
-                    return page.evaluate("()=>{const m=new DOMMatrix(getComputedStyle(document.getElementById('world')).transform);return {x:m.e,y:m.f,zoom:m.a};}")
+                    return page.evaluate("()=>{const world=document.getElementById('world');const {x,y}=world.getBoundingClientRect();return {x,y,zoom:new DOMMatrix(getComputedStyle(world).transform).a * Number(getComputedStyle(world).zoom)};}")
 
                 def wheel(preview, dx, dy, control=False):
                     box = preview.bounding_box()
@@ -183,6 +189,27 @@ def run():
                 resize_preview('s', height=160)
                 assert font_size() == base_size
                 assert current()['font_size'] == 24
+
+                print('Zoom preserves fitted preview text and shape wrapping')
+                visit('zoom-text')
+                page.wait_for_selector('.file-preview')
+                page.evaluate('document.fonts.ready')
+                def text_geometry():
+                    return page.evaluate("""()=>{
+                        const label = document.querySelector('.node-text-value');
+                        const preview = document.querySelector('.file-preview');
+                        const range = document.createRange();
+                        range.selectNodeContents(label);
+                        return [range.getClientRects().length, label.clientHeight,
+                                getComputedStyle(preview).fontSize, preview.scrollWidth, preview.scrollHeight];
+                    }""")
+                original_geometry = text_geometry()
+                for scale in (.5, .33, .12, 1.4, 4):
+                    page.evaluate('(z)=>{Chalkboard.resetZoom(); Chalkboard.zoomAt(z)}', scale)
+                    assert math.isclose(camera()['zoom'], scale, abs_tol=.001)
+                    resolution = page.locator('#world').evaluate('w => Number(getComputedStyle(w).zoom)')
+                    assert resolution == math.ceil(scale)
+                    assert text_geometry() == original_geometry
 
                 print('First crop preserves actual contained image pixels with portrait and landscape letterboxing', flush=True)
                 for index, (file, width, height, zoom) in enumerate(first_crops):

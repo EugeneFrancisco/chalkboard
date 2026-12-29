@@ -25,7 +25,7 @@ Use Helvetica for menus. Provide four default content font choices:
 - A serif font; exact choice TBD.
 - Excalidraw's Excalifont.
 
-The default shape/text palette is black, white, and close approximations to Burnt Sienna, Cadmium Red, and Cadmium Yellow. Exact color tokens remain open.
+The default shape/text palette is black, white, and close approximations to Burnt Sienna, Cadmium Red, Cadmium Yellow, and Ultramarine Blue. Text and borders use full-strength colors. Fills use pale tints for legibility with black text, with white and transparent also available.
 
 The implementation must decide how to provide Helvetica consistently on Linux and how to obtain and distribute Excalifont with the appropriate license. Font downloads and engine research are future implementation tasks; no dependency or font asset has been chosen or fetched for this specification.
 

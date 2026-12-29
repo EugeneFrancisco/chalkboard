@@ -14,7 +14,7 @@
   const renderedSignatures = new WeakMap();
   const contentSignature = node => JSON.stringify({...node,x:undefined,y:undefined,width:undefined,height:undefined});
   const svgNS = 'http://www.w3.org/2000/svg';
-  const colors = ['#292d2a', '#ffffff', '#b65e3c', '#cd4237', '#e8bc42'];
+  const defaultInk = '#292d2a';
   const textExtensions = /\.(txt|md|py|js|ts|jsx|tsx|json|csv|log|yaml|yml|toml|ini|cfg|css|html|xml|sh|rs|go|c|cpp|h|sql|r)$/i;
   const apiURL = (path, params = {}) => {
     const url = new URL(path, location.origin);
@@ -153,15 +153,57 @@
     return result;
   }
   function setSelection(ids) { selection = expandGroups(ids); renderSelection(); updateToolbar(); }
-  function view() {
-    world.style.transform = `translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`;
-    $('zoom-level').textContent = `${Math.round(camera.zoom * 100)}%`;
+  let settledZoom = 1, zoomFrame = null, zoomTimer = null;
+  function paintCamera() {
+    zoomFrame = null;
+    const resolution = Number(world.style.zoom);
+    world.style.transform = `translate(${camera.x / resolution}px,${camera.y / resolution}px) scale(${camera.zoom / resolution})`;
+    const label = `${Math.round(camera.zoom * 100)}%`;
+    if ($('zoom-level').textContent !== label) $('zoom-level').textContent = label;
+    if (window.Chalkboard?.interactionLocked) updateToolbar();
   }
-  function zoomAt(factor, sx = innerWidth / 2, sy = innerHeight / 2) {
+  function view() {
+    clearTimeout(zoomTimer);
+    zoomTimer = null;
+    if (zoomFrame !== null) cancelAnimationFrame(zoomFrame);
+    settledZoom = camera.zoom;
+    // Paint at or above the target resolution. Whole multiples avoid fractional
+    // font metrics and keep container-sized previews at their original layout below 100%.
+    const resolution = Math.ceil(settledZoom);
+    world.style.zoom = resolution;
+    world.style.setProperty('--board-resolution', resolution);
+    world.style.willChange = '';
+    paintCamera();
+  }
+  function finishZoom() {
+    if (zoomTimer === null) return;
+    const zoomChanged = settledZoom !== camera.zoom;
+    view();
+    if (zoomChanged) renderSelection();
+  }
+  // Commit before hit testing a new drag or edit.
+  canvas.addEventListener('pointerdown', finishZoom, true);
+
+  function zoomAt(factor, sx = innerWidth / 2, sy = innerHeight / 2, preview = false) {
     const zoom = Math.max(.12, Math.min(4, camera.zoom * factor));
+    if (zoom === camera.zoom) return;
     const k = zoom / camera.zoom;
-    camera.x = sx - (sx - camera.x) * k; camera.y = sy - (sy - camera.y) * k; camera.zoom = zoom; view();renderSelection();
-    if(window.Chalkboard?.interactionLocked)updateToolbar();
+    camera.x = sx - (sx - camera.x) * k;
+    camera.y = sy - (sy - camera.y) * k;
+    camera.zoom = zoom;
+    if (!preview) {
+      view();
+      renderSelection();
+      return;
+    }
+    // Composite the last sharp layout during a pinch, then repaint once at rest.
+    scheduleCamera();
+  }
+  function scheduleCamera() {
+    if (zoomTimer === null) world.style.willChange = 'transform';
+    if (zoomFrame === null) zoomFrame = requestAnimationFrame(paintCamera);
+    clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(finishZoom, 140);
   }
   function fit() {
     const b = bounds(board.nodes);
@@ -188,7 +230,7 @@
     element.style.left = `${node.x * UNIT}px`; element.style.top = `${node.y * UNIT}px`;
     element.style.width = `${node.width * UNIT}px`; element.style.height = `${node.height * UNIT}px`;
     element.style.fontFamily = fontStack(node.font_family);
-    element.style.fontSize = `${node.font_size || 24}px`; element.style.color = node.font_color || node.color || colors[0];
+    element.style.fontSize = `${node.font_size || 24}px`; element.style.color = node.font_color || node.color || defaultInk;
   }
   function shapeBackground(node) {
     const svg = document.createElementNS(svgNS, 'svg'); svg.setAttribute('class', 'shape-background'); svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('preserveAspectRatio', 'none');
@@ -196,7 +238,7 @@
     if (node.shape === 'ellipse') { shape = document.createElementNS(svgNS, 'ellipse'); for (const [k,v] of Object.entries({cx:50,cy:50,rx:49,ry:49})) shape.setAttribute(k,v); }
     else if (node.shape === 'diamond') { shape = document.createElementNS(svgNS, 'polygon'); shape.setAttribute('points', '50,1 99,50 50,99 1,50'); }
     else { shape = document.createElementNS(svgNS, 'rect'); for (const [k,v] of Object.entries({x:1,y:1,width:98,height:98,rx:1})) shape.setAttribute(k,v); }
-    shape.setAttribute('fill', node.fill || '#ffffff'); shape.setAttribute('stroke', node.border_color || node.color || colors[0]); shape.setAttribute('stroke-width', node.stroke_width ?? 1.5); shape.setAttribute('vector-effect','non-scaling-stroke'); svg.append(shape); return svg;
+    shape.setAttribute('fill', node.fill || '#ffffff'); shape.setAttribute('stroke', node.border_color || node.color || defaultInk); shape.setAttribute('stroke-width', node.stroke_width ?? 1.5); shape.setAttribute('vector-effect','non-scaling-stroke'); svg.append(shape); return svg;
   }
   function alignText(wrapper,node) {
     wrapper.style.display='flex'; wrapper.style.textAlign=node.horizontal_align || (node.type==='shape'?'center':'left');
@@ -716,8 +758,12 @@
       if(overflows)return;
     }
     event.preventDefault();
-    if(event.ctrlKey||event.metaKey)zoomAt(Math.exp(-event.deltaY*.008),event.clientX,event.clientY);
-    else{camera.x-=event.deltaX;camera.y-=event.deltaY;view();}
+    if(event.ctrlKey||event.metaKey)zoomAt(Math.exp(-event.deltaY*.008),event.clientX,event.clientY,true);
+    else {
+      camera.x -= event.deltaX;
+      camera.y -= event.deltaY;
+      scheduleCamera();
+    }
   },{passive:false});
   function hideMenu(){$('menu').hidden=true;}
   function menuAction(label,action,{danger=false,disabled=false}={}){const button=document.createElement('button');button.textContent=label;button.disabled=disabled;button.setAttribute('role','menuitem');if(danger)button.classList.add('danger');button.onclick=()=>{hideMenu();action();};$('menu').append(button);}

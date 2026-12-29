@@ -4,9 +4,12 @@
   const board = window.Chalkboard;
   if (!board) return;
   const palette = [
-    {value:'#292d2a',name:'Black'}, {value:'#ffffff',name:'White'},
-    {value:'#b65e3c',name:'Burnt sienna'}, {value:'#cd4237',name:'Cadmium red'},
-    {value:'#e8bc42',name:'Cadmium yellow'}
+    {name:'Black', value:'#292d2a', fill:'#e1e2e1'},
+    {name:'White', value:'#ffffff', fill:'#ffffff'},
+    {name:'Burnt sienna', value:'#b65e3c', fill:'#f5dfd7'},
+    {name:'Cadmium red', value:'#cd4237', fill:'#fadbd9'},
+    {name:'Cadmium yellow', value:'#e8bc42', fill:'#fff2bf'},
+    {name:'Ultramarine blue', value:'#120a8f', fill:'#dedfff'}
   ];
   const colorControls = {
     'font-color-button': {field:'font_color', label:'Font color', fallback:node => node.font_color || node.color || '#292d2a'},
@@ -46,7 +49,10 @@
     closeColors(); colorButton = id;
     const control = colorControls[id], items = textItems(), first = items[0];
     if (!first) return closeColors();
-    const colors = control.field === 'font_color' ? palette : [...palette,{value:'transparent',name:'Transparent'}];
+    const colors = palette.map(({name, value, fill}) => ({
+      name, value: control.field === 'fill' ? fill : value
+    }));
+    if (control.field !== 'font_color') colors.push({value:'transparent',name:'Transparent'});
     const selectedColor = control.fallback(first), holder = $('color-palette');
     holder.replaceChildren();
     for (const color of colors) {

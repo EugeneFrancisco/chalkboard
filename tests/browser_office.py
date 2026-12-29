@@ -38,6 +38,26 @@ def run():
                 expect(word.locator('.word-page')).to_contain_text('Source integrity')
                 expect(word.get_by_text('Chalkboard sample report', exact=True)).to_have_css('font-weight', '700')
 
+                # At 498px the sample paragraph is close enough to a wrap boundary
+                # that changing the font layout scale can move a word to another line.
+                paragraph = word.locator('.word-page p').filter(has_text='and summary formulas.')
+                def line_widths():
+                    return paragraph.evaluate("""p => {
+                        const range = document.createRange();
+                        range.selectNodeContents(p);
+                        const width = p.getBoundingClientRect().width;
+                        return Array.from(range.getClientRects(), rect => Math.round(rect.width / width * 1000));
+                    }""")
+
+                panel = word.locator('.office-panel')
+                for width in ('', '498px'):
+                    panel.evaluate('(panel, width) => panel.style.width = width', width)
+                    baseline = line_widths()
+                    for zoom in (2.19, 4, .5, 1):
+                        page.evaluate('(z) => {Chalkboard.resetZoom(); Chalkboard.zoomAt(z)}', zoom)
+                        assert line_widths() == baseline, (width, zoom)
+                panel.evaluate("panel => panel.style.width = ''")
+
                 page.get_by_role('button', name='Add files or folders', exact=True).click()
                 page.get_by_role('option').filter(has_text='sample.xlsx').click()
                 page.get_by_role('button', name='Add selected', exact=True).click()

@@ -150,7 +150,7 @@ def run(headed=False, screenshot=None):
                     page.keyboard.press('Enter')
                     saved()
                 page.locator('#zoom-level').click()
-                assert page.evaluate('new DOMMatrix(getComputedStyle(document.getElementById("world")).transform).a')==1
+                assert page.evaluate('new DOMMatrix(getComputedStyle(document.getElementById("world")).transform).a * Number(getComputedStyle(document.getElementById("world")).zoom)')==1
                 locator(text_id).dblclick()
                 page.keyboard.insert_text('A note with two lines')
                 page.keyboard.press('Shift+Enter')
@@ -162,10 +162,14 @@ def run(headed=False, screenshot=None):
                 eventually(lambda: node(text_id)['font_size'] == 30)
                 page.get_by_role('combobox',name='Font family').select_option('Georgia, serif')
                 eventually(lambda: node(text_id)['font_family'] == 'Georgia, serif')
+                color('Font color','Ultramarine blue')
+                color('Border color','Ultramarine blue')
+                color('Fill color','Ultramarine blue')
+                assert (node(text_id)['font_color'],node(text_id)['border_color'],node(text_id)['fill']) == ('#120a8f','#120a8f','#dedfff')
                 color('Font color','Cadmium red')
                 color('Border color','Burnt sienna')
                 color('Fill color','Cadmium yellow')
-                eventually(lambda: (node(text_id)['font_color'],node(text_id)['border_color'],node(text_id)['fill']) == ('#cd4237','#b65e3c','#e8bc42'))
+                eventually(lambda: (node(text_id)['font_color'],node(text_id)['border_color'],node(text_id)['fill']) == ('#cd4237','#b65e3c','#fff2bf'))
                 before = node(text_id)
                 drag(locator(text_id),25,20)
                 eventually(lambda: node(text_id)['x'] != before['x'])
@@ -295,11 +299,11 @@ def run(headed=False, screenshot=None):
                 eventually(lambda:pre.evaluate('(p)=>p.scrollLeft')>0)
                 # Pinching over a scrollable preview zooms the board; ordinary
                 # wheel events above still scroll its native content instead.
-                zoom_before=page.evaluate('new DOMMatrix(getComputedStyle(document.getElementById("world")).transform).a')
+                zoom_before=page.evaluate('new DOMMatrix(getComputedStyle(document.getElementById("world")).transform).a * Number(getComputedStyle(document.getElementById("world")).zoom)')
                 page.keyboard.down('Control')
                 page.mouse.wheel(0,-45)
                 page.keyboard.up('Control')
-                eventually(lambda:page.evaluate('new DOMMatrix(getComputedStyle(document.getElementById("world")).transform).a')>zoom_before)
+                eventually(lambda:page.evaluate('new DOMMatrix(getComputedStyle(document.getElementById("world")).transform).a * Number(getComputedStyle(document.getElementById("world")).zoom)')>zoom_before)
                 assert (node(source_id)['x'],node(source_id)['y'])==(before['x'],before['y'])
                 page.locator('#zoom-level').click()
                 box=pre.bounding_box()
