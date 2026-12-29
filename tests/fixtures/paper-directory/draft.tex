@@ -1,0 +1,39 @@
+\documentclass{article}
+\title{Do Rare Words Benefit from Both Dropout and Adaptive Updates?}
+\author{Mira Chen}
+\date{Working draft}
+\begin{document}
+\maketitle
+\begin{abstract}
+We propose a paired comparison of regularization and adaptive learning rates
+in sparse text classification. All numbers below are synthetic placeholders.
+\end{abstract}
+
+\section{Design}
+We will fit one hidden layer to word counts. For each split we will compare
+stochastic gradient descent and AdaGrad \cite{duchi}, each with and without
+hidden unit dropout \cite{dropout}. We will reuse the same initialization
+within a seed and tune learning rates on a separate development split.
+
+\section{Illustrative results}
+\begin{center}
+\begin{tabular}{lrr}
+Optimizer & No dropout & 30\% dropout \\
+\hline
+SGD & 81.5 & 83.2 \\
+AdaGrad & 84.0 & 84.6
+\end{tabular}
+\end{center}
+Mean accuracy (percent) on TinyReviews across two mock seeds.
+We will report uncertainty after collecting additional runs.
+
+% TODO: Add a breakdown by document length and rare token fraction.
+\begin{thebibliography}{9}
+\bibitem{duchi} J. Duchi, E. Hazan and Y. Singer.
+Adaptive Subgradient Methods for Online Learning and Stochastic Optimization.
+JMLR, 2011.
+\bibitem{dropout} N. Srivastava et al.
+Dropout: A Simple Way to Prevent Neural Networks from Overfitting.
+JMLR, 2014.
+\end{thebibliography}
+\end{document}

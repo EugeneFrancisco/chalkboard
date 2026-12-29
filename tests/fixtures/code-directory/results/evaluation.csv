@@ -1,0 +1,3 @@
+checkpoint,degree,test_mae_c,test_rmse_c
+linear.pt,1,4.625,5.424
+quadratic.pt,2,1.217,1.563
