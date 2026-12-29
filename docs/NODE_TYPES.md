@@ -60,6 +60,6 @@ When a referenced file is deleted or cannot be found, display a light gray squar
 | NumPy | Future tensor/array visualization; editing policy TBD |
 | Text / Python / other code files | Mentioned as future file types; rendering and editing details TBD |
 | Graphs | Graph toolbar tool should open a floating manual plot builder; schema and interactions TBD |
-| Videos | Future display/playback; details TBD |
+| Videos | Prototype starts paused. Click toggles playback, hover reveals play/pause and seeking. Drag moves the window. |
 
 The initial description mentions Python files as an example of the broader vision; it does not define a code editor requirement yet.

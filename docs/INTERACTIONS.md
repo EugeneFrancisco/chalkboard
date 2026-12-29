@@ -35,9 +35,9 @@ The `Group Nodes` action is available for multi-selection. Selecting one member 
 
 ## Resize behavior
 
-**Window resizing** changes a node's viewport while retaining its preferred content size. **Scaling** changes content size with the node. Images scale proportionally. All other nodes use window resizing.
+**Window resizing** changes a node's viewport while retaining its preferred content size. **Scaling** changes content size with the node. Images and videos scale proportionally. All other nodes use window resizing.
 
-Corner handles change width and height independently for window resizing. Each edge changes one dimension. The opposite edge or corner stays fixed. A multi-selection resizes its node windows and repositions the nodes around the shared anchor. Images in a mixed selection scale proportionally within their allotted bounds. A selection containing only images scales proportionally.
+Corner handles change width and height independently for window resizing. Each edge changes one dimension. The opposite edge or corner stays fixed. A multi-selection resizes its node windows and repositions the nodes around the shared anchor. Images and videos in a mixed selection scale proportionally within their allotted bounds. A selection containing only images and videos scales proportionally.
 
 Expanded text file previews display their preferred font size while there is room for 20 monospace characters across and four lines down, allowing for the header and padding. Below either threshold, the rendered text shrinks to fit and returns to its preferred size as space allows. Shape labels wrap and shrink to fit their shape.
 

@@ -14,10 +14,11 @@ The globally installed package or this repository's development launcher supplie
 - SQLite is authoritative for all committed board content, revisions, and up to 100 undo/redo states. Each command or batch is one transaction. A failed batch leaves no partial changes.
 - `.chalkboard/boards/<board-id>/metadata.json` is a derived, regenerable projection of metadata stored in SQLite. Editing that file does not edit the board. This keeps one transactional authority for state and descriptions.
 - Undo history persists across sessions. New effective commands clear redo. Revisions increase on effective changes, including undo/redo. No-op commands do not increment the revision.
-- Images scale proportionally. All other nodes use window resizing, including in mixed selections. Text file previews and shape labels fit automatically when their windows get too small.
+- Images and videos scale proportionally. All other nodes use window resizing, including in mixed selections. Text file previews and shape labels fit automatically when their windows get too small.
 - Groups are flat. Grouping nodes in existing groups merges all members. Ungrouping any member dissolves its group. Removal clears singleton group relationships.
 - File references store absolute resolved paths. Node IDs remain stable independently of the path, but automatic rename/move tracking is deferred.
-- Supported images are PNG/JPEG/GIF/WebP/BMP. Text-like extensions and selected conventional filenames receive read-only UTF-8 previews; unsupported files and folders begin collapsed.
+- MP4, M4V, MOV and WebM nodes start paused and use browser decoding. Click to toggle playback or hover to play, pause and seek. Playback position is local to each player. The viewer streams byte ranges for seeking.
+- Supported images are PNG/JPEG/GIF/WebP/BMP. Other text-like extensions and selected conventional filenames receive read-only UTF-8 previews; unsupported files and folders begin collapsed.
 - Collapse starts at 10 by 2 lattice units. Explicit expansion restores saved dimensions around the current center. Shrinking below one world unit stores the prior command's expanded dimensions before collapse. Crop reframing stays expanded, including small selected regions, subject to the minimum geometry bounds.
 - Source content has no write operation. Board text, shapes, and image crop settings are presentation state only.
 

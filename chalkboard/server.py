@@ -7,13 +7,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import sqlite3
+import re
 import stat
 import threading
 from pathlib import Path
 import secrets
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from .store import ChalkboardError, Store, TEXT_SUFFIXES, TEXT_NAMES
+from .store import ChalkboardError, Store, VIDEO_TYPES, TEXT_SUFFIXES, TEXT_NAMES
 from .tunnel import validate_public_origin
 
 WEB = Path(__file__).parent / 'web'
@@ -32,6 +33,7 @@ def source_info(node):
         info.update(exists=True, size=status.st_size, modified=status.st_mtime,
                     version=f'{status.st_mtime_ns}-{status.st_size}-{status.st_ino}')
         info['kind'] = ('folder' if stat.S_ISDIR(status.st_mode) else 'special' if not stat.S_ISREG(status.st_mode) else
+                        'video' if path.suffix.lower() in VIDEO_TYPES else
                         'image' if path.suffix.lower() in IMAGE_TYPES else
                         'text' if (path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES) else 'file')
     except (OSError, ValueError):
@@ -57,12 +59,18 @@ def secure_equal(value, expected):
         return False
 
 
-def preview_bytes(path, limit):
+def open_preview(path):
     # O_NONBLOCK closes the stat/open FIFO race on platforms with special files.
     descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0))
-    with os.fdopen(descriptor, 'rb') as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            raise ChalkboardError('UNSUPPORTED_PREVIEW', 'Only regular files can be previewed.', 415)
+    stream = os.fdopen(descriptor, 'rb')
+    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+        stream.close()
+        raise ChalkboardError('UNSUPPORTED_PREVIEW', 'Only regular files can be previewed.', 415)
+    return stream
+
+
+def preview_bytes(path, limit):
+    with open_preview(path) as stream:
         return stream.read(limit + 1)
 
 
@@ -99,9 +107,13 @@ class ViewerHandler(BaseHTTPRequestHandler):
             body = json.dumps(body, ensure_ascii=False, allow_nan=False).encode('utf-8')
         elif isinstance(body, str):
             body = body.encode('utf-8')
+        self.send_headers(status, content_type, len(body), headers)
+        self.wfile.write(body)
+
+    def send_headers(self, status, content_type, length, headers):
         self.send_response(status)
         self.send_header('Content-Type', content_type)
-        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Content-Length', str(length))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
@@ -109,7 +121,6 @@ class ViewerHandler(BaseHTTPRequestHandler):
         for key, value in (headers or {}).items():
             self.send_header(key, value)
         self.end_headers()
-        self.wfile.write(body)
 
     def error(self, code, message, status=400):
         self.respond({'error': {'code': code, 'message': message}}, status)
@@ -153,10 +164,43 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 return node
         raise ChalkboardError('NODE_NOT_FOUND', 'The referenced node does not exist.', 404)
 
+    def send_video(self, source):
+        with open_preview(source) as stream:
+            size = os.fstat(stream.fileno()).st_size
+            start, end = 0, size - 1
+            headers = {'Accept-Ranges': 'bytes'}
+            # Browsers request single byte ranges for metadata and seeking.
+            match = re.fullmatch(r'bytes=([0-9]{0,20})-([0-9]{0,20})', self.headers.get('Range', ''))
+            if match and any(match.groups()):
+                first, last = match.groups()
+                start = int(first) if first else max(0, size - int(last))
+                if first and last:
+                    end = min(end, int(last))
+                if start > end:
+                    self.respond(b'', 416, headers={'Content-Range': f'bytes */{size}'})
+                    return
+                headers['Content-Range'] = f'bytes {start}-{end}/{size}'
+            remaining = end - start + 1
+            stream.seek(start)
+            self.send_headers(206 if 'Content-Range' in headers else 200,
+                              VIDEO_TYPES[source.suffix.lower()], remaining, headers)
+            try:
+                while remaining:
+                    chunk = stream.read(min(remaining, 256 * 1024))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                # Seeking or closing a player cancels the previous request.
+                return
+
     def send_preview(self, source, info):
         if not info['exists']:
             raise ChalkboardError('SOURCE_MISSING', 'The source file cannot be found.', 404)
-        if info['kind'] == 'image':
+        if info['kind'] == 'video':
+            self.send_video(source)
+        elif info['kind'] == 'image':
             if info['size'] > 32 * 1024 * 1024:
                 raise ChalkboardError('SOURCE_TOO_LARGE', 'Image preview is limited to 32 MB.', 413)
             data = preview_bytes(source, 32 * 1024 * 1024)

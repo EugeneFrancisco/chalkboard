@@ -71,7 +71,7 @@ chalkboard new research --no-browser
 | Select a region | Drag empty canvas; only fully enclosed nodes qualify |
 | Pan | Two-finger scroll; Space-drag or middle-button drag |
 | Zoom | Trackpad pinch / Ctrl+wheel, or bottom-right controls |
-| Resize selection | Drag a corner or edge to resize node windows. Images scale proportionally. |
+| Resize selection | Drag a corner or edge to resize node windows. Images and videos scale proportionally. |
 | Context actions | Right click for grouping, collapse/expand, layer order, and removal. A single expanded image also offers Crop image. |
 | Undo/redo | Toolbar arrows or Command/Ctrl+Z and Shift+Command/Ctrl+Z in board focus |
 | Add file references | Folder toolbar button opens the server's directory picker |
@@ -97,9 +97,9 @@ World positions use a node's top-left corner; one lattice unit is 24 CSS pixels 
 
 ## What works and what comes next
 
-The prototype includes named boards, transactional layout persistence, text/shapes, image and read-only text/code/CSV previews, folder browsing, file reference cards, selection and transforms, grouping, collapse/expand, board undo/redo, structured commands, atomic batches, and JSON/SVG snapshots. The viewer polls for CLI changes and source changes every two seconds while idle.
+The prototype includes named boards, transactional layout persistence, text/shapes, image, video, and read-only text/code/CSV previews, folder browsing, file reference cards, selection and transforms, grouping, collapse/expand, board undo/redo, structured commands, atomic batches, and JSON/SVG snapshots. The viewer polls for CLI changes and source changes every two seconds while idle.
 
-Word/Excel editing, graphs, video, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture, font bundling, and a permanent remote deployment remain future work. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. Unknown files, including Word and Excel documents, appear as collapsed reference cards. The server never edits source contents. Deleted files display missing-source placeholders; moved files currently need a new reference. The image crop workflow and snapshot rendering details are documented in [docs/PROTOTYPE.md](docs/PROTOTYPE.md).
+Word/Excel editing, graphs, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture, font bundling, and a permanent remote deployment remain future work. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. Unknown files, including Word and Excel documents, appear as collapsed reference cards. The server never edits source contents. Deleted files display missing-source placeholders; moved files currently need a new reference. The image crop workflow and snapshot rendering details are documented in [docs/PROTOTYPE.md](docs/PROTOTYPE.md).
 
 Board state and history live in `.chalkboard/state.sqlite3`. Per-board `metadata.json` files are derived exports regenerated from committed state; use the CLI/API to change descriptions. The development version loads program assets from this repository or installed package. Copying only `.chalkboard/` is not yet a standalone application distribution.
 

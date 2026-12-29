@@ -29,6 +29,7 @@ class ChalkboardError(Exception):
         self.status = status
 
 
+VIDEO_TYPES = {".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 TEXT_SUFFIXES = {".txt", ".md", ".rst", ".csv", ".tsv", ".json", ".jsonl",
                  ".yaml", ".yml", ".toml", ".ini", ".cfg", ".log", ".py",
@@ -390,19 +391,27 @@ class Store:
                     _error("INVALID_SOURCE", "Only regular files and folders can be referenced.")
             except (OSError, RuntimeError) as exc:
                 _error("SOURCE_NOT_FOUND", f"The source could not be opened: {path}.", 404)
-            kind = "folder" if source_path.is_dir() else "image" if source_path.suffix.lower() in IMAGE_SUFFIXES else "file"
-            expandable = kind == "image" or (kind == "file" and (source_path.suffix.lower() in TEXT_SUFFIXES or source_path.name in TEXT_NAMES))
+            suffix = source_path.suffix.lower()
+            if source_path.is_dir():
+                kind = "folder"
+            elif suffix in VIDEO_TYPES:
+                kind = "video"
+            elif suffix in IMAGE_SUFFIXES:
+                kind = "image"
+            else:
+                kind = "file"
+            expandable = kind in ("image", "video") or (kind == "file" and (source_path.suffix.lower() in TEXT_SUFFIXES or source_path.name in TEXT_NAMES))
             source = {"id": "source_" + uuid.uuid5(uuid.NAMESPACE_URL, str(source_path)).hex,
                       "path": str(source_path), "name": source_path.name}
         else:
             kind = spec.get("type", "text")
             if kind not in ("text", "shape"):
-                _error("INVALID_NODE", "File, image, and folder nodes require a file path.")
+                _error("INVALID_NODE", "File, image, video, and folder nodes require a file path.")
             expandable = False
         spec.pop("type", None)
         node = {"id": node_id, "type": kind, "x": 0, "y": 0,
-                "width": 10 if kind != "shape" else 6,
-                "height": 2 if kind == "text" else 5 if kind == "shape" else 8,
+                "width": 16 if kind == "video" else 10 if kind != "shape" else 6,
+                "height": 9 if kind == "video" else 2 if kind == "text" else 5 if kind == "shape" else 8,
                 "font_size": 24, "font_family": "Helvetica", "color": "#171717",
                 "fill": "transparent", "stroke_width": 2,
                 "collapsed": bool(source and not expandable), "expandable": expandable}
@@ -469,8 +478,8 @@ class Store:
                     node["border_color"] = value
         crop_changed = "crop" in changes and changes["crop"] != previous.get("crop", {"x": 0, "y": 0, "width": 1, "height": 1})
         crop_reframe = crop_changed and "width" in changes and "height" in changes
-        if not creating and node["type"] == "image" and not node["collapsed"] and ("width" in changes or "height" in changes):
-            # Normal image resizing preserves proportions. A changed crop may
+        if not creating and node["type"] in ("image", "video") and not node["collapsed"] and ("width" in changes or "height" in changes):
+            # Normal media resizing preserves proportions. A changed crop may
             # reframe both dimensions to its source ROI while keeping pixel scale.
             # One dimension alone still uses the normal proportional resize rule.
             ratio = previous["width"] / previous["height"]
@@ -481,7 +490,7 @@ class Store:
             elif "height" in changes and "width" not in changes:
                 node["width"] = node["height"] * ratio
             elif not math.isclose(node["width"] / node["height"], ratio, rel_tol=1e-4):
-                _error("INVALID_GEOMETRY", "Image resize must preserve its aspect ratio.")
+                _error("INVALID_GEOMETRY", f"{node['type'].capitalize()} resize must preserve its aspect ratio.")
             _number(node["width"], "width", MIN_DIMENSION, MAX_DIMENSION)
             _number(node["height"], "height", MIN_DIMENSION, MAX_DIMENSION)
         if node.get("source") and not node["collapsed"] and not crop_reframe and min(node["width"], node["height"]) < 1:

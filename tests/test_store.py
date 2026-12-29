@@ -309,6 +309,15 @@ class StoreTests(unittest.TestCase):
             'width': 20, 'height': 20,
         }})
 
+    def test_video_resize_preserves_ratio(self):
+        (self.root / 'clip.mp4').touch()
+        node = self.command({'op': 'add', 'node': {'file': 'clip.mp4'}})['nodes'][0]
+        resized = self.command({'op': 'update', 'id': node['id'], 'changes': {'height': 18}})['nodes'][0]
+        self.assertEqual((resized['width'], resized['height']), (32, 18))
+        self.assert_unchanged_after_error({'op': 'update', 'id': node['id'], 'changes': {
+            'width': 20, 'height': 20,
+        }})
+
     def test_derived_image_dimensions_cannot_exceed_geometry_limits(self):
         original = self.add_image(width=10000, height=1)
         self.assert_unchanged_after_error({'op': 'update', 'id': original['id'], 'changes': {

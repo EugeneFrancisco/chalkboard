@@ -51,6 +51,20 @@ class ServerTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_video_seek(self):
+        (self.root / 'dog.MP4').write_bytes(b'0123456789')
+        node = self.store.command('demo', {'op': 'add', 'node': {'file': 'dog.MP4'}})['nodes'][0]
+        self.assertEqual(node['type'], 'video')
+        self.assertFalse(node['collapsed'])
+        path = '/api/source?id=' + node['id']
+        for value, expected, interval in [('2-5', b'2345', '2-5'), ('7-', b'789', '7-9'), ('-2', b'89', '8-9')]:
+            status, headers, data = self.request(path=path, headers={'Range': 'bytes=' + value})
+            self.assertEqual((status, data), (206, expected))
+            self.assertEqual(headers['Content-Range'], f'bytes {interval}/10')
+            self.assertEqual(headers['Content-Type'], 'video/mp4')
+        self.assertEqual(self.request(path=path, headers={'Range': 'bytes=10-'})[0], 416)
+        self.assertEqual(self.request(path=path)[2], b'0123456789')
+
     def test_loopback_binding_and_authentication(self):
         self.assertEqual(self.server.server_address[0], '127.0.0.1')
         for path in ('/', '/api/board', '/api/files', '/app.js'):

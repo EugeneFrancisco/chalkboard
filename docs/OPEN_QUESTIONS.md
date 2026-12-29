@@ -56,4 +56,4 @@ When an open item is resolved, document the decision and rationale in its canoni
 
 ## Follow-up interaction decisions (2026-12-28)
 
-The owner superseded universal proportional corner resizing: non-image nodes now resize freely by corner or edge; images retain their proportions. Text and shape tools use click/drag placement, contextual actions share one top toolbar, style channels and alignments are independent, and the picker currently stays within its workspace. See [INTERACTIONS.md](INTERACTIONS.md), [VISUAL_DESIGN.md](VISUAL_DESIGN.md), and [PROTOTYPE.md](PROTOTYPE.md) for current behavior.
+The owner superseded universal proportional corner resizing: images and videos retain their proportions while other nodes resize freely by corner or edge. Text and shape tools use click/drag placement, contextual actions share one top toolbar, style channels and alignments are independent, and the picker currently stays within its workspace. See [INTERACTIONS.md](INTERACTIONS.md), [VISUAL_DESIGN.md](VISUAL_DESIGN.md), and [PROTOTYPE.md](PROTOTYPE.md) for current behavior.

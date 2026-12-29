@@ -211,3 +211,35 @@ dialog::backdrop { background: #25362022; -webkit-backdrop-filter: blur(3px); ba
   #board-name { max-width: 100px; }
   #save-state { display: none; }
 }
+
+.node.video video { display: block; width: 100%; height: 100%; background: black; cursor: pointer; }
+.video-controls {
+  position: absolute; inset: auto 0 0; display: flex; align-items: center;
+  padding: 10px 14px 10px 10px; gap: 10px;
+  opacity: 0; pointer-events: none; transition: opacity 120ms;
+}
+.node:hover .video-controls, .video-controls:focus-within { opacity: 1; pointer-events: auto; }
+.video-controls button {
+  flex: none; width: 32px; height: 32px; padding: 0; border: none;
+  background: transparent; color: white; cursor: pointer;
+}
+.video-controls button svg {
+  filter: drop-shadow(0 1px 2px #0006);
+  transition: transform 90ms ease-out;
+}
+.video-controls button:active svg { transform: scale(.8); transition-duration: 45ms; }
+@media (prefers-reduced-motion: reduce) {
+  .video-controls button svg { transition: none; }
+}
+.video-timeline { flex: 1; min-width: 0; position: relative; height: 24px; }
+.video-timeline svg {
+  position: absolute; left: 7.5px; width: calc(100% - 15px); overflow: visible;
+  pointer-events: none; filter: drop-shadow(0 1px 2px #0004);
+}
+.video-timeline input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+  cursor: pointer; appearance: none; opacity: 0;
+}
+.video-timeline:has(input:focus-visible) { outline: 2px solid white; outline-offset: 2px; }
+.video-timeline input::-webkit-slider-thumb { appearance: none; width: 15px; height: 15px; }
+.video-timeline input::-moz-range-thumb { width: 15px; height: 15px; border: none; }
