@@ -27,6 +27,16 @@ All agents should start with [docs/DESIGN.md](docs/DESIGN.md), then read only th
 
 When the user needs to open a server running on this SSH host, prefer an authenticated Cloudflare preview and give the complete public login URL. Use `chalkboard view NAME --tunnel --background --no-browser` so the preview survives the launching tool/terminal; retrieve its live link with `chalkboard preview status --board NAME`; follow [docs/REMOTE_PREVIEWS.md](docs/REMOTE_PREVIEWS.md) for setup and lifecycle. Public URLs expire/change, so always use the current command output instead of saving a hostname in docs. Use `python3 scripts/tunnel.py LOCAL_URL` for other local development servers with their own origin/authentication rules. Keep token values and current URLs out of tracked files. Permanent remote deployment remains separate. No China-specific overrides are currently installed; document any future travel workaround and its removal steps in the remote preview guide.
 
+## Design priority: first-class agent APIs
+
+For every new feature or change to how users interact with Chalkboard, including prototypes, **consider how an agent using the installed product can perform the same task through harness tool calls**. For example, when adding a node type or editor, cover how agents create the node, inspect its state, and apply edits.
+
+Expose board edits as documented, first-class API commands through the same command path the UI uses. Agents must be able to discover and perform these edits without searching Chalkboard's source code or directly modifying checkpoints, databases, or state files. Include a tool-call example in the harness documentation. If a prototype leaves a capability UI-only, record the gap and proposed command in the affected docs. See [Agent harness and command interface](docs/AGENT_API.md).
+
+The installed client guide is maintained in [chalkboard/AGENTS.md](chalkboard/AGENTS.md), packaged with the application, and exported directly to `.chalkboard/AGENTS.md` by `chalkboard init`. Re-running initialization refreshes that copy. **Update this guide whenever an API call is added or its client-visible behavior changes.** Keep its contents limited to information that must be exposed to a front-end client or agent using Chalkboard, including supported calls, required arguments, results, errors, and relevant board/source semantics. Every addition must help a client understand or use the released interface. Keep development instructions, internal implementation details, design proposals, and other unnecessary information in this repository's development docs.
+
+Initialization also exports `.chalkboard/CLAUDE.md`, `.chalkboard/GEMINI.md`, and `.chalkboard/.github/copilot-instructions.md` as short entry files referencing the shared client guide. Maintain the API documentation in `chalkboard/AGENTS.md` so every agent receives the same contract. Keep these exports inside `.chalkboard/`. Document explicit loading from the workspace root because client discovery rules vary.
+
 ## Working rules
 
 - Preserve the distinction between source files, file references, node instances, and chalkboard-owned content.
@@ -34,7 +44,6 @@ When the user needs to open a server running on this SSH host, prefer an authent
 - Moving, resizing, cropping, collapsing, grouping, or removing a node is a board operation. Removing a node must never delete its source file.
 - Single click selects in board focus. Double click enters node focus/edit mode where supported. Selection and focus are different states.
 - Use **window resizing** for changing a node's viewport and **scaling** for changing content size with the node. Images scale proportionally. Other nodes use window resizing.
-- Maintain one shared command path for human UI actions and agent actions. Avoid implementations that require agents to edit state files directly.
 - Keep macOS and Linux compatibility, responsive interactions, and file integrity central to implementation choices.
 - Visible UI text must add useful information. Avoid redundant instructions such as “Drag to select an area” beside crop controls; see docs/VISUAL_DESIGN.md. Prefer the visual interaction itself and accessible icon names.
 - Requirements are documented separately from proposals. Do not present unimplemented commands or proposed schemas as working features. Record consequential decisions and update the affected docs when they are settled.

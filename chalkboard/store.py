@@ -89,9 +89,8 @@ def _fields(value, allowed, label):
         _error("INVALID_COMMAND", f"Unknown {label} fields: {', '.join(sorted(unknown))}.")
 
 
-def _atomic_json(path, value):
+def _atomic_text(path, encoded):
     path.parent.mkdir(parents=True, exist_ok=True)
-    encoded = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     try:
         if path.read_text(encoding="utf-8") == encoded:
             return
@@ -109,6 +108,10 @@ def _atomic_json(path, value):
     finally:
         if name and os.path.exists(name):
             os.unlink(name)
+
+
+def _atomic_json(path, value):
+    _atomic_text(path, json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
 
 
 def _metadata(board):
@@ -148,6 +151,20 @@ class Store:
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         finally:
             conn.close()
+        _atomic_text(self.directory / "AGENTS.md", Path(__file__).with_name("AGENTS.md").read_text(encoding="utf-8"))
+        for filename, guide_path in (
+            ("CLAUDE.md", "AGENTS.md"),
+            ("GEMINI.md", "./AGENTS.md"),
+            (".github/copilot-instructions.md", "../AGENTS.md"),
+        ):
+            _atomic_text(self.directory / filename, (
+                "# Using Chalkboard\n\n"
+                f"Before using Chalkboard, read and follow [the client guide]({guide_path}). "
+                "Use its CLI or HTTP API for board edits. "
+                "The workspace is the directory containing `.chalkboard/`; "
+                "pass that directory with `chalkboard -C`.\n\n"
+                f"@{guide_path}\n"
+            ))
         return {"root": str(self.root), "directory": str(self.directory), "schema_version": SCHEMA_VERSION}
 
     def _project_metadata(self, board):

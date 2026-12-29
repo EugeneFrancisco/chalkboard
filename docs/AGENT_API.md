@@ -65,7 +65,7 @@ Consider expected board revisions to detect agents editing stale structural snap
 
 ## Agent-facing documentation
 
-The delivered product should include concise usage documents for major agent environments explaining discovery, coordinate conventions, source-versus-node semantics, focus/operation distinctions where relevant, command examples, snapshots, and errors. This repository's root `AGENTS.md` guides development agents; it does not replace the future installed-product harness documentation. Specific agent environments and integration protocols remain open.
+The client guide is maintained in [chalkboard/AGENTS.md](../chalkboard/AGENTS.md) and installed directly at `.chalkboard/AGENTS.md` by `chalkboard init`. Re-running initialization refreshes it from the installed package. It documents the implemented client interface, discovery, coordinates, source-versus-node semantics, commands, snapshots, and errors. Keep it current with client-visible API changes. This repository's root `AGENTS.md` guides development agents. Specific agent environments and integration protocols remain open.
 
 ## Example user workflows
 

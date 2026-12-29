@@ -37,7 +37,7 @@ These interpretations make the supplied brief usable without hiding inconsistenc
 | Fonts/colors | Linux Helvetica strategy, monospaced/serif choices, Excalifont acquisition/distribution, exact palette |
 | API | Board selectors, finalized commands/schemas, error codes, exit codes, batch semantics, stale board revisions |
 | Snapshots | Bounds/framing, size, loading policy, revision consistency, structural fields |
-| Agent docs | Supported agent environments and placement of installed harness documentation |
+| Agent docs | Supported agent environments and integration protocols; the client guide ships at `.chalkboard/AGENTS.md` |
 | Performance | Measurable input/refresh latency, memory, board size and source size budgets |
 | Delivery | Milestones and feature order; the brief does not establish a minimal first release |
 

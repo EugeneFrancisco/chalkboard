@@ -80,6 +80,10 @@ Use T then click the canvas to type; choose a shape tool then drag its bounds. C
 
 ## Agent commands
 
+The installed agent usage guide is `.chalkboard/AGENTS.md`. `chalkboard init` creates or refreshes it from the packaged [client guide](chalkboard/AGENTS.md).
+
+Initialization also exports `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md` inside `.chalkboard/`, each referencing the shared guide. When launching an agent from the workspace root, ask it to read `.chalkboard/AGENTS.md` or reference that path in your existing workspace instructions. Automatic discovery depends on the client.
+
 ```sh
 chalkboard -C /tmp/my-workspace nodes add --board research --text 'Next steps' --x 0 --y 0 --json
 chalkboard -C /tmp/my-workspace nodes add --board research --file reports/results.csv --x 12 --y 0 --json
