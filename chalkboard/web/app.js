@@ -156,9 +156,9 @@
   // layout, preserving text metrics and native scroll positions across zooms.
   const maxZoom = 4;
   world.style.zoom = maxZoom;
-  let settledZoom = 1, zoomFrame = null, zoomTimer = null;
+  let settledZoom = 1, cameraFrame = null, zoomTimer = null;
   function paintCamera() {
-    zoomFrame = null;
+    cameraFrame = null;
     world.style.transform = `translate(${camera.x / maxZoom}px,${camera.y / maxZoom}px) scale(${camera.zoom / maxZoom})`;
     const label = `${Math.round(camera.zoom * 100)}%`;
     if ($('zoom-level').textContent !== label) $('zoom-level').textContent = label;
@@ -167,19 +167,18 @@
   function view() {
     clearTimeout(zoomTimer);
     zoomTimer = null;
-    if (zoomFrame !== null) cancelAnimationFrame(zoomFrame);
-    settledZoom = camera.zoom;
-    world.style.willChange = '';
+    if (cameraFrame !== null) cancelAnimationFrame(cameraFrame);
     paintCamera();
+    if (settledZoom !== camera.zoom) {
+      settledZoom = camera.zoom;
+      updateSelectionScale();
+    }
   }
-  function finishZoom() {
-    if (zoomTimer === null) return;
-    const zoomChanged = settledZoom !== camera.zoom;
-    view();
-    if (zoomChanged) renderSelection();
+  function flushCamera() {
+    if (cameraFrame !== null || zoomTimer !== null) view();
   }
   // Commit before hit testing a new drag or edit.
-  canvas.addEventListener('pointerdown', finishZoom, true);
+  canvas.addEventListener('pointerdown', flushCamera, true);
 
   function zoomAt(factor, sx = innerWidth / 2, sy = innerHeight / 2, preview = false) {
     const zoom = Math.max(.12, Math.min(maxZoom, camera.zoom * factor));
@@ -190,23 +189,24 @@
     camera.zoom = zoom;
     if (!preview) {
       view();
-      renderSelection();
       return;
     }
-    // Composite the last sharp layout during a pinch, then repaint once at rest.
+    // Let the browser rasterize at the displayed scale. Forcing a transform
+    // layer here can rasterize the entire visible region at 4x even at 12%.
     scheduleCamera();
   }
   function scheduleCamera() {
-    if (zoomTimer === null) world.style.willChange = 'transform';
-    if (zoomFrame === null) zoomFrame = requestAnimationFrame(paintCamera);
-    clearTimeout(zoomTimer);
-    zoomTimer = setTimeout(finishZoom, 140);
+    if (cameraFrame === null) cameraFrame = requestAnimationFrame(paintCamera);
+    if (settledZoom !== camera.zoom || zoomTimer !== null) {
+      clearTimeout(zoomTimer);
+      zoomTimer = setTimeout(flushCamera, 140);
+    }
   }
   function fit() {
     const b = bounds(board.nodes);
     if (!b) { camera = {x: innerWidth / 2, y: innerHeight / 2, zoom: 1}; view(); return; }
     const zoom = Math.min(1.5, Math.max(.12, Math.min((innerWidth - 180) / (b.width * UNIT), (innerHeight - 210) / (b.height * UNIT))));
-    camera = {x: innerWidth / 2 - (b.x + b.width / 2) * UNIT * zoom, y: (innerHeight + 40) / 2 - (b.y + b.height / 2) * UNIT * zoom, zoom}; view();renderSelection();
+    camera = {x: innerWidth / 2 - (b.x + b.width / 2) * UNIT * zoom, y: (innerHeight + 40) / 2 - (b.y + b.height / 2) * UNIT * zoom, zoom}; view();
   }
   const scalesProportionally = node => node.type === 'image' || node.type === 'video';
   function sourceMissing(node) { return node.source && node.source.exists === false; }
@@ -574,7 +574,7 @@
     for (const el of nodesElement.children) el.classList.toggle('selected', selection.has(el.dataset.id));
     const box = $('selection-box'), b = bounds(); box.hidden = !b || !!editing;
     if (!b || editing) return;
-    Object.assign(box.style, {left:`${b.x*UNIT-4}px`,top:`${b.y*UNIT-4}px`,width:`${b.width*UNIT+8}px`,height:`${b.height*UNIT+8}px`,borderWidth:`${1/camera.zoom}px`});
+    Object.assign(box.style, {left:`${b.x*UNIT-4}px`,top:`${b.y*UNIT-4}px`,width:`${b.width*UNIT+8}px`,height:`${b.height*UNIT+8}px`});
     const proportional = selected().every(scalesProportionally);
     const handleLayout = proportional ? 'proportional' : 'free';
     if(box.dataset.handleLayout!==handleLayout){
@@ -594,16 +594,25 @@
       const handle = document.createElement('div'); handle.className='resize-handle'; handle.dataset.corner=corner;
       handle.style.left=corner.includes('w')?'0':corner.includes('e')?'100%':'50%';handle.style.top=corner.includes('n')?'0':corner.includes('s')?'100%':'50%';handle.style.cursor=corner==='n'||corner==='s'?'ns-resize':corner==='e'||corner==='w'?'ew-resize':corner==='nw'||corner==='se'?'nwse-resize':'nesw-resize';
       handle.style.zIndex='2';
-      handle.style.width=handle.style.height=`${8/camera.zoom}px`; handle.style.borderWidth=`${1/camera.zoom}px`;
       box.append(handle);
     }
     }
+    if (selection.size > 1) for (const n of selected()) {
+      const outline=document.createElement('div'); outline.className='selection-outline';
+      Object.assign(outline.style,{left:`${n.x*UNIT-2}px`,top:`${n.y*UNIT-2}px`,width:`${n.width*UNIT+4}px`,height:`${n.height*UNIT+4}px`}); world.append(outline);
+    }
+    updateSelectionScale();
+  }
+  // Camera movement leaves selection membership and world bounds unchanged.
+  function updateSelectionScale() {
+    const box = $('selection-box');
+    if (box.hidden) return;
+    box.style.borderWidth = `${1/camera.zoom}px`;
     // Keep hit targets mounted during movement and asynchronous acknowledgments.
     for(const target of box.querySelectorAll('.resize-edge')){const vertical=['e','w'].includes(target.dataset.corner);target.style[vertical?'width':'height']=`${8/camera.zoom}px`;}
     for(const handle of box.querySelectorAll('.resize-handle')){handle.style.width=handle.style.height=`${8/camera.zoom}px`;handle.style.borderWidth=`${1/camera.zoom}px`;}
-    if (selection.size > 1) for (const n of selected()) {
-      const outline=document.createElement('div'); outline.className='selection-outline';
-      Object.assign(outline.style,{left:`${n.x*UNIT-2}px`,top:`${n.y*UNIT-2}px`,width:`${n.width*UNIT+4}px`,height:`${n.height*UNIT+4}px`,borderWidth:`${.6/camera.zoom}px`}); world.append(outline);
+    for (const outline of world.getElementsByClassName('selection-outline')) {
+      outline.style.borderWidth = `${.6/camera.zoom}px`;
     }
   }
   function updateToolbar() { document.dispatchEvent(new CustomEvent('chalkboard:state')); }
@@ -665,7 +674,7 @@
     hideMenu();
     if(event.target.closest('.video-controls'))return;
     if(event.button===0&&event.target.closest('.office-tabs button'))return;
-    const preview=event.target.closest('.file-preview');
+    const preview=event.target.closest('.file-preview,.office-tabs');
     if(preview){const rect=preview.getBoundingClientRect(),vertical=preview.scrollHeight>preview.clientHeight&&event.clientX>=rect.right-Math.max(8,(preview.offsetWidth-preview.clientWidth)*camera.zoom),horizontal=preview.scrollWidth>preview.clientWidth&&event.clientY>=rect.bottom-Math.max(8,(preview.offsetHeight-preview.clientHeight)*camera.zoom);if(vertical||horizontal)return;}
     const nodeElement=event.target.closest('.node'), node=nodeElement&&nodeById(nodeElement.dataset.id);
     if(editing&&node?.id===editing.id)return;
@@ -688,7 +697,7 @@
   canvas.addEventListener('pointermove',event=>{
     if(!gesture)return;
     const point=worldPoint(event),g=gesture;
-    if(g.type==='pan'){camera.x=g.camera.x+event.clientX-g.start.x;camera.y=g.camera.y+event.clientY-g.start.y;view();return;}
+    if(g.type==='pan'){camera.x=g.camera.x+event.clientX-g.start.x;camera.y=g.camera.y+event.clientY-g.start.y;scheduleCamera();return;}
     const dx=point.x-g.start.x,dy=point.y-g.start.y;
     if(Math.hypot(dx,dy)*UNIT*camera.zoom>3)g.moved=true;
     if(!g.moved)return;
@@ -723,6 +732,7 @@
   });
   function endGesture(event,cancel=false){
     if(!gesture)return;const g=gesture;gesture=null;if(g.preview)g.preview.remove();canvas.classList.remove('panning');$('marquee').hidden=true;
+    if(g.type==='pan'){flushCamera();return;}
     if(cancel&&g.type==='create'){setTool(null);return;}
     if(!cancel&&g.type==='create'){const end=worldPoint(event);add(g.tool,g.moved?{x:Math.min(g.start.x,end.x),y:Math.min(g.start.y,end.y)}:g.start,g.moved?{width:Math.max(.2,Math.abs(end.x-g.start.x)),height:Math.max(.2,Math.abs(end.y-g.start.y))}:null);return;}
     if(cancel&&g.nodes){for(const old of g.nodes)Object.assign(nodeById(old.id),old);renderGeometry();return;}
@@ -731,7 +741,7 @@
       const {x,y,width,height}=nodeById(id);
       return {id,x,y,width,height};
     })});
-    if(g.moved||g.type==='pan')render();renderSelection();
+    if(g.moved)render();else renderSelection();
   }
   canvas.addEventListener('selectstart',event=>{
     if(markdownEdit)return;
@@ -827,7 +837,7 @@
   });
   document.addEventListener('keyup',event=>{if(event.code==='Space'){spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';}});
   window.addEventListener('blur',()=>{spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';});
-  window.addEventListener('resize',()=>{view();renderSelection();});
+  window.addEventListener('resize',view);
   window.addEventListener('beforeunload',event=>{if(pending||editing||markdownEdit){event.preventDefault();event.returnValue='';}});
   setInterval(async()=>{
     if(pending||gesture||editing||markdownEdit||polling||document.querySelector('dialog[open]'))return;

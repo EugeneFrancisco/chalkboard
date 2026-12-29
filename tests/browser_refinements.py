@@ -65,7 +65,7 @@ def run():
         thread.start()
         try:
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=True, args=['--no-sandbox'])
+                browser = playwright.chromium.launch(headless=True, args=['--no-sandbox'], ignore_default_args=['--hide-scrollbars'])
                 page = browser.new_page(viewport={'width': 1440, 'height': 1000})
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
@@ -99,6 +99,22 @@ def run():
                     expect(preview).to_contain_text({'short': 'Fits easily.', 'vertical': 'short', 'horizontal': 'Long single line'}[name])
                     overflow = preview.evaluate('(p)=>[p.scrollWidth>p.clientWidth,p.scrollHeight>p.clientHeight]')
                     assert tuple(overflow) == expected_overflow, (name, overflow)
+                    if any(overflow):
+                        # Exercise the actual native thumb with headless scrollbars enabled.
+                        vertical = overflow[1]
+                        gutter = preview.evaluate("""p => [p.offsetWidth - p.clientWidth,
+                                                           p.offsetHeight - p.clientHeight]""")
+                        assert gutter == ([12, 0] if vertical else [0, 12]), gutter
+                        box = preview.bounding_box()
+                        x = box['x'] + (box['width'] - 6 if vertical else 8)
+                        y = box['y'] + (8 if vertical else box['height'] - 6)
+                        page.mouse.move(x, y)
+                        page.mouse.down()
+                        page.mouse.move(x if vertical else x + 40, y + 40 if vertical else y, steps=5)
+                        page.mouse.up()
+                        eventually(lambda: preview.evaluate('p=>p.scrollTop' if vertical else 'p=>p.scrollLeft') > 0)
+                        assert preview.bounding_box() == box
+                        preview.evaluate('p=>p.scrollTo(0, 0)')
                     for axis, dx, dy in [(0, 50, 0), (1, 0, 50)]:
                         before = camera()
                         wheel(preview, dx, dy)
@@ -203,6 +219,18 @@ def run():
                         return [range.getClientRects().length, label.clientHeight,
                                 getComputedStyle(preview).fontSize, preview.scrollWidth, preview.scrollHeight];
                     }""")
+                # Pan and zoom must leave fitted text and selection elements mounted.
+                page.evaluate("""() => {
+                    Chalkboard.setSelection(Chalkboard.getState().board.nodes.map(n => n.id));
+                    window.outlines = [...document.querySelectorAll('.selection-outline')];
+                }""")
+                before = camera()
+                page.mouse.move(100, 250)
+                page.mouse.down(button='middle')
+                page.mouse.move(165, 275, steps=5)
+                page.mouse.up(button='middle')
+                after = camera()
+                assert after['x'] == before['x'] + 65 and after['y'] == before['y'] + 25
                 original_geometry = text_geometry()
                 for scale in (.5, .33, .12, 1.4, 4):
                     page.evaluate('(z)=>{Chalkboard.resetZoom(); Chalkboard.zoomAt(z)}', scale)
@@ -210,6 +238,7 @@ def run():
                     resolution = page.locator('#world').evaluate('w => Number(getComputedStyle(w).zoom)')
                     assert resolution == 4
                     assert text_geometry() == original_geometry
+                    assert page.evaluate('outlines.length === 2 && outlines.every(el => el.isConnected)')
 
                 print('First crop preserves actual contained image pixels with portrait and landscape letterboxing', flush=True)
                 for index, (file, width, height, zoom) in enumerate(first_crops):

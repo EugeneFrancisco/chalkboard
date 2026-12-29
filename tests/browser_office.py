@@ -28,7 +28,7 @@ def run():
         thread.start()
         try:
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=True)
+                browser = playwright.chromium.launch(headless=True, ignore_default_args=['--hide-scrollbars'])
                 page = browser.new_page(viewport={'width': 1440, 'height': 950})
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))

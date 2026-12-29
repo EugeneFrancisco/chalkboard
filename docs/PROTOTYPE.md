@@ -9,6 +9,7 @@ The globally installed package or this repository's development launcher supplie
 ## Implemented domain decisions
 
 - See the [client guide](../chalkboard/AGENTS.md) for board lifecycle, node semantics, API calls, preview limits, and snapshot formats.
+- The browser lays out nodes once at 4× and transforms the world for camera movement. Pointer and wheel updates share one animation frame. Panning leaves node content and selection elements mounted. Chromium and WebKit preview scrollbars use a fixed 12 CSS pixels in node coordinates, so the gutter scales with the node and zooming preserves document line breaks.
 - Node coordinates use the top-left corner. One lattice unit is 24 CSS pixels at zoom 1. The initial world origin is centered in the viewport. The canvas and SVG snapshots are plain white with no visible lattice or origin marker; the coordinate system is unchanged.
 - SQLite is authoritative for all committed board content, revisions, and up to 100 undo/redo states. Each command or batch is one transaction. A failed batch leaves no partial changes.
 - `.chalkboard/boards/<board-id>/metadata.json` is a derived, regenerable projection of metadata stored in SQLite. Editing that file does not edit the board. This keeps one transactional authority for state and descriptions.

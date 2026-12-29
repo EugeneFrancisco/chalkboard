@@ -134,6 +134,13 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 .file-icon, .node.image img.file-icon { width: 20px; height: 20px; object-fit: contain; flex: none; pointer-events: none; }
 .node.file { --preview-padding: 14px; --preview-line-height: 1.55; --file-header-em: 2.9; }
 .file-preview { margin: 0; padding: var(--preview-padding); font-family: monospace; line-height: var(--preview-line-height); color: var(--muted); white-space: pre; overflow: auto; width: 100%; height: calc(100% - var(--file-header-em) * 1em); -webkit-user-select: none; user-select: none; pointer-events: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
+/* Explicit CSS lengths follow the fixed layout zoom, unlike platform gutters.
+   Keep the same space reserved at every camera scale to avoid rewrapping. */
+.file-preview::-webkit-scrollbar, .office-tabs::-webkit-scrollbar { width: 12px; height: 12px; }
+.file-preview::-webkit-scrollbar-thumb, .office-tabs::-webkit-scrollbar-thumb {
+  background: #969f95; border: 2px solid transparent; background-clip: padding-box; border-radius: 8px;
+}
+.file-preview::-webkit-scrollbar-thumb:hover, .office-tabs::-webkit-scrollbar-thumb:hover { background-color: #687568; }
 .node.file .file-header, .node.folder .file-header, .node.collapsed .file-header { font-size: .5em; }
 .node.file .file-preview { font-size: .5em; }
 .node.file:not(.collapsed) .file-header { height: calc(var(--file-header-em) * 1em); }
