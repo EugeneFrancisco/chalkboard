@@ -58,7 +58,7 @@ chalkboard init
 chalkboard new research --no-browser
 ```
 
-`new` creates a named board and starts its server. Use `--no-open` to create without starting a server. To resume later, use `chalkboard view research --no-browser`. `chalkboard ls` lists boards. Every board-specific agent command requires `--board NAME`.
+`new` creates a named board and starts its server. Use `--no-open` to create without starting a server. To resume later, use `chalkboard view research --no-browser`. `chalkboard ls` lists boards.
 
 ## Using the canvas
 
@@ -80,24 +80,7 @@ Use T then click the canvas to type; choose a shape tool then drag its bounds. C
 
 ## Agent commands
 
-The installed agent usage guide is `.chalkboard/AGENTS.md`. `chalkboard init` creates or refreshes it from the packaged [client guide](chalkboard/AGENTS.md).
-
-Initialization also exports `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md` inside `.chalkboard/`, each referencing the shared guide. When launching an agent from the workspace root, ask it to read `.chalkboard/AGENTS.md` or reference that path in your existing workspace instructions. Automatic discovery depends on the client.
-
-```sh
-chalkboard -C /tmp/my-workspace nodes add --board research --text 'Next steps' --x 0 --y 0 --json
-chalkboard -C /tmp/my-workspace nodes add --board research --file reports/results.csv --x 12 --y 0 --json
-chalkboard -C /tmp/my-workspace nodes list --board research --json
-chalkboard -C /tmp/my-workspace describe --board research 'Results and notes'
-chalkboard -C /tmp/my-workspace command --board research --json \
-  '{"op":"batch","commands":[{"op":"add","node":{"type":"shape","shape":"ellipse","text":"Review","x":3,"y":8}},{"op":"describe","description":"Ready for review"}]}'
-chalkboard -C /tmp/my-workspace snapshot --board research --output /tmp/research.json
-chalkboard -C /tmp/my-workspace snapshot --board research --output /tmp/research.svg
-```
-
-Node commands return IDs. `nodes move`, `nodes resize`, and `nodes update` accept `--id`. `nodes remove/collapse/expand/group/ungroup` accept `--id ID [ID ...]`. Use `chalkboard ... --help` for arguments. `--json` returns `{ "ok": true, "data": ... }` or `{ "ok": false, "error": { "code": ..., "message": ... } }`; command failures exit with status 1. Argument syntax errors use argparse's standard stderr output/status 2.
-
-World positions use a node's top-left corner; one lattice unit is 24 CSS pixels at zoom 1. Positive x points right and positive y points down. Zoom and pan do not change node coordinates.
+Run `chalkboard init` to install or refresh the [client guide](chalkboard/AGENTS.md). From the workspace root, ask the agent to read `.chalkboard/AGENTS.md` for shell examples and the CLI and HTTP reference.
 
 ## What works and what comes next
 
@@ -105,7 +88,7 @@ The prototype includes named boards, transactional layout persistence, text/shap
 
 Word `.docx` and Excel `.xlsx` files open as read-only nodes. Word shows the document body, and Excel shows a grid with tabs for visible worksheets. Add either format through the file picker or CLI. For an existing collapsed Office card, right-click and choose **Expand node**.
 
-Office editing, graphs, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture, font bundling, and permanent remote deployment remain future work. Unsupported files appear as collapsed reference cards. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. Double-click a workspace Markdown preview to edit its source. Click outside or press Escape to save and return to reading. Cmd/Ctrl-S saves while editing. Deleted files display missing-source placeholders. Moved files currently need a new reference. See [docs/PROTOTYPE.md](docs/PROTOTYPE.md) for preview and snapshot details.
+Office editing, graphs, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture, font bundling, and permanent remote deployment remain future work. Unsupported files appear as collapsed reference cards. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. Double-click a workspace Markdown preview to edit its source. Click outside or press Escape to save and return to reading. Cmd/Ctrl-S saves while editing. Deleted files display missing-source placeholders. Moved files currently need a new reference. See the [client guide](chalkboard/AGENTS.md#snapshots-and-a-viewer-for-the-user) for preview and snapshot details.
 
 Board state and history live in `.chalkboard/state.sqlite3`. Per-board `metadata.json` files are derived exports regenerated from committed state; use the CLI/API to change descriptions. The development version loads program assets from this repository or installed package. Copying only `.chalkboard/` is not yet a standalone application distribution.
 

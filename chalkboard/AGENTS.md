@@ -2,13 +2,13 @@
 
 Chalkboard is a spatial workspace for a directory. A directory can have multiple named boards, each containing positioned nodes that display files, folders, board-owned text, and shapes. The browser viewer and agent commands operate on the same boards.
 
-Use the installed `chalkboard` CLI through your shell tool to inspect and edit boards. A client with HTTP tools can use the authenticated endpoints below. Run commands against the working directory containing this `.chalkboard/` folder. Board edits must go through these interfaces. Directly changing checkpoints, databases, or exported state files bypasses the supported interface.
+Use the installed CLI through a shell tool or the authenticated HTTP API below. Make board edits through these interfaces. Direct edits to exported metadata or state files bypass board history and validation.
 
-Load this guide into your agent context before using Chalkboard. Entry files are available at `.chalkboard/CLAUDE.md`, `.chalkboard/GEMINI.md`, and `.chalkboard/.github/copilot-instructions.md`; each references this guide. When starting an agent in the workspace directory, explicitly ask it to read `.chalkboard/AGENTS.md` or include that path in the workspace’s existing agent instructions. Automatic discovery inside `.chalkboard/` depends on the client. Use `-C` with the workspace directory even if your agent starts inside `.chalkboard/`.
+From the workspace root, explicitly load `.chalkboard/AGENTS.md` or reference it in your workspace instructions. Client discovery varies. `chalkboard init` refreshes this guide and its entry files inside `.chalkboard/` (`CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`).
 
 ## Discover and create boards
 
-Use `-C /path/to/workspace` to select a directory explicitly. In these examples, replace `/path/to/workspace` with that directory. Each board-specific command requires `--board NAME`, except `new` and `view`, which take the name as a positional argument.
+Replace `/path/to/workspace` with the directory containing `.chalkboard/`, even when starting inside that folder. For a new workspace, run `chalkboard -C /path/to/workspace init --json` first. Initialization creates no default board. Use `--board NAME` for board-specific commands except `new` and `view`, which take a positional name.
 
 ```sh
 chalkboard -C /path/to/workspace ls --json
@@ -17,19 +17,17 @@ chalkboard -C /path/to/workspace describe --board research "Results and review n
 chalkboard -C /path/to/workspace snapshot --board research --json
 ```
 
-`ls` returns boards with IDs, names, descriptions, timestamps, and revisions. Board names are case-sensitive, 1–80 characters, start with a letter or digit, and allow spaces, dots, underscores, and hyphens. `new --no-open` creates a board without starting a viewer. Reuse an existing board when appropriate. `describe` without description text reads its description. `snapshot` without an output path returns the full board, including `revision`, ordered `nodes`, and source availability information. `nodes list --board NAME --json` returns just the node array.
+`ls` returns board IDs, names, descriptions, timestamps, and revisions. Names are case-sensitive and match `[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}`. `new --no-open` creates a board without launching a viewer. `describe` without text reads the description (up to 10,000 characters).
 
-For a directory that has not been initialized, run `chalkboard -C /path/to/workspace init --json` first. Re-running initialization refreshes this guide from the installed application.
+`snapshot` returns the committed board with its `revision`, coordinate conventions, and `nodes` ordered back to front. Each `source` includes `path`, `exists`, `kind`, `size`, and `version`. Selection, focus, and camera are local to each viewer. `nodes list --board NAME --json` returns just the stored nodes without live source checks.
 
 ## Nodes, sources, and coordinates
 
-A file node references a source on the host running Chalkboard. Relative paths resolve against the workspace directory. Multiple nodes can reference the same source. Removing a node removes its board instance and preserves its source file. Text and shape labels belong to the board. Change source-file contents through the source file or a supported source editor. A node update with `text` edits board-owned text or a shape label.
+A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Explicit absolute paths can reference external sources. Chalkboard stores resolved paths, so moved files need a new reference. Several nodes can share a source. Removing a node preserves the file and other instances.
 
-Positions `x` and `y` locate the top-left corner in world lattice units. One unit equals 24 CSS pixels at zoom 1. Positive x points right and positive y points down. Pan and zoom leave these coordinates unchanged. Width and height are positive lattice dimensions. Image and video resizing preserves proportions. Other nodes use window resizing. Cropping changes an image node’s visible region and preserves source bytes.
+`x` and `y` mark the top-left corner in world units (24 CSS pixels at zoom 1). X increases rightward and Y downward. Pan and zoom leave geometry unchanged. For expanded images and videos, update one dimension to scale proportionally or supply both at the current aspect ratio. Other nodes resize their windows independently.
 
-Read IDs from command results or snapshots. Shared `add` commands can supply a stable ID matching `node_` followed by 32 lowercase hexadecimal characters, unique within that board. Otherwise Chalkboard generates the ID. Snapshots order nodes from back to front. Nodes in the same group share `group_id`. Grouping is flat, and geometry commands target the explicitly supplied node IDs.
-
-File types are inferred from paths. Images and videos have media previews, text/code/CSV files have previews, folders support browsing, and `.docx` and `.xlsx` have read-only views. Other files appear as collapsed reference cards. Check `collapsed`, `expandable`, and source availability in the returned state before requesting unsupported actions. Missing sources retain their nodes. Moved sources currently require a new reference.
+Check `collapsed` and `expandable` before expanding a source. Folders and unsupported files start collapsed. Images, MP4/M4V/MOV/WebM videos, supported text/code/CSV files, Word and Excel have previews. Missing sources retain their nodes.
 
 ## Make board edits
 
@@ -46,7 +44,9 @@ chalkboard -C /path/to/workspace nodes reorder --board research --id NODE_ID --d
 chalkboard -C /path/to/workspace nodes remove --board research --id NODE_ID --json
 ```
 
-`nodes add`, `move`, `resize`, and `update` return `{node, revision}`. `nodes remove`, `collapse`, `expand`, `group`, and `ungroup` accept `--id ID [ID ...]` and return the resulting board. `reorder` also takes `--direction up|down|front|back`, preserving the selected nodes’ relative order. Group requires at least two nodes and includes all members of any selected existing group. Ungroup clears the selected groups. Collapse applies to expanded source nodes. Expand restores saved dimensions around the node center when supported. Shrinking an expanded source viewport below one unit on either axis can collapse it automatically.
+`nodes add` takes one of `--file PATH`, `--text TEXT`, or `--shape SHAPE [--label TEXT]`. Optional flags include `--x`, `--y`, `--width`, `--height`, `--font-size`, and `--color`. Add, move, resize, and update return `{node, revision}`. Read `node.id` for later edits.
+
+`nodes remove`, `collapse`, `expand`, `group`, `ungroup`, and `reorder` take `--id ID [ID ...]` and return the full board. Reorder also requires `--direction up|down|front|back`.
 
 ## Shared JSON command API
 
@@ -66,9 +66,18 @@ chalkboard -C /path/to/workspace nodes remove --board research --id NODE_ID --js
 | Undo or redo | `{"op":"undo"}` or `{"op":"redo"}` |
 | Atomic batch | `{"op":"batch","commands":[COMMAND,COMMAND]}` |
 
-The batch row shows structure. Replace `COMMAND` with command objects. A batch accepts 1–500 ordered commands, commits atomically, and creates one undo step. Nested batches and undo/redo inside batches are rejected. Explicit IDs let later commands refer to nodes added earlier in the batch.
+Replace `COMMAND` with 1–500 ordered commands. A batch commits as one undo step or fails in full. Nested batches and history commands are rejected. This example adds a shape and updates the board description together.
 
-Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and the update fields below. Board-owned types are `text` and `shape`. Shapes accept `rectangle`, `ellipse`, or `diamond`. Source nodes require a path. Node IDs and sources are fixed after creation.
+```sh
+chalkboard -C /path/to/workspace command --board research --json \
+  '{"op":"batch","commands":[{"op":"add","node":{"type":"shape","shape":"ellipse","text":"Review","x":3,"y":8}},{"op":"describe","description":"Ready for review"}]}'
+```
+
+Use distinct IDs in each selection. Removing nodes clears any resulting singleton group. Geometry targets only listed nodes. Grouping requires two or more nodes and merges their existing groups. Groups are flat and share a `group_id`. Ungrouping one member dissolves its group. Reordering preserves relative order within the selection. `up` and `down` move one layer.
+
+Collapse creates a 10 × 2 source card. Expand restores saved dimensions around its current center. Shrinking an expanded source below one unit on either axis triggers collapse, except when reframing a crop.
+
+Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and the update fields below. Board-owned types are `text` and `shape`. Shapes accept `rectangle`, `ellipse`, or `diamond`. Source nodes require a path. IDs and source references are immutable. Omit `id` to generate one or supply `node_` followed by 32 lowercase hex digits, unique within the board. An explicit ID lets later commands in the same batch target the new node.
 
 | Update fields | Values and meaning |
 | --- | --- |
@@ -76,25 +85,23 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `width`, `height` | Finite numbers from 0.01 to 100,000, subject to media proportions |
 | `text` | Text or shape label, up to 100,000 characters |
 | `shape` | `rectangle`, `ellipse`, `diamond` on shape nodes |
-| `font_size`, `font_family` | Font size from 1 to 10,000 CSS pixels and a font family string |
-| `font_color`, `border_color`, `fill` | Hex colors with 3, 6, or 8 digits after `#`; border and fill also accept `transparent` |
+| `font_size`, `font_family` | 1–10,000 CSS pixels and a family name up to 200 characters |
+| `font_color`, `border_color`, `fill` | Use `#RGB`, `#RRGGBB`, or `#RRGGBBAA`. Border and fill also accept `transparent` |
 | `color` | Shorthand for font and border colors when their separate fields are omitted |
 | `stroke_width` | Number from 0 to 20 |
 | `horizontal_align` | `left`, `center`, `right` on text or shape nodes |
 | `vertical_align` | `top`, `middle`, `bottom` on text or shape nodes |
 | `crop` | Image-only object with normalized `x`, `y`, `width`, `height`, entirely inside the image |
 
-Crop origins range from 0 to 1, and crop dimensions from 0.001 to 1. Use `{"x":0,"y":0,"width":1,"height":1}` to reset the crop. A crop change may include both node dimensions to reframe the cropped region. Boards support up to 10,000 nodes.
+Crop origins range from 0 to 1, and crop dimensions from 0.001 to 1. Use `{"x":0,"y":0,"width":1,"height":1}` to reset the crop. Cropping preserves source bytes. A crop change may include both node dimensions to reframe the cropped region. Boards support up to 10,000 nodes.
 
 ## Concurrency, errors, and history
 
-Use `--json` for tool calls. CLI success is `{"ok":true,"data":RESULT}`. Failures return `{"ok":false,"error":{"code":"CODE","message":"..."}}` with exit status 1. Argument parsing errors use stderr and exit status 2. Consult `chalkboard --help` or a subcommand’s `--help` for argument syntax.
+With `--json`, success returns `{"ok":true,"data":RESULT}`. Command failures return `{"ok":false,"error":{"code":"CODE","message":"..."}}` and exit 1. Syntax errors go to stderr and exit 2. Use subcommand `--help` for syntax.
 
-Read a snapshot’s revision before changing a board shared with a human or another agent. Supply it as `command --expected-revision REVISION`. `STALE_REVISION` means the board changed. Reload, reconcile the intended edit, and retry with the current revision. Repeating an `add` with the same explicit ID returns `NODE_EXISTS`. Inspect the current state after an uncertain tool result before retrying a mutation.
+For shared edits, read the snapshot’s `revision` and pass it to `command --expected-revision REVISION`. On `STALE_REVISION`, reload and reconcile before retrying. After an uncertain result, check the board first. Adding an existing ID fails with `NODE_EXISTS`.
 
-Other useful errors include `NOT_INITIALIZED`, `BOARD_REQUIRED`, `BOARD_NOT_FOUND`, `NODE_NOT_FOUND`, `SOURCE_NOT_FOUND`, `INVALID_COMMAND`, `INVALID_NODE`, `INVALID_GEOMETRY`, and `UNSUPPORTED_ACTION`. Use the code and message to correct the request.
-
-`undo --board NAME --json` and `redo --board NAME --json` operate on shared board history, including human edits. Effective changes increase the board revision. New changes clear redo. Source-file edits have separate integrity checks and are outside board undo and atomic board batches.
+Use `undo --board NAME --json` or `redo --board NAME --json` for shared history (up to 100 steps across sessions, including human edits). Effective changes increment the revision, including undo and redo. Fresh edits clear redo. Source writes are outside board history and batches.
 
 ## Snapshots and a viewer for the user
 
@@ -106,7 +113,9 @@ chalkboard -C /path/to/workspace preview status --board research --json
 chalkboard -C /path/to/workspace preview stop --board research --json
 ```
 
-JSON snapshots provide structural state. SVG snapshots provide a standalone visual overview with available previews. Choose a new output file outside `.chalkboard/`; existing files and referenced sources are protected from overwrite. Opening a viewer gives the user a login URL. On a remote host, add `--tunnel` to `view` for an authenticated public preview when `cloudflared` is installed. Retrieve the current URL with `preview status`. Login URLs contain credentials and should be shared only with the intended user. The viewer refreshes committed changes while idle.
+Use a new `.json` or `.svg` path outside `.chalkboard/`. Existing files, symlinks, and referenced sources are protected. Export returns `{output, revision}`. SVG fits all nodes and may embed source images. It omits live editors and text previews, approximates label wrapping, and fails with `UNSUPPORTED_SNAPSHOT` for cropped images. Use JSON for exact state.
+
+For JSON viewer output, use `--background`. Repeat the same command to reuse a running preview. Check `running` and share the complete `local_url` or, for remote access, `public_url`. Add `--tunnel` to `view` for a temporary Cloudflare link (`cloudflared` required). Stop the existing preview before switching modes. Restarting generates a fresh login link. Anyone with the link can browse workspace files, edit boards, and save eligible Markdown files. Share it only with the intended user.
 
 ## HTTP clients
 
@@ -119,13 +128,13 @@ Start a viewer as above and use its reported server address and session token. T
 | `POST /api/command?board=NAME` | Shared command object as JSON, returning the full board |
 | `GET /api/files?path=PATH` | Workspace directory entries and breadcrumbs; omitted path selects the workspace root |
 | `GET /api/source-info?board=NAME&id=NODE_ID` | Source metadata and preview availability |
-| `GET /api/source?board=NAME&id=NODE_ID` | Node source preview; video supports byte-range requests |
-| `GET /api/file-preview?path=PATH` | Read-only workspace preview before adding a node |
+| `GET /api/source?board=NAME&id=NODE_ID` | Source preview by committed node ID, including video byte ranges |
+| `GET /api/file-preview?path=PATH` | Read-only preview before adding a node |
 | `POST /api/markdown?board=NAME&id=NODE_ID` | Save Markdown source using the versioned request below |
 
-Send `Content-Type: application/json` on JSON POST requests, with a body of at most 2 MB. For command concurrency, include `expected_revision` as a top-level field alongside `op`. HTTP board queries default to the viewer’s board when omitted. Select a board explicitly when a client works across boards. Use the CLI for initialization and board creation.
+Send `Content-Type: application/json` on JSON POST requests, with a body of at most 2 MiB. For command concurrency, include `expected_revision` as a top-level field alongside `op`. HTTP board queries default to the viewer’s board when omitted. Select a board explicitly when a client works across boards. Use the CLI for initialization and board creation.
 
-A command tool can make an authenticated HTTP edit with the following request, using its session address and token.
+Set `CHALKBOARD_URL` to the viewer origin and `CHALKBOARD_TOKEN` to the login token.
 
 ```sh
 curl --fail-with-body "$CHALKBOARD_URL/api/command?board=research" \
@@ -134,4 +143,12 @@ curl --fail-with-body "$CHALKBOARD_URL/api/command?board=research" \
   --data '{"op":"add","node":{"type":"text","text":"Review complete","x":0,"y":0}}'
 ```
 
-Markdown editing requires a referenced workspace `.md` file. Read its source preview and retain the `X-Markdown-Version` response header. POST `{"text":"Replacement Markdown","version":"VERSION_FROM_HEADER"}` to `/api/markdown`, including an `Origin` header equal to the viewer origin. The result contains the new `version`. This writes the source file. It supports writable UTF-8 documents up to 1 MiB with uniform LF or CRLF endings. `SOURCE_CHANGED` signals a version or file-location conflict. Preserve the draft and reload before reconciling and retrying. Word and Excel editing are currently unavailable.
+## Source previews and Markdown saves
+
+`/api/files` and `/api/file-preview` resolve paths within the workspace, including symlink targets. Path previews exclude `.chalkboard`, `.git`, and `__pycache__`. For an image relative to a Markdown file, append `&board=NAME&relative_to=NODE_ID` to the file-preview query.
+
+Text previews return the first 1 MiB as UTF-8. PNG, JPEG, GIF, WebP, BMP and Office previews accept files up to 32 MiB per file. Office XML parts are limited to 4 MiB each. Word (`.docx`) returns JSON blocks. Excel (`.xlsx`) returns sheet names and cells for one visible worksheet. Append `&sheet=0` for the first sheet or use another zero-based index. Check `truncated` for partial Office results. Excel shows up to 200 rows and 40 columns, using saved results or formula text. Office previews are read-only.
+
+To replace a workspace `.md` source, read `/api/source` and keep its `X-Markdown-Version` header. POST `{"text":"Replacement Markdown","version":"VERSION_FROM_HEADER"}` to `/api/markdown` with the same board and node ID and an `Origin` header matching the viewer origin. Retain the returned `version` for the next save. On `SOURCE_CHANGED` (409), preserve your draft, reload, and reconcile before retrying.
+
+Both versions must fit in 1 MiB of UTF-8 with uniform LF or CRLF endings. Saves preserve the original BOM and line endings. Read-only files and hard links are rejected.

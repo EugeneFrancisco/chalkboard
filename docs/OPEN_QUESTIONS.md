@@ -35,8 +35,8 @@ These interpretations make the supplied brief usable without hiding inconsistenc
 | Word/Excel | Open source engine candidates, licenses/footprint, supported extensions/features, fidelity criteria, edit/save granularity |
 | Node UI | Image format support, crop UI, folder window interactions, shape text fit/padding/limits and Enter behavior |
 | Fonts/colors | Linux Helvetica strategy, monospaced/serif choices, Excalifont acquisition/distribution, exact palette |
-| API | Board selectors, finalized commands/schemas, error codes, exit codes, batch semantics, stale board revisions |
-| Snapshots | Bounds/framing, size, loading policy, revision consistency, structural fields |
+| API | Compatibility and schema evolution for the [current interface](../chalkboard/AGENTS.md) |
+| Snapshots | Additional formats, dimensions, loading policy, revision consistency, and whether to expose viewer bounds, zoom, selection, and focus |
 | Agent docs | Supported agent environments and integration protocols; the client guide ships at `.chalkboard/AGENTS.md` |
 | Performance | Measurable input/refresh latency, memory, board size and source size budgets |
 | Delivery | Milestones and feature order; the brief does not establish a minimal first release |
@@ -48,7 +48,7 @@ These interpretations make the supplied brief usable without hiding inconsistenc
 - Remote viewing: authenticated public access, transport, frontend-local optimistic interactions, lazy data loading, and sync/error behavior.
 - Evaluate Stanford authentication versus a locally displayed login code for remote access. Neither is selected.
 
-The example workflows in [AGENT_API.md](AGENT_API.md) motivate these integrations without defining their implementation.
+Example workflows include arranging Word and Excel files by client, placing checkpoints and videos above evaluation plots, and collecting TensorBoard runs alongside training curves.
 
 ## Recording decisions
 

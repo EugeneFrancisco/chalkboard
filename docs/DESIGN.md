@@ -67,7 +67,7 @@ The product should support many file types eventually. The initial feature list 
 | [NODE_TYPES.md](NODE_TYPES.md) | Type-specific rendering and editing contracts |
 | [VISUAL_DESIGN.md](VISUAL_DESIGN.md) | Canvas appearance, toolbar, typography, colors |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | CLI lifecycle, packaging, persistence, source safety, performance |
-| [AGENT_API.md](AGENT_API.md) | Human/agent command parity, structured outputs, snapshots, metadata |
+| [Client guide](../chalkboard/AGENTS.md) | Supported CLI and HTTP operations |
 | [TESTING.md](TESTING.md) | Test strategy and acceptance scenarios |
 | [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) | Ambiguities, decisions to make, future work |
 

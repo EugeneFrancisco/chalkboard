@@ -44,7 +44,7 @@ Each invocation creates a temporary accountless Quick Tunnel with no persistent 
 
 ## Access boundaries
 
-The full token-bearing URL grants the holder viewer access, including browsing readable files on the server, explicitly adding file references, and changing board presentation. Share it only with intended users. Source content remains read-only in this prototype. There is no user identity or sharing-role model yet.
+Share the complete login link only with the intended user. It permits workspace browsing, board edits, and [Markdown source writes](../chalkboard/AGENTS.md#source-previews-and-markdown-saves). The viewer has no per-user roles.
 
 The origin server continues listening only on `127.0.0.1`. All API requests still require session authentication. The wrapper configures only the exact newly assigned public HTTPS origin and hostname; it does not allow all `trycloudflare.com` domains or trust client-supplied forwarded hosts. Cloudflare forwards the local Host header explicitly, and the viewer permits the configured public Origin so edits work through HTTPS. Connection metadata affects the cookie Secure flag only, not authentication.
 

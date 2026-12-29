@@ -4,14 +4,7 @@
 
 The product should be lightweight, broadly compatible, and quick to use, with initial support for macOS and Linux. A terminal-installed `chalkboard` program initializes a directory, starts a localhost viewer, and manages one or more named boards in that directory's single `.chalkboard/` folder.
 
-| Command | Required intent |
-| --- | --- |
-| `chalkboard init` | Initialize the current directory's `.chalkboard/` bundle |
-| `chalkboard ls` | List the named boards in this directory |
-| `chalkboard new chalkboard-name` | Create and open a named board |
-| `chalkboard view chalkboard-name` | Open an existing named board |
-
-The initial/default board, repeated initialization behavior, server lifecycle, browser launching, and unnamed command behavior require decisions. The original reference to one `.chalkboard` “file” is interpreted as the consistently described directory.
+See the [client guide](../chalkboard/AGENTS.md#discover-and-create-boards) for initialization and named board commands.
 
 ## Proposed component boundaries
 

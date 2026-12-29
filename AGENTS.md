@@ -17,8 +17,8 @@ All agents should start with [docs/DESIGN.md](docs/DESIGN.md), then read only th
 | Coding: canvas, selection, gestures, undo | [INTERACTIONS.md](docs/INTERACTIONS.md) | [VISUAL_DESIGN.md](docs/VISUAL_DESIGN.md), [NODE_TYPES.md](docs/NODE_TYPES.md) |
 | Coding: renderers and editors | [NODE_TYPES.md](docs/NODE_TYPES.md) | [INTERACTIONS.md](docs/INTERACTIONS.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Coding: remote preview and tunnels | [REMOTE_PREVIEWS.md](docs/REMOTE_PREVIEWS.md) | [PROTOTYPE.md](docs/PROTOTYPE.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| Coding: CLI, server, persistence, filesystem | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | [AGENT_API.md](docs/AGENT_API.md) |
-| Coding: agent tools and integrations | [AGENT_API.md](docs/AGENT_API.md) | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [INTERACTIONS.md](docs/INTERACTIONS.md) |
+| Coding: CLI, server, persistence, filesystem | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | [Client guide](chalkboard/AGENTS.md) |
+| Coding: agent tools and integrations | [Client guide](chalkboard/AGENTS.md) | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [INTERACTIONS.md](docs/INTERACTIONS.md) |
 | Coding: UI and styling | [VISUAL_DESIGN.md](docs/VISUAL_DESIGN.md) | [INTERACTIONS.md](docs/INTERACTIONS.md), [NODE_TYPES.md](docs/NODE_TYPES.md) |
 | Testing agents | [TESTING.md](docs/TESTING.md) | The domain document for the feature under test; [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) for unresolved expectations |
 | Planning and design agents | [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | The affected domain documents |
@@ -31,7 +31,7 @@ When the user needs to open a server running on this SSH host, prefer an authent
 
 For every new feature or change to how users interact with Chalkboard, including prototypes, **consider how an agent using the installed product can perform the same task through harness tool calls**. For example, when adding a node type or editor, cover how agents create the node, inspect its state, and apply edits.
 
-Expose board edits as documented, first-class API commands through the same command path the UI uses. Agents must be able to discover and perform these edits without searching Chalkboard's source code or directly modifying checkpoints, databases, or state files. Include a tool-call example in the harness documentation. If a prototype leaves a capability UI-only, record the gap and proposed command in the affected docs. See [Agent harness and command interface](docs/AGENT_API.md).
+Expose board edits as documented, first-class API commands through the same command path the UI uses. Agents must be able to discover and perform these edits without searching Chalkboard's source code or directly modifying checkpoints, databases, or state files. Include a runnable tool-call example in the client guide. If a prototype leaves a capability UI-only, record the gap and proposed command in the affected docs.
 
 The installed client guide is maintained in [chalkboard/AGENTS.md](chalkboard/AGENTS.md), packaged with the application, and exported directly to `.chalkboard/AGENTS.md` by `chalkboard init`. Re-running initialization refreshes that copy. **Update this guide whenever an API call is added or its client-visible behavior changes.** Keep its contents limited to information that must be exposed to a front-end client or agent using Chalkboard, including supported calls, required arguments, results, errors, and relevant board/source semantics. Every addition must help a client understand or use the released interface. Keep development instructions, internal implementation details, design proposals, and other unnecessary information in this repository's development docs.
 

@@ -10,7 +10,7 @@ These files are real downloadable fixtures. They live outside `.chalkboard/`; th
 | [long-notes.md](long-notes.md) | 150 fictional experiment records and a wide final line for scrollbar testing |
 | [results.csv](results.csv) | 100 fictional measurement rows |
 
-Word and Excel are currently collapsed file references in the prototype. These fixtures do not imply document editing support. Office fixtures were generated specifically for this project using Python's standard ZIP/XML libraries; all measurement values and report text are synthetic.
+Word and Excel support [read-only previews](../../chalkboard/AGENTS.md#source-previews-and-markdown-saves). Office fixtures were generated specifically for this project using Python's standard ZIP/XML libraries; all measurement values and report text are synthetic.
 
 ## Photograph attribution
 

@@ -82,7 +82,7 @@ Both toolbar-opened and folder-node-opened picker windows share the drag behavio
 - Named boards list/open correctly and keep layouts and descriptions isolated within one `.chalkboard/` directory.
 - New board metadata is valid JSON with creation date/time and a blank description. API updates survive reopening.
 - Session reopen restores committed state. Inject failures around commit boundaries to confirm recovery to the last successful layout rather than a partial transaction.
-- UI and agent commands perform equivalent validated board operations.
+- UI and agent commands perform equivalent validated board operations. Clients can identify affected nodes and handle revision conflicts from structured results.
 - CLI success returns IDs; failure returns stable structured errors and correct exit codes under the chosen contract.
 - Structural snapshots include all expected IDs/geometry/state with coordinate metadata. Visual snapshots respect the chosen framing and capture rules.
 - Batches obey their documented ordering, atomicity, and failure policy. Explicit board selectors prevent cross-board edits.
