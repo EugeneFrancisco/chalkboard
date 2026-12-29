@@ -20,6 +20,8 @@ import sqlite3
 import tempfile
 import uuid
 
+from .office import OFFICE_SUFFIXES
+
 
 class ChalkboardError(Exception):
     def __init__(self, code: str, message: str, status: int = 400):
@@ -317,10 +319,13 @@ class Store:
                 for node in eligible:
                     self._collapse(node)
             else:
-                eligible = [node for node in nodes if node.get("expandable") and node["collapsed"]]
+                eligible = [node for node in nodes if node["collapsed"] and (
+                    node.get("expandable") or self._office_file(node)
+                )]
                 if not eligible:
                     _error("UNSUPPORTED_ACTION", "No selected nodes can be expanded.")
                 for node in eligible:
+                    node["expandable"] = True
                     self._expand(node)
         elif op == "reorder":
             _fields(command, {"op", "ids", "direction"}, "command")
@@ -391,7 +396,10 @@ class Store:
             except (OSError, RuntimeError) as exc:
                 _error("SOURCE_NOT_FOUND", f"The source could not be opened: {path}.", 404)
             kind = "folder" if source_path.is_dir() else "image" if source_path.suffix.lower() in IMAGE_SUFFIXES else "file"
-            expandable = kind == "image" or (kind == "file" and (source_path.suffix.lower() in TEXT_SUFFIXES or source_path.name in TEXT_NAMES))
+            expandable = kind == "image" or (kind == "file" and (
+                source_path.suffix.lower() in TEXT_SUFFIXES or source_path.suffix.lower() in OFFICE_SUFFIXES or
+                source_path.name in TEXT_NAMES
+            ))
             source = {"id": "source_" + uuid.uuid5(uuid.NAMESPACE_URL, str(source_path)).hex,
                       "path": str(source_path), "name": source_path.name}
         else:
@@ -420,6 +428,10 @@ class Store:
             node.update(width=COLLAPSED_WIDTH, height=COLLAPSED_HEIGHT)
         self._update(node, spec, creating=True)
         return node
+
+    @staticmethod
+    def _office_file(node):
+        return node["type"] == "file" and Path(node["source"]["path"]).suffix.lower() in OFFICE_SUFFIXES
 
     def _update(self, node, changes, creating=False):
         allowed = {"x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}

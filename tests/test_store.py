@@ -212,7 +212,7 @@ class StoreTests(unittest.TestCase):
         self.assertFalse(self.store.get_board('demo')['can_redo'])
 
     def test_files_are_referenced_without_copying_or_modification(self):
-        path = self.root / 'report with spaces 你好.xlsx'
+        path = self.root / 'report with spaces 你好.xls'
         original = b'Unique opaque source payload, never copied into board state.'
         path.write_bytes(original)
         first = self.command({'op': 'add', 'node': {'file': str(path), 'x': 1, 'y': 2}})['nodes'][-1]

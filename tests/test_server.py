@@ -62,6 +62,39 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body['name'], 'demo')
         self.assertEqual(body['coordinates']['unit'], 'lattice')
+
+    def test_office_previews_use_authenticated_source_routes_without_writes(self):
+        fixtures = Path(__file__).resolve().parents[1] / 'examples' / 'sample-files'
+        originals = {name: (fixtures / name).read_bytes() for name in ('sample.docx', 'sample.xlsx')}
+        for name, data in originals.items():
+            (self.root / name).write_bytes(data)
+
+        word = self.store.command('demo', {'op': 'add', 'node': {'file': 'sample.docx'}})['nodes'][-1]
+        self.assertFalse(word['collapsed'])
+        path = '/api/source?id=' + word['id']
+        self.assertEqual(self.request(path=path, authenticated=False)[0], 401)
+        status, _, body = self.request(path=path)
+        self.assertEqual(status, 200)
+        self.assertEqual(body['kind'], 'word')
+        self.assertIn({'text': 'Chalkboard sample report', 'bold': True, 'points': 16.0},
+                      body['blocks'][0]['runs'])
+
+        path = '/api/file-preview?path=sample.xlsx'
+        status, _, body = self.request(path=path)
+        self.assertEqual(status, 200)
+        self.assertEqual(body['sheets'], ['Measurements', 'Overview'])
+        self.assertEqual(body['cells']['2:2']['text'], '0.608')
+        status, _, body = self.request(path=path + '&sheet=1')
+        self.assertEqual(status, 200)
+        self.assertEqual(body['cells']['4:2']['formula'], '=AVERAGE(Measurements!B2:B31)')
+        self.assertEqual(self.request(path=path + '&sheet=invalid')[0], 400)
+        self.assertEqual(self.request(path=path + '&sheet=5')[0], 422)
+        self.assertEqual({name: (self.root / name).read_bytes() for name in originals}, originals)
+
+        (self.root / 'broken.docx').write_bytes(b'An incomplete Word file')
+        status, _, body = self.request(path='/api/file-preview?path=broken.docx')
+        self.assertEqual(status, 422)
+        self.assertEqual(body['error']['code'], 'OFFICE_PREVIEW_UNAVAILABLE')
         self.assertEqual(body['coordinates']['anchor'], 'top-left')
 
     def test_bootstrap_exchanges_token_for_cookie_and_removes_url_token(self):

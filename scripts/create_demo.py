@@ -71,7 +71,7 @@ def populate(root):
     x = max((n['x'] + n['width'] for n in board['nodes']), default=-20) + 4
     y = min((n['y'] for n in board['nodes']), default=-12)
     additions = []
-    for filename, width, height in [('dog.jpg', 18, 12), ('sample.xlsx', 10, 2), ('sample.docx', 10, 2), ('long-notes.md', 20, 12)]:
+    for filename, width, height in [('dog.jpg', 18, 12), ('sample.xlsx', 22, 13), ('sample.docx', 19, 15), ('long-notes.md', 20, 12)]:
         path = sources / filename
         if path.resolve() in referenced:
             continue

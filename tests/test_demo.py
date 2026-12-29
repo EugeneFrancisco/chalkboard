@@ -61,8 +61,8 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(sources['dog.jpg']['type'], 'image')
         self.assertFalse(sources['dog.jpg']['collapsed'])
         for name in ('sample.xlsx', 'sample.docx'):
-            self.assertTrue(sources[name]['collapsed'])
-            self.assertFalse(sources[name]['expandable'])
+            self.assertFalse(sources[name]['collapsed'])
+            self.assertTrue(sources[name]['expandable'])
         self.assertEqual((self.root / 'sample-files' / 'dog.jpg').read_bytes(), (FIXTURES / 'dog.jpg').read_bytes())
         self.assertEqual(self.populate(), board)
 
