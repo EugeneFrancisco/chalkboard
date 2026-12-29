@@ -6,6 +6,8 @@ This directory is the broad **Chalkboard development repository**. Product sourc
 
 A working Python/browser prototype now exists. Read [README.md](README.md) for setup and remote viewing and [docs/PROTOTYPE.md](docs/PROTOTYPE.md) for implemented scope and decisions. The remaining design documents describe the broader product target; do not assume all specified features are implemented.
 
+The `prototype/word-excel` branch is for Office views and editing experiments. Flag unrelated requests before changing files so the work can continue on `main` or another appropriate branch.
+
 ## Where to read
 
 All agents should start with [docs/DESIGN.md](docs/DESIGN.md), then read only the documents relevant to their work. Check [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) before resolving an ambiguity.

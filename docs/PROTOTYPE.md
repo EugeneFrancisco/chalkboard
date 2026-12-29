@@ -36,7 +36,9 @@ Structural snapshots contain full persisted board state, geometry conventions, a
 
 ## Limits and follow-up
 
-Safe writable Word/Excel integration requires selecting document engines and verifying round-trip fidelity. Unsupported files currently stay as reference cards. Source freshness uses periodic metadata checks and browser reloads, not filesystem event monitoring. Source renames/moves, cross-volume identity, relinking, and race-safe file writes remain follow-up work.
+Read-only Word and Excel nodes use a dependency-free Office preview adapter. It reads selected entries from `.docx` and `.xlsx` files and sends structured preview data through the authenticated source routes. Word renders body text, basic formatting, and tables. Excel fetches the selected worksheet on demand and shows up to 200 rows and 40 columns. Excel uses saved cell values and displays formula text when the workbook lacks a saved result. Preview limits are 32 MB per file and 4 MB per XML part. Layout fidelity, worksheet number formats, charts, embedded media, formula recalculation, and legacy `.doc`/`.xls` support remain future work.
+
+Safe writable Word/Excel integration requires selecting document engines and verifying round-trip fidelity. Unsupported files stay as reference cards. Source freshness uses periodic metadata checks and browser reloads. Source renames/moves, cross-volume identity, relinking, and race-safe file writes remain follow-up work.
 
 The viewer supports trackpad and mouse input with browser APIs. Actual Safari/macOS trackpad behavior needs the owner's validation. System font fallbacks are used; Excalifont assets and Helvetica redistribution are deferred. There is no native desktop file picker and browser file drops do not upload files or provide trustworthy server paths.
 

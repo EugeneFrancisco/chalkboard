@@ -40,7 +40,7 @@ def run(headed=False, screenshot=None):
         source.write_text('Original source text\n' + '\n'.join(f'Row {i:03} ' + 'wide text ' * 28 for i in range(120)), encoding='utf-8')
         csv = root / 'results.csv'
         csv.write_text('run,score,notes\n' + '\n'.join(f'{i},0.{i:02},' + 'sample,' * 30 for i in range(100)), encoding='utf-8')
-        (root / 'report.docx').write_bytes(b'unsupported fixture; never edited')
+        (root / 'report.doc').write_bytes(b'unsupported fixture; never edited')
         (root / 'folder').mkdir()
         (root / 'folder' / 'nested.txt').write_text('Nested text', encoding='utf-8')
         shutil.copyfile(Path(__file__).resolve().parents[1] / 'examples' / 'sample-files' / 'dog.jpg', root / 'dog.jpg')
@@ -431,7 +431,7 @@ def run(headed=False, screenshot=None):
                 assert after_image['width']>before_image['width']
                 assert abs(after_image['width']/after_image['height']-before_image['width']/before_image['height'])<1e-6
                 saved()
-                unsupported_id=add_fixture('report.docx',-24,-15,10,2)
+                unsupported_id=add_fixture('report.doc',-24,-15,10,2)
                 selected(image_id)
                 page.locator('#more').click()
                 page.get_by_role('menuitem',name='Collapse node',exact=True).click()
@@ -484,7 +484,7 @@ def run(headed=False, screenshot=None):
                 saved()
                 assert locator(text_id).inner_text()=='A note with two lines\nSecond line'
                 assert locator(shape_id).inner_text()=='Hello'
-                assert (root/'report.docx').read_bytes()==b'unsupported fixture; never edited'
+                assert (root/'report.doc').read_bytes()==b'unsupported fixture; never edited'
                 store.command('browser',{'op':'update','id':third_id,'changes':{'x':-20,'y':-14}})
                 eventually(lambda:'top: -336px' in (locator(third_id).get_attribute('style') or ''))
                 before=node(third_id)

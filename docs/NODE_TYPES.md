@@ -10,15 +10,15 @@ A future adapter contract should report rendering, editing, expansion, resize, a
 
 ## Word documents
 
-Render the document in its node. Support basic text changes and font family/size changes. Edits update the actual Word file.
+The read-only `.docx` preview renders body paragraphs, common heading styles, basic run formatting, and tables inside a scrollable node.
 
-Evaluate existing open source rendering and editing software before implementing an editor from scratch. File fidelity is a central risk: an editor must not silently discard unsupported document structures when saving. Exact extensions, supported formatting, and fidelity acceptance fixtures remain to be chosen. Do not infer legacy `.doc` support from the general term “Word.”
+Future editing should support basic text and font changes that save back to the Word file. Evaluate existing open-source editors and validate that unsupported document structures survive a round trip before enabling writes.
 
 ## Excel workbooks
 
-Render a workbook, allow switching sheet tabs, and permit basic spreadsheet editing that writes to the actual workbook. Evaluate existing open source spreadsheet software.
+The read-only `.xlsx` preview shows visible worksheets in tabs and displays saved cell values. Formulas show the saved result when present and the formula otherwise. Sheet switching is local to each node during the viewing session.
 
-Exact supported formats, formulas, formatting, charts, macros, and other workbook features require decisions and fidelity checks. A basic editor must not silently destroy features it does not display. Handling of sheet selection and scroll position as presentation state needs to be specified.
+Future editing should support basic cell changes that save back to the workbook. Evaluate existing open-source spreadsheet editors and check formula, formatting, chart, and macro fidelity before enabling writes.
 
 ## Images
 

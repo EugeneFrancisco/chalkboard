@@ -17,6 +17,7 @@ from pathlib import Path
 import secrets
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from .office import MAX_PACKAGE_BYTES, OFFICE_SUFFIXES, OfficePreviewError, read_preview
 from .store import ChalkboardError, Store, VIDEO_TYPES, TEXT_SUFFIXES, TEXT_NAMES
 from .tunnel import validate_public_origin
 
@@ -40,7 +41,8 @@ def source_info(node):
         info['kind'] = ('folder' if stat.S_ISDIR(status.st_mode) else 'special' if not stat.S_ISREG(status.st_mode) else
                         'video' if path.suffix.lower() in VIDEO_TYPES else
                         'image' if path.suffix.lower() in IMAGE_TYPES else
-                        'text' if (path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES) else 'file')
+                        'text' if (path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES) else
+                        OFFICE_SUFFIXES.get(path.suffix.lower(), 'file'))
     except (OSError, ValueError):
         pass
     return info
@@ -252,7 +254,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 # Seeking or closing a player cancels the previous request.
                 return
 
-    def send_preview(self, source, info):
+    def send_preview(self, source, info, query):
         if not info['exists']:
             raise ChalkboardError('SOURCE_MISSING', 'The source file cannot be found.', 404)
         if info['kind'] == 'video':
@@ -278,6 +280,19 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 except UnicodeError:
                     pass
             self.respond(text, content_type='text/plain; charset=utf-8', headers=headers)
+        elif info['kind'] in OFFICE_SUFFIXES.values():
+            if info['size'] > MAX_PACKAGE_BYTES:
+                raise ChalkboardError('SOURCE_TOO_LARGE', 'Office previews are limited to 32 MB.', 413)
+            data = preview_bytes(source, MAX_PACKAGE_BYTES)
+            if len(data) > MAX_PACKAGE_BYTES:
+                raise ChalkboardError('SOURCE_TOO_LARGE', 'Office previews are limited to 32 MB.', 413)
+            sheet = query.get('sheet', ['0'])[0]
+            if not (sheet.isascii() and sheet.isdecimal() and len(sheet) <= 6):
+                raise ChalkboardError('INVALID_SHEET', 'Choose a worksheet from the workbook.', 400)
+            try:
+                self.respond(read_preview(data, info['kind'], int(sheet)))
+            except OfficePreviewError as exc:
+                raise ChalkboardError('OFFICE_PREVIEW_UNAVAILABLE', str(exc), 422) from exc
         else:
             raise ChalkboardError('UNSUPPORTED_PREVIEW', 'This file type has no preview in the prototype.', 415)
 
@@ -300,7 +315,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 if not asset.is_file():
                     raise ChalkboardError('NOT_FOUND', 'Unknown asset.', 404)
                 self.respond(asset.read_bytes(), content_type={'.js':'text/javascript', '.css':'text/css', '.woff2':'font/woff2'}[asset.suffix])
-            elif path in ('/', '/markdown.js', '/app.js', '/toolbar.js', '/style.css'):
+            elif path in ('/', '/markdown.js', '/office.js', '/app.js', '/toolbar.js', '/style.css'):
                 asset = WEB / ('index.html' if path == '/' else path[1:])
                 types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'}
                 self.respond(asset.read_bytes(), content_type=types[asset.suffix] + '; charset=utf-8')
@@ -321,7 +336,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             elif path == '/api/source':
                 node = self.node(query)
                 info = source_info(node)
-                self.send_preview(Path(info['path']), info)
+                self.send_preview(Path(info['path']), info, query)
             elif path == '/api/file-preview':
                 # A pending node needs source content before its add command has
                 # committed. Limit this path-based preview to the visible workspace.
@@ -349,7 +364,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 if any(part in ('.chalkboard', '.git', '__pycache__') for part in source.relative_to(root).parts):
                     raise ChalkboardError('UNSUPPORTED_PREVIEW', 'This application folder cannot be previewed.', 403)
                 info = source_info({'source': {'path': str(source), 'name': source.name}})
-                self.send_preview(source, info)
+                self.send_preview(source, info, query)
             elif path == '/api/files':
                 root = self.server.store.root
                 supplied_path = query.get('path', [''])[0]

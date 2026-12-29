@@ -10,6 +10,7 @@
   let activeTool = null;
   let confirmedBoard = {nodes:[],revision:0}, journal = [], saveError = false, initialLoad;
   let spaceHeld = false, previewCache = new Map(), previewOffsets = new Map(), toastTimer, mutationEpoch = 0;
+  const activeWorksheets = new Map();
   const renderedSignatures = new WeakMap();
   const contentSignature = node => JSON.stringify({...node,x:undefined,y:undefined,width:undefined,height:undefined});
   const svgNS = 'http://www.w3.org/2000/svg';
@@ -54,10 +55,10 @@
   function fileSpec(entry,point) {
     const name=entry.name || String(entry.path).split(/[\\/]/).pop(),directory=!!entry.directory;
     const type=directory?'folder':/\.(png|jpe?g|gif|webp|bmp)$/i.test(name)?'image':/\.(mp4|m4v|mov|webm)$/i.test(name)?'video':'file';
-    const kind=type==='video'?'video':type==='image'?'image':directory?'folder':textExtensions.test(name)?'text':'file';
+    const kind=type==='video'?'video':type==='image'?'image':directory?'folder':officeKind(name)||(textExtensions.test(name)?'text':'file');
     return {id:makeID('node_'),type,x:point.x,y:point.y,width:type==='video'?16:10,height:type==='video'?9:directory||kind==='file'?2:8,
       font_size:24,font_family:'Helvetica',color:'#171717',fill:'transparent',stroke_width:2,
-      collapsed:directory||kind==='file',expandable:kind==='text'||kind==='image'||kind==='video',
+      collapsed:directory||kind==='file',expandable:!directory&&kind!=='file',
       source:{path:entry.path,name,kind,exists:true,pending:true,version:'pending'}};
   }
   function optimisticNode(spec) {
@@ -94,7 +95,7 @@
       else if(change.direction==='down'){for(let i=1;i<target.nodes.length;i++)if(ids.has(target.nodes[i].id)&&!ids.has(target.nodes[i-1].id))[target.nodes[i],target.nodes[i-1]]=[target.nodes[i-1],target.nodes[i]];}
     }else if(change.op==='collapse'||change.op==='expand')for(const n of target.nodes.filter(n=>ids.has(n.id))){
       if(change.op==='collapse'&&n.source&&!n.collapsed){n.expanded={width:n.width,height:n.height};n.x+=(n.width-10)/2;n.y+=(n.height-2)/2;n.width=10;n.height=2;n.collapsed=true;}
-      else if(change.op==='expand'&&n.collapsed&&n.expandable){
+      else if(change.op==='expand'&&canExpand(n)){
         const saved=n.expanded||{width:12,height:8};
         const width=Math.max(1,saved.width),height=Math.max(1,saved.height);
         n.x+=(n.width-width)/2;n.y+=(n.height-height)/2;
@@ -170,6 +171,11 @@
   }
   const scalesProportionally = node => node.type === 'image' || node.type === 'video';
   function sourceMissing(node) { return node.source && node.source.exists === false; }
+  function officeKind(name='') {
+    if(/\.docx$/i.test(name))return 'word';
+    if(/\.xlsx$/i.test(name))return 'excel';
+    return null;
+  }
   function isPreview(node) { return node.source?.kind === 'text' || textExtensions.test(node.source?.name || ''); }
   const previewMetrics = document.createElement('canvas').getContext('2d');
   previewMetrics.font = '100px monospace';
@@ -177,7 +183,7 @@
   function isTextPreview(node) {
     return node.type==='file'&&!node.collapsed&&!sourceMissing(node)&&isPreview(node);
   }
-  function canExpand(node) { return !!node.collapsed && (node.expandable === true || node.type === 'image' || (node.type === 'file' && isPreview(node))); }
+  function canExpand(node) { return !!node.collapsed && (node.expandable === true || node.type === 'image' || (node.type === 'file' && (isPreview(node)||officeKind(node.source?.name)))); }
   function styleNode(element, node) {
     element.style.left = `${node.x * UNIT}px`; element.style.top = `${node.y * UNIT}px`;
     element.style.width = `${node.width * UNIT}px`; element.style.height = `${node.height * UNIT}px`;
@@ -335,8 +341,28 @@
       const header = document.createElement('div'); header.className = 'file-header';
       const glyph=document.createElement('img');glyph.className='file-icon';glyph.alt='';glyph.draggable=false;const kind=node.type==='folder'?'folder':node.type==='image'?'image':/\.docx?$/i.test(node.source?.name || '')?'word':/\.xlsx?$/i.test(node.source?.name || '')?'excel':isPreview(node)?'text':'generic';glyph.src=window.Chalkboard?.fileIcon?window.Chalkboard.fileIcon(node.source?.name || '',node.type):`/icons/${kind}.png`;
       const label=document.createElement('span'); label.textContent=node.source?.name || 'File'; header.append(glyph,label); content.append(header);
-      const pre=document.createElement(isMarkdown(node) ? 'div' : 'pre');pre.className='file-preview';pre.dataset.nodeId=node.id;pre.addEventListener('scroll',()=>{if(pre.isConnected&&pre.dataset.loading!=='true')previewOffsets.set(node.id,{left:pre.scrollLeft,top:pre.scrollTop});});content.append(pre);
-      if (isPreview(node)) loadPreview(node, pre); else pre.textContent='Preview unavailable';
+      const office=officeKind(node.source?.name),preview=document.createElement(office||isMarkdown(node)?'div':'pre');
+      preview.className='file-preview';preview.dataset.nodeId=node.id;
+      preview.addEventListener('scroll',()=>{if(preview.isConnected&&preview.dataset.loading!=='true')previewOffsets.set(node.id,{left:preview.scrollLeft,top:preview.scrollTop});});
+      if(office){
+        content.classList.add('office-content');
+        window.ChalkboardOffice.mount(content,preview,office,{
+          activeSheet:activeWorksheets.get(node.id)||0,
+          fetchSheet:sheet=>{
+            const params=node.source?.pending?{path:node.source.path,sheet}:{id:node.id,sheet};
+            const route=node.source?.pending?'/api/file-preview':'/api/source';
+            return api(apiURL(route,params));
+          },
+          onSheet:(sheet,initial)=>{
+            if(!initial||(activeWorksheets.get(node.id)||0)!==sheet)previewOffsets.delete(node.id);
+            activeWorksheets.set(node.id,sheet);
+          },
+          onLoad:()=>restorePreviewScroll(preview),
+        });
+      }else{
+        content.append(preview);
+        if(isPreview(node))loadPreview(node,preview);else preview.textContent='Preview unavailable';
+      }
     }
     renderedSignatures.set(element,contentSignature(node));
     return element;
@@ -600,6 +626,7 @@
     if(markdownEdit||window.Chalkboard?.interactionLocked||event.button===2)return;
     hideMenu();
     if(event.target.closest('.video-controls'))return;
+    if(event.button===0&&event.target.closest('.office-tabs button'))return;
     const preview=event.target.closest('.file-preview');
     if(preview){const rect=preview.getBoundingClientRect(),vertical=preview.scrollHeight>preview.clientHeight&&event.clientX>=rect.right-Math.max(8,(preview.offsetWidth-preview.clientWidth)*camera.zoom),horizontal=preview.scrollWidth>preview.clientWidth&&event.clientY>=rect.bottom-Math.max(8,(preview.offsetHeight-preview.clientHeight)*camera.zoom);if(vertical||horizontal)return;}
     const nodeElement=event.target.closest('.node'), node=nodeElement&&nodeById(nodeElement.dataset.id);
@@ -680,7 +707,7 @@
   canvas.addEventListener('dblclick',event=>{if(markdownEdit)return;event.preventDefault();if(window.Chalkboard?.interactionLocked)return;const el=event.target.closest('.node');if(!el)return;const n=nodeById(el.dataset.id);if(!n)return;if(isMarkdown(n))return startMarkdown(n,event);if(n.type==='folder')document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:n.source.path,folderContents:true}}));else startEdit(n.id);});
   canvas.addEventListener('wheel',event=>{
     if(editing||markdownEdit)return;
-    const preview=window.Chalkboard?.interactionLocked?null:event.target.closest('.file-preview');
+    const preview=window.Chalkboard?.interactionLocked?null:event.target.closest('.file-preview,.office-tabs');
     if(preview&&!event.ctrlKey&&!event.metaKey){
       // Trackpads often report small deltas on both axes. Route the gesture
       // according to its dominant axis, including at that scrollbar's limit.
@@ -744,7 +771,7 @@
     const target=event.target,formTarget=target.matches('input,textarea,select')||target.isContentEditable;
     if(event.isComposing||window.Chalkboard?.interactionLocked)return;
     if(editing){if(event.key==='Escape'||(event.key==='Enter'&&!event.shiftKey&&nodeById(editing.id)?.type==='text')){event.preventDefault();const cancel=event.key==='Escape'&&editing.created&&journal.some(entry=>entry.change.op==='add'&&entry.change.node.id===editing.id),id=editing.id;if(cancel){editing=null;command({op:'remove',ids:[id]});}else finishEdit();canvas.focus();}return;}
-    if(formTarget||target.closest('.video-controls')||document.querySelector('dialog[open]'))return;
+    if(formTarget||target.closest('.video-controls,.office-tabs')||document.querySelector('dialog[open]'))return;
     if(event.key==='Enter'&&selection.size===1&&selected()[0]?.type==='shape'){event.preventDefault();startEdit(selected()[0].id);return;}
     if(event.key==='Escape'){hideMenu();setTool(null);if(gesture)endGesture(event,true);else setSelection([]);return;}
     if(event.code==='Space'){event.preventDefault();spaceHeld=true;canvas.style.cursor='grab';return;}
