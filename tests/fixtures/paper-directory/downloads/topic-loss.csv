@@ -1,0 +1,9 @@
+dataset,seed,optimizer,dropout_rate,validation_cross_entropy,source
+SmallTopics,7,SGD,0,0.58,synthetic
+SmallTopics,7,SGD,0.3,0.52,synthetic
+SmallTopics,7,AdaGrad,0,0.49,synthetic
+SmallTopics,7,AdaGrad,0.3,0.51,synthetic
+SmallTopics,11,SGD,0,0.62,synthetic
+SmallTopics,11,SGD,0.3,0.56,synthetic
+SmallTopics,11,AdaGrad,0,0.51,synthetic
+SmallTopics,11,AdaGrad,0.3,0.53,synthetic

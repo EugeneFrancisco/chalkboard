@@ -1,5 +1,27 @@
 # Tests
 
+## Interactive agent harness
+
+On Linux with user namespaces, Bubblewrap, and a signed-in standalone Codex CLI on PATH, run from this checkout:
+
+```sh
+python3 tests/agent_harness/serve.py
+```
+
+Run `python3 tests/agent_harness/smoke.py` to check folder isolation, empty boards, board selection, and reset with a simulated agent and real viewers.
+
+After editing the checkout that runs the harness, click **Reset** in the tab you want to test. Each reset runs the checkout's current `chalkboard init` and `chalkboard new default --no-open` in a fresh working copy. This picks up uncommitted export changes without restarting the server. Other tabs keep their existing files until you reset them.
+
+Open the printed login URL. For remote use, install the [preview client](../docs/REMOTE_PREVIEWS.md) and add `--tunnel`. Anyone with the full link can run prompts on your account. Ctrl+C stops the server and discards the copies.
+
+The harness prints the public login URL after it reaches this server through the tunnel. If the hostname fails to resolve, forward the printed local port from your laptop with `ssh -N -L 8750:127.0.0.1:8750 USER@HOST` and open the complete local login URL. Replace both occurrences of 8750 with the server port if you changed it.
+
+Each tab starts with a disposable copy of a directory under [fixtures](fixtures/) and an empty board named `default`. You can also copy these directories elsewhere to try Chalkboard manually. The harness expects a Linux system with a merged /usr, Python 3.10+, and Codex with permission profiles and file-based login. It accepts a system bwrap or a local binary at `.tools/usr/bin/bwrap`.
+
+Choose a model (GPT-6 Luna by default) and enter a prompt. For example, try “Use the files in this directory to make a Chalkboard for planning our team retreat.” Each run starts a fresh Codex session with the exact prompt. To test discovery, omit any hint about the installed guide. For a control, ask it to read `.chalkboard/AGENTS.md` first. The embedded viewer opens the most recently changed board. The count reflects the end of the run. Reloading keeps each workspace. **Reset** replaces the active copy, including any file edits, once its run finishes.
+
+The agent and viewer use separate Bubblewrap processes. Each mounts only its own workspace, the runtime and Chalkboard software, with private temporary storage. Codex uses a read-only login mount hidden from its tools by a filesystem deny rule. Networking is shared with the host, including loopback. Use trusted prompts. Runs time out after 15 minutes.
+
 Run the dependency-free service, persistence, and CLI checks from the repository root:
 
 ```sh

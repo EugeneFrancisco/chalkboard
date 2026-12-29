@@ -1,0 +1,9 @@
+dataset,seed,optimizer,dropout_rate,accuracy_pct,source
+TinyReviews,7,SGD,0,81.3,synthetic
+TinyReviews,7,SGD,0.3,83.1,synthetic
+TinyReviews,7,AdaGrad,0,84.2,synthetic
+TinyReviews,7,AdaGrad,0.3,84.7,synthetic
+TinyReviews,11,SGD,0,81.7,synthetic
+TinyReviews,11,SGD,0.3,83.3,synthetic
+TinyReviews,11,AdaGrad,0,83.8,synthetic
+TinyReviews,11,AdaGrad,0.3,84.5,synthetic

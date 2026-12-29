@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chalkboard · Agent tests</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; color: #24282b; font: 14px Helvetica, Arial, sans-serif; display: flex; flex-direction: column; height: 100dvh }
+header, nav, footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+header { padding: 12px 18px; border-bottom: 1px solid #dedfe1 }
+h1 { font-size: 15px; margin: 0 18px 0 0 }
+button, input, textarea { font: inherit; color: inherit; border: 1px solid #d7dadd; background: white; border-radius: 8px; padding: 8px 10px }
+button { cursor: pointer; font-size: 13px }
+button:hover { background: #f0f2f4 }
+button:disabled { opacity: .5; cursor: default }
+nav button { border-color: transparent }
+nav button[aria-pressed=true] { background: #e9edf1; font-weight: bold }
+#reset { margin-left: auto }
+main { display: flex; flex: 1; min-height: 0 }
+aside { width: 320px; padding: 18px; overflow: auto; border-right: 1px solid #dedfe1 }
+label { font-weight: bold; font-size: 13px }
+textarea, input { display: block; margin: 7px 0 16px; width: 100%; line-height: 1.5 }
+textarea { resize: vertical; padding: 12px }
+footer { justify-content: space-between; color: #576069 }
+#run { background: #202529; color: white; padding: 9px 18px }
+#run:hover { background: #39444c }
+p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5 }
+#error, #reply.failed { color: #a02c20 }
+#files { border-top: 1px solid #dedfe1; margin-top: 16px; padding-top: 10px }
+#files footer { flex-wrap: nowrap }
+#folder { flex: 1; font-weight: bold; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#files button { border: 0; padding: 5px 7px; border-radius: 5px }
+#entries { margin-top: 6px; max-height: 32dvh; overflow: auto; font-size: 13px }
+#entries button { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; overflow-wrap: anywhere }
+#entries button::before { content: ""; flex: none; width: 10px; height: 13px; border: 1px solid #939da6; border-radius: 2px }
+#entries .folder::before { width: 14px; height: 10px; background: #f5d38b; border-color: #cca75c; box-shadow: -2px -4px 0 -2px #cca75c }
+dialog { border: 1px solid #dedfe1; border-radius: 12px; width: min(800px, 92vw); color: inherit }
+dialog::backdrop { background: #17222d55 }
+dialog footer { padding-bottom: 10px; border-bottom: 1px solid #dedfe1 }
+#preview { overflow: auto; max-height: 70dvh; margin-top: 12px }
+#preview img, #preview video { display: block; max-width: 100%; max-height: 65dvh; margin: auto }
+#preview table { border-collapse: collapse }
+#preview td, #preview th { padding: 6px; border: 1px solid #dedfe1; white-space: nowrap }
+#viewer { flex: 1; min-width: 0; display: grid; place-items: center; background: #fafbfc; color: #63696f }
+iframe { width: 100%; height: 100%; border: none }
+@media (max-width: 740px) {
+  nav { order: 3; width: 100%; gap: 2px }
+  nav button { font-size: 12px; padding: 7px 4px }
+  main { flex-direction: column }
+  aside { width: 100%; max-height: 42dvh; border: none; border-bottom: 1px solid #dedfe1 }
+  textarea { height: 80px }
+}
+</style>
+<script defer src="/office.js"></script>
+<script defer src="/harness.js"></script>
+<header>
+  <h1>Chalkboard · Agent tests</h1>
+  <nav aria-label="Workspaces"></nav>
+  <button id="reset" disabled>Reset</button>
+</header>
+<main>
+  <aside>
+    <form>
+      <label>Model<input id="model" value="gpt-6-luna" required></label>
+      <label>Prompt<textarea id="prompt" rows="7" placeholder="Ask the agent to build a board…" required></textarea></label>
+      <footer>
+        <span id="state" role="status">Connecting…</span>
+        <button id="run" disabled>Run agent</button>
+      </footer>
+    </form>
+    <p id="error" role="alert"></p>
+    <section id="files" aria-label="Workspace files">
+      <footer>
+        <button id="up" aria-label="Parent folder" title="Parent folder" disabled>↑</button>
+        <span id="folder">Files</span>
+        <button id="reload" aria-label="Refresh files" title="Refresh files">↻</button>
+      </footer>
+      <div id="entries"></div>
+    </section>
+    <p id="reply"></p>
+  </aside>
+  <section id="viewer" aria-label="Board preview"></section>
+</main>
+<dialog aria-labelledby="filename">
+  <footer><strong id="filename"></strong><button id="close">Close</button></footer>
+  <div id="preview"></div>
+</dialog>
+</html>
