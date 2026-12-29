@@ -53,7 +53,7 @@ Coordinates and dimensions are world lattice units. The values above are example
 
 Agents need an explicit coordinate description: positive x right, positive y down, one unit per lattice spacing, positions and dimensions independent of camera zoom. An infinite board has no finite total lattice-point count. Expose the visible world bounds, zoom, lattice spacing, and snapshot bounds so the request to explain “how many lattice points” translates into a useful finite region rather than a false board size.
 
-Structural snapshots should include enough information to distinguish selected from focused nodes, collapsed from expanded nodes, source availability, grouping, and content-scale versus viewport-resize behavior. The final schema should define coordinate anchors, revisions, units, and what board-owned content is included.
+Structural snapshots should include enough information to distinguish selected from focused nodes and collapsed from expanded nodes, along with source availability, grouping, and node types. The final schema should define coordinate anchors, revisions, units, and what board-owned content is included.
 
 Image snapshots require defined framing: current viewport, explicit bounds, or fit-to-content; output dimensions and loading completion policy are open. Avoid capturing inconsistent portions of a changing layout without indicating the captured revision.
 

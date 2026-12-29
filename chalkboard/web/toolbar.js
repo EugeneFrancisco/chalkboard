@@ -79,7 +79,7 @@
     $('image-controls').hidden = !(items.length === 1 && items[0].type === 'image' && !items[0].collapsed && items[0].source?.exists !== false);
     $('crop-actions').hidden=!crop;
     $('crop-image').hidden=!!crop;
-    for(const id of ['zoom-in','zoom-out','zoom-level','fit','file-tool','more','collapse'])$(id).disabled=!!crop;
+    for(const id of ['fit','file-tool','more','collapse'])$(id).disabled=!!crop;
     for(const button of document.querySelectorAll('[data-add]'))button.disabled=!!crop;
     if(crop)drawCrop();
     if (!texts.length) closeColors();
@@ -323,7 +323,6 @@
       drawCrop();
     });
     for(const name of ['pointerup','pointercancel'])overlay.addEventListener(name,event=>{event.stopPropagation();if(crop)crop.gesture=null;});
-    overlay.addEventListener('wheel',event=>{event.preventDefault();event.stopPropagation();},{passive:false});
     drawCrop();refresh();
   }
   board.openCrop=openCrop;

@@ -273,12 +273,13 @@ class StoreTests(unittest.TestCase):
         self.assertTrue(collapsed['collapsed'])
         self.assertEqual(self.center(collapsed), self.center(original))
         moved = self.command({'op': 'update', 'id': original['id'], 'changes': {
-            'x': collapsed['x'] + 20, 'y': collapsed['y'] - 10,
+            'x': collapsed['x'] + 20, 'y': collapsed['y'] - 10, 'font_size': 32,
         }})['nodes'][0]
         expanded = self.command({'op': 'expand', 'ids': [original['id']]})['nodes'][0]
         self.assertFalse(expanded['collapsed'])
         self.assertEqual(expanded['width'], original['width'])
         self.assertEqual(expanded['height'], original['height'])
+        self.assertEqual(expanded['font_size'], moved['font_size'])
         self.assertEqual(self.center(expanded), self.center(moved))
 
     def test_auto_collapse_uses_world_units_and_never_auto_expands(self):
@@ -347,6 +348,38 @@ class StoreTests(unittest.TestCase):
             with self.subTest(crop=invalid):
                 self.assert_unchanged_after_error({'op': 'update', 'id': node['id'],
                                                    'changes': {'crop': invalid}})
+
+    def test_changed_crop_can_atomically_reframe_and_undo_without_writing_source(self):
+        node = self.add_image(width=10, height=6)
+        crop = {'x': .1, 'y': .2, 'width': .5, 'height': .6}
+        framed = self.command({'op': 'update', 'id': node['id'], 'changes': {
+            'crop': crop, 'x': 20, 'y': 30, 'width': .5, 'height': 2,
+        }})['nodes'][0]
+        self.assertEqual((framed['x'], framed['y'], framed['width'], framed['height']), (20, 30, .5, 2))
+        self.assertEqual(framed['crop'], crop)
+        self.assertFalse(framed['collapsed'])
+        self.assertEqual((self.root/'image.png').read_bytes(), PNG)
+        self.assertEqual(self.command({'op': 'undo'})['nodes'][0], node)
+        self.assertEqual(self.command({'op': 'redo'})['nodes'][0], framed)
+        self.assert_unchanged_after_error({'op': 'update', 'id': node['id'], 'changes': {
+            'crop': crop, 'width': 4, 'height': 4,
+        }})
+
+    def test_crop_reframe_invalid_values_roll_back_geometry_and_crop(self):
+        node = self.add_image(width=10, height=6)
+        for changes in (
+            {'crop': {'x': .8, 'y': .2, 'width': .5, 'height': .5}, 'x': 100, 'width': 4, 'height': 2},
+            {'crop': {'x': 0, 'y': 0, 'width': .5, 'height': .5}, 'x': 100, 'width': .009, 'height': 2},
+            {'crop': {'x': 0, 'y': 0, 'width': .5, 'height': .5}, 'x': 100, 'width': 4, 'height': float('inf')},
+            {'crop': {'x': 0, 'y': 0, 'width': 1, 'height': 1}, 'x': 100, 'width': 4, 'height': 4},
+        ):
+            with self.subTest(changes=changes):
+                self.assert_unchanged_after_error({'op': 'update', 'id': node['id'], 'changes': changes})
+        cropped = self.command({'op': 'update', 'id': node['id'], 'changes': {
+            'crop': {'x': .1, 'y': .1, 'width': .6, 'height': .6},
+        }})['nodes'][0]
+        self.assertEqual((cropped['x'], cropped['y'], cropped['width'], cropped['height']),
+                         (node['x'], node['y'], node['width'], node['height']))
 
     def test_group_and_ungroup_preserve_content_and_geometry(self):
         first = self.add_text('First')

@@ -31,7 +31,7 @@ When the user needs to open a server running on this SSH host, prefer an authent
 - Source file data stays in the source file. `.chalkboard/` must not become a duplicate store of referenced file contents. Board-owned text and shapes may be stored there.
 - Moving, resizing, cropping, collapsing, grouping, or removing a node is a board operation. Removing a node must never delete its source file.
 - Single click selects in board focus. Double click enters node focus/edit mode where supported. Selection and focus are different states.
-- Use explicit resize behaviors: **Lock Scale on = resize viewport; Lock Scale off = scale content**. The original node nicknames conflict; see the open questions.
+- Use **window resizing** for changing a node's viewport and **scaling** for changing content size with the node. Images scale proportionally. Other nodes use window resizing.
 - Maintain one shared command path for human UI actions and agent actions. Avoid implementations that require agents to edit state files directly.
 - Keep macOS and Linux compatibility, responsive interactions, and file integrity central to implementation choices.
 - Visible UI text must add useful information. Avoid redundant instructions such as “Drag to select an area” beside crop controls; see docs/VISUAL_DESIGN.md. Prefer the visual interaction itself and accessible icon names.

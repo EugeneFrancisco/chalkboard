@@ -57,6 +57,7 @@ class DemoTests(unittest.TestCase):
     def test_new_demo_references_real_sources_and_second_run_changes_nothing(self):
         board = self.populate()
         sources = {n['source']['name']: n for n in board['nodes'] if n.get('source')}
+        self.assertEqual({node['font_size'] for node in sources.values()}, {24})
         self.assertEqual(sources['dog.jpg']['type'], 'image')
         self.assertFalse(sources['dog.jpg']['collapsed'])
         for name in ('sample.xlsx', 'sample.docx'):

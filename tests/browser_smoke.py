@@ -209,6 +209,7 @@ def run(headed=False, screenshot=None):
                 eventually(lambda:node(shape_id)['width']>before['width'])
                 sx,sy=node(shape_id)['width']/before['width'],node(shape_id)['height']/before['height']
                 assert abs(sx-sy)>.05,(sx,sy)
+                assert node(shape_id)['font_size']==before['font_size']
                 before=node(shape_id)
                 drag(page.locator('.resize-handle[data-corner="e"]'),35,0)
                 eventually(lambda:node(shape_id)['width']>before['width'])
@@ -219,6 +220,7 @@ def run(headed=False, screenshot=None):
                 drag(edge,0,22)
                 eventually(lambda:node(shape_id)['height']>before['height'])
                 assert node(shape_id)['width']==before['width']
+                assert node(shape_id)['font_size']==before['font_size']
                 assert page.evaluate('getSelection().toString()') == ''
 
                 print('Marquee containment, grouped transforms and layer order preserving relative order')
@@ -243,6 +245,9 @@ def run(headed=False, screenshot=None):
                 sx=node(shape_id)['width']/before[shape_id]['width'];sy=node(shape_id)['height']/before[shape_id]['height']
                 assert abs(node(text_id)['width']/before[text_id]['width']-sx)<1e-6
                 assert abs(node(text_id)['height']/before[text_id]['height']-sy)<1e-6
+                for identifier in (text_id,shape_id):
+                    assert node(identifier)['font_size']==before[identifier]['font_size']
+                expect(locator(text_id).locator('.node-content')).to_have_css('overflow', 'hidden')
                 saved()
                 page.evaluate('window.Chalkboard.setSelection([])')
                 inserted=store.command('browser',{'op':'add','node':{'type':'text','text':'Other layer','x':-23,'y':9}})
@@ -261,7 +266,8 @@ def run(headed=False, screenshot=None):
                 print('Finder workspace navigation, one add action and dedicated PNG icons')
                 page.get_by_role('button',name='Add files or folders',exact=True).click()
                 expect(page.locator('#picker-title')).to_have_text(root.name)
-                assert not page.locator('#file-path,#files-up,#files-close,#path-form,#add-folder,#picker-note').count()
+                assert not page.locator('#file-path,#files-up,#path-form,#add-folder,#picker-note').count()
+                expect(page.get_by_role('button',name='Close folder window',exact=True)).to_be_visible()
                 assert page.locator('#files-dialog .dialog-footer button').count()==1
                 assert not page.get_by_role('button',name='Go',exact=True).count()
                 folder=page.get_by_role('option').filter(has_text='folder')
@@ -362,6 +368,7 @@ def run(headed=False, screenshot=None):
                 assert not page.locator('#crop-dialog').count()
                 assert page.locator('#toolbar #crop-actions').count()==1
                 eventually(lambda:page.locator('#crop-source').evaluate('(p)=>p.naturalWidth')>0)
+                expect(page.locator('#crop-region')).to_be_visible()
                 crop_box=page.locator('#crop-source').bounding_box()
                 # Start a new crop by resetting and dragging a corner inward.
                 page.get_by_role('button',name='Reset crop',exact=True).click()
@@ -404,7 +411,7 @@ def run(headed=False, screenshot=None):
                 selected(source_id)
                 page.locator('#more').click()
                 expect(page.get_by_role('menuitem',name='Collapse node',exact=True)).to_be_visible()
-                expect(page.get_by_role('menuitem',name='Lock scale',exact=True)).to_be_visible()
+                assert 'scale' not in page.locator('#menu').inner_text().lower()
                 assert 'all node' not in page.locator('#menu').inner_text()
                 page.locator('#more').click()
                 expect(page.locator('#menu')).not_to_be_visible()
@@ -415,6 +422,15 @@ def run(headed=False, screenshot=None):
                     expect(page.locator('#menu')).to_be_visible()
                     page.locator('#more svg').click()
                     expect(page.locator('#menu')).not_to_be_visible()
+                page.evaluate('(ids)=>window.Chalkboard.setSelection(ids)', [image_id,source_id])
+                before_preview, before_image = node(source_id), node(image_id)
+                drag(page.locator('.resize-handle[data-corner="se"]'),35,15)
+                eventually(lambda:node(source_id)['width']>before_preview['width'])
+                after_preview, after_image = node(source_id), node(image_id)
+                assert after_preview['font_size']==before_preview['font_size']
+                assert after_image['width']>before_image['width']
+                assert abs(after_image['width']/after_image['height']-before_image['width']/before_image['height'])<1e-6
+                saved()
                 unsupported_id=add_fixture('report.docx',-24,-15,10,2)
                 selected(image_id)
                 page.locator('#more').click()
@@ -425,12 +441,7 @@ def run(headed=False, screenshot=None):
                 page.locator('#more').click()
                 expect(page.get_by_role('menuitem',name='Collapse 1 of 4 nodes',exact=True)).to_be_visible()
                 expect(page.get_by_role('menuitem',name='Expand 1 of 4 nodes',exact=True)).to_be_visible()
-                lock=page.get_by_role('menuitem',name='Lock scale on 3 of 4 nodes',exact=True)
-                expect(lock).to_be_visible();lock.click()
-                eventually(lambda:all(node(i)['lock_scale'] for i in [source_id,unsupported_id,shape_id]))
-                assert not node(image_id)['lock_scale']
-                saved()
-                page.locator('#more').click()
+                assert 'scale' not in page.locator('#menu').inner_text().lower()
                 page.get_by_role('menuitem',name='Collapse 1 of 4 nodes',exact=True).click()
                 eventually(lambda:node(source_id)['collapsed'])
                 assert not node(shape_id)['collapsed']

@@ -7,7 +7,6 @@ These interpretations make the supplied brief usable without hiding inconsistenc
 | Topic | Interpretation used in the docs | Reason |
 | --- | --- | --- |
 | Click versus focus | Single click selects in board focus; double click edits | The detailed node interaction rules explicitly distinguish selection and focus |
-| Resize names | Lock Scale on means resize viewport; off means scale content | The explicit toggle explanation is clear, while “scaled nodes”/“resize nodes” are used inconsistently |
 | `.chalkboard` file/folder | One directory containing multiple boards | The installation and storage descriptions repeatedly specify a folder |
 | External “upload” | Add a reference to an explicitly selected external source | Source contents must never be copied into the bundle |
 | Infinite lattice size | Describe viewport/snapshot bounds and units rather than a total point count | An infinite canvas has no finite total lattice count |
@@ -28,10 +27,9 @@ These interpretations make the supplied brief usable without hiding inconsistenc
 | Input | Linux shortcuts, mouse-only navigation, selection modifiers, boundary inclusion, empty-canvas click behavior |
 | Focus/history | Undo routing and persistence across focus transitions, gesture coalescing, text/shape editor history, redo shortcuts |
 | Groups | Ungrouping, nesting, marquee behavior when only some members are enclosed, membership after removal |
-| Resize | Default Lock Scale state, edge handles, minimums, mixed constraints, and collapse during group transforms |
-| Capability exceptions | Menu behavior for universal Lock Scale on proportional-only images and collapsed folders; collapse on already collapsed nodes |
+| Resize | Minimum viewport dimensions and collapse during group transforms |
 | Collapse | Common dimensions, resizable collapsed cases, restoration capture point, supported image auto-collapse behavior |
-| Context menus | Mixed Lock Scale values, exact toggle labels, selection behavior when right-clicking outside an existing selection |
+| Context menus | Selection behavior when right-clicking outside an existing selection |
 | Sources | Version tokens, final write concurrency protection, watcher scope/fallbacks, cross-volume moves, relinking, path/symlink handling |
 | Failures | Persistence failure UI, source conflict window details, optimistic-state reconciliation, missing-source restoration |
 | Word/Excel | Open source engine candidates, licenses/footprint, supported extensions/features, fidelity criteria, edit/save granularity |

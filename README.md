@@ -71,12 +71,12 @@ chalkboard new research --no-browser
 | Select a region | Drag empty canvas; only fully enclosed nodes qualify |
 | Pan | Two-finger scroll; Space-drag or middle-button drag |
 | Zoom | Trackpad pinch / Ctrl+wheel, or bottom-right controls |
-| Resize selection | Drag a corner or edge freely; images preserve proportions |
-| Context actions | Right click for grouping, collapse/expand, Lock Scale, and removal |
+| Resize selection | Drag a corner or edge to resize node windows. Images scale proportionally. |
+| Context actions | Right click for grouping, collapse/expand, layer order, and removal. A single expanded image also offers Crop image. |
 | Undo/redo | Toolbar arrows or Command/Ctrl+Z and Shift+Command/Ctrl+Z in board focus |
 | Add file references | Folder toolbar button opens the server's directory picker |
 
-Use T then click the canvas to type; choose a shape tool then drag its bounds. Contextual font, independent font/border/fill colors, alignment, and image cropping expand the same top toolbar. Right click to adjust layer order. Preview content scrolls natively with the wheel or scrollbars; drag its body or header to move the node. Crop images directly on the board. Files and folders can be dragged from either folder window onto the canvas. File picker paths refer to the machine running the server. Browser drag and drop of files from your Mac cannot provide a Linux source path; use the picker or CLI instead.
+Use T then click the canvas to type; choose a shape tool then drag its bounds. Contextual font, independent font/border/fill colors, alignment, and image cropping expand the same top toolbar. Right click to adjust layer order. Two-finger scrolling pans the board when the preview fits in the direction of the gesture. Drag a preview's body or header to move the node. Crop images directly on the board. Files and folders can be dragged from either folder window onto the canvas. Use the × in the window header to close it. File picker paths refer to the machine running the server. Browser drag and drop of files from your Mac cannot provide a Linux source path; use the picker or CLI instead.
 
 ## Agent commands
 

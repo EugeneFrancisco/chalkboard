@@ -107,6 +107,7 @@ class CliTests(unittest.TestCase):
         self.run_cli('snapshot', '--board', 'demo', '--output', str(svg))
         parsed = ET.fromstring(svg.read_text())
         self.assertEqual(parsed.tag, '{http://www.w3.org/2000/svg}svg')
+        self.assertNotIn('id="dots"', svg.read_text(encoding='utf-8'))
         self.assertIn('<unsafe & text>', ''.join(parsed.itertext()))
 
     def test_snapshot_refuses_overwriting_existing_files_or_bundle_content(self):

@@ -22,17 +22,17 @@ Exact supported formats, formulas, formatting, charts, macros, and other workboo
 
 ## Images
 
-Show the image and preserve its proportions during resizing. Image nodes only scale content; they do not support changing a viewport independently of scale.
+Show the image and scale it proportionally during a resize gesture.
 
-Expose Crop in the main toolbar when a single expanded image is selected. Crop directly on the board around the image, using handles and integrated Apply/Cancel/Reset actions. Do not open a separate crop window or add an instructional caption. Persist a normalized source rectangle on the node and render that region; do not write the original image. Crop is undoable. Crop is board presentation state and must not modify image bytes. Support a broad range of image formats; the exact list is open. How the universal Lock Scale item is represented for images is also open.
+Expose Crop in the main toolbar and the right-click menu when a single expanded image is selected. Crop directly on the board with handles and integrated Apply, Cancel, and Reset actions. Reopening a crop reveals the omitted source margins at the current image scale and position. Store the normalized source rectangle and new node bounds together as one undoable board operation. The original image file remains intact. Support a broad range of image formats; the exact list is open.
 
 ## Folders
 
-Show a collapsed node with a folder icon. Folders have no expanded document view by default. `View Folder Contents` opens a floating contents window. Define navigation, placement from the window, sorting, and dismissal later; do not assume it is a full file manager.
+Show a collapsed node with a folder icon. Folders have no expanded document view by default. Double-clicking the node or selecting `View Folder Contents` opens a floating contents window. Close the window with the × in its header, Escape, or a backdrop click.
 
 ## Board-owned text
 
-Text nodes resemble Notion or Excalidraw text. Their bounding box grows horizontally with text. Default resizing scales the text. Double click exposes text editing and highlights the existing text for replacement or editing. `Shift+Enter` inserts a line break; `Enter` exits to board focus.
+Text nodes grow horizontally while typing. Window resizing clips the visible text to the node bounds in board focus. Double-click to edit and select the existing text. `Shift+Enter` inserts a line break and `Enter` returns to board focus.
 
 When selected or editing, append controls in the top toolbar for font family, size, independent font/border/fill colors, and horizontal/vertical alignment. Text changes affect board state only.
 

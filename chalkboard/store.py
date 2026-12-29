@@ -188,7 +188,7 @@ class Store:
             row = self._row(conn, name)
             board = json.loads(row["state"])
         self._project_metadata(board)
-        return {**board, "can_undo": bool(json.loads(row["undo"])), "can_redo": bool(json.loads(row["redo"]))}
+        return self._board_view(board, json.loads(row["undo"]), json.loads(row["redo"]))
 
     def command(self, name, command, expected_revision=None):
         with self._connection() as conn:
@@ -226,6 +226,15 @@ class Store:
                 conn.rollback()
                 raise
         self._project_metadata(board)
+        return self._board_view(board, undo, redo)
+
+    @staticmethod
+    def _board_view(board, undo, redo):
+        # Older boards and their undo history can still carry retired fields.
+        for node in board["nodes"]:
+            node.pop("lock_scale", None)
+            if "expanded" in node:
+                node["expanded"].pop("font_size", None)
         return {**board, "can_undo": bool(undo), "can_redo": bool(redo)}
 
     @staticmethod
@@ -279,7 +288,7 @@ class Store:
                 _error("INVALID_COMMAND", "Transform nodes must be objects.")
             nodes = self._ids(board, [entry.get("id") for entry in entries])
             for node, entry in zip(nodes, entries):
-                _fields(entry, {"id", "x", "y", "width", "height", "font_size"}, "transform")
+                _fields(entry, {"id", "x", "y", "width", "height"}, "transform")
                 self._update(node, {key: value for key, value in entry.items() if key != "id"})
         elif op in ("remove", "group", "ungroup", "collapse", "expand"):
             _fields(command, {"op", "ids"}, "command")
@@ -351,7 +360,7 @@ class Store:
                 node.pop("group_id", None)
 
     def _new_node(self, spec):
-        allowed = {"id", "type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "lock_scale", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
+        allowed = {"id", "type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
         _fields(spec, allowed, "node")
         spec = deepcopy(spec)
         if "id" in spec:
@@ -395,7 +404,7 @@ class Store:
                 "width": 10 if kind != "shape" else 6,
                 "height": 2 if kind == "text" else 5 if kind == "shape" else 8,
                 "font_size": 24, "font_family": "Helvetica", "color": "#171717",
-                "fill": "transparent", "stroke_width": 2, "lock_scale": False,
+                "fill": "transparent", "stroke_width": 2,
                 "collapsed": bool(source and not expandable), "expandable": expandable}
         if kind in ("text", "shape"):
             node["text"] = ""
@@ -413,7 +422,7 @@ class Store:
         return node
 
     def _update(self, node, changes, creating=False):
-        allowed = {"x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "lock_scale", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
+        allowed = {"x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
         _fields(changes, allowed, "changes")
         previous = deepcopy(node)
         for key, value in changes.items():
@@ -441,11 +450,6 @@ class Store:
                     _error("INVALID_NODE", f"{key} must be a hex color.")
             elif key == "font_family":
                 _string(value, key, 200)
-            elif key == "lock_scale":
-                if not isinstance(value, bool):
-                    _error("INVALID_NODE", "lock_scale must be true or false.")
-                if value and node["type"] == "image":
-                    _error("UNSUPPORTED_ACTION", "Images only support proportional content scaling.")
             elif key == "crop":
                 if node["type"] != "image":
                     _error("UNSUPPORTED_ACTION", "Only image nodes can be cropped.")
@@ -487,7 +491,7 @@ class Store:
     @staticmethod
     def _collapse(node, previous=None):
         saved = previous or node
-        node["expanded"] = {"width": saved["width"], "height": saved["height"], "font_size": saved["font_size"]}
+        node["expanded"] = {"width": saved["width"], "height": saved["height"]}
         center_x = node["x"] + node["width"] / 2
         center_y = node["y"] + node["height"] / 2
         node.update(collapsed=True, width=COLLAPSED_WIDTH, height=COLLAPSED_HEIGHT,
@@ -495,10 +499,9 @@ class Store:
 
     @staticmethod
     def _expand(node):
-        saved = node.get("expanded", {"width": 12, "height": 8, "font_size": 24})
+        saved = node.get("expanded", {"width": 12, "height": 8})
         center_x = node["x"] + node["width"] / 2
         center_y = node["y"] + node["height"] / 2
         width, height = max(1, saved["width"]), max(1, saved["height"])
         node.update(collapsed=False, width=width, height=height,
-                    x=center_x - width / 2, y=center_y - height / 2,
-                    font_size=saved.get("font_size", node["font_size"]))
+                    x=center_x - width / 2, y=center_y - height / 2)

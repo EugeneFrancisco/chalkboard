@@ -29,4 +29,12 @@ For deterministic slow-server coverage, also run:
 
 This suite holds backend commits until explicitly released and verifies visible node frames, actual shape previews, file titles/icons and photo data, queued moves/deletions with stable IDs, Unicode typing and Enter while creation is blocked, rejected-add dependency cancellation, failed-save rollback, pre-acknowledgment legacy/independent color consistency, and picker drag/drop/cancel behavior before acknowledgments. It uses disposable fixtures and never edits a user's board.
 
+For focused wheel/crop refinements, run:
+
+```sh
+/tmp/chalkboard-browser-venv/bin/python tests/browser_refinements.py
+```
+
+This checks preview overflow versus board panning, fixed content thresholds during edge and corner resizing, pinch zoom, the dot-free canvas, crop reentry at several zooms and aspect ratios, crop gestures in exposed image margins, panning and zooming during crop, Apply, Cancel, Reset, undo, single-image right-click eligibility, and the plain close button and its hover state. All source fixtures and boards are disposable.
+
 Automated Linux Chromium checks do not establish macOS Safari behavior or native Mac trackpad support. Those still need manual testing on the target Mac.

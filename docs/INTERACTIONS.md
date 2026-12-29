@@ -27,32 +27,25 @@ Two-finger trackpad movement pans; pinching zooms. Pan and zoom change the viewp
 
 ## Context menus and grouping
 
-All nodes conceptually expose `Lock Scale`; file-nodes expose `Collapse Node` when applicable. Type-specific actions are listed in [NODE_TYPES.md](NODE_TYPES.md). Image and folder exceptions need a final menu policy.
+File-nodes expose `Collapse Node` and `Expand Node` when applicable. Type-specific actions are listed in [NODE_TYPES.md](NODE_TYPES.md).
 
-For several selected nodes, present the union of available actions. Apply an action only to eligible selected nodes. Include the affected count: for example, `Collapse 3 of 5 Nodes` or `Lock Scale on all nodes`. For a single selected node, use the action name without “all nodes” or a redundant count. For multiple selections, show all/subset counts accurately, and apply actions only to eligible nodes. Mixed toggle states should expose the next action consistently.
+For several selected nodes, present the union of available actions. Apply an action only to eligible selected nodes. Include the affected count, as in `Collapse 3 of 5 Nodes`. For a single selected node, use the action name without “all nodes” or a redundant count.
 
 The `Group Nodes` action is available for multi-selection. Selecting one member thereafter selects all members. This is a selection relationship; it does not merge source files or content. Ungrouping, nested groups, and group membership after deletion remain unspecified.
 
 ## Resize behavior
 
-Use behavior names in code and docs instead of the conflicting original nicknames:
+**Window resizing** changes a node's viewport while retaining its preferred content size. **Scaling** changes content size with the node. Images scale proportionally. All other nodes use window resizing.
 
-| Lock Scale | Behavior | Meaning |
-| --- | --- | --- |
-| On | Resize viewport | Keep the application's content scale unchanged while changing its visible window; internal layout may reflow |
-| Off | Scale content | Scale the content visually with its surrounding node |
+Corner handles change width and height independently for window resizing. Each edge changes one dimension. The opposite edge or corner stays fixed. A multi-selection resizes its node windows and repositions the nodes around the shared anchor. Images in a mixed selection scale proportionally within their allotted bounds. A selection containing only images scales proportionally.
 
-The original prose calls Lock Scale nodes “scaled nodes,” but later reverses the apparent meaning of those names. The table above preserves the explicit explanation of the toggle. Lock Scale defaults off in the prototype. Images permit only proportional content scaling.
-
-Non-image nodes support independent width and height through corner handles and horizontal/vertical edge resizing. Keep the opposite corner or edge fixed. For multi-node resizing, transform positions and dimensions relative to the shared anchor using the horizontal and vertical scale factors. Images preserve their own proportions: an image-only selection scales proportionally, while images in mixed selections fit proportionally inside their transformed slots. Dragging the upper-right corner anchors the lower-left corner. This supersedes the original requirement that every corner resize preserve the selected region's aspect ratio.
-
-Apply each node's own resize behavior within that group transform. A viewport-resize node changes its window dimensions without changing content scale; a content-scale node scales its content. Mixed selections must retain this distinction. Constraints, minimum dimensions, and auto-collapse behavior during a group gesture need specification.
+Expanded text file previews display their preferred font size while there is room for 20 monospace characters across and four lines down, allowing for the header and padding. Below either threshold, the rendered text shrinks to fit and returns to its preferred size as space allows. Shape labels wrap and shrink to fit their shape.
 
 ## Placement and stacking
 
 Clicking the text tool arms a crosshair; the next canvas click places an empty text node and enters editing. Clicking a shape tool arms a crosshair; dragging draws its bounds. Escape cancels the active placement tool. Toolbar clicks alone do not immediately insert nodes.
 
-A `Crop image` context action appears only for exactly one eligible expanded image; it opens the same crop tool as the top toolbar. Re-entering crop preserves the current image content scale and visible crop position, exposing the omitted source margins around it. Crop handles move at that fixed scale. Applying a changed crop reframes the node to the selected source region without scaling the photo; cancel restores the unchanged presentation. Reframing and crop metadata save together as one undoable board operation, and source bytes remain unchanged.
+A `Crop image` context action appears only for exactly one eligible expanded image; it opens the same crop tool as the top toolbar. Re-entering crop preserves the current image content scale and visible crop position, exposing the omitted source margins around it. Two-finger pan, pinch, and the zoom controls can bring offscreen margins into view while cropping. Applying a changed crop reframes the node to the selected source region without scaling the photo; cancel restores the unchanged presentation. Reframing and crop metadata save together as one undoable board operation, and source bytes remain unchanged.
 
 Right-click actions `Bring forward`, `Send backward`, `Bring to front`, and `Send to back` modify the board's back-to-front node ordering. A multi-selection retains its internal ordering. A step moves each selected run past one neighboring unselected layer, while front/back moves the selection as an ordered set to the relevant extreme. Layer changes are undoable board operations.
 

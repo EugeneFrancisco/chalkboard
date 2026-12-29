@@ -27,11 +27,11 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 - Board and editor undo route correctly, including edits to board-owned text and shapes once history behavior is decided.
 - Dragging selected nodes moves the intended selection; group member selection selects the entire group.
 - Non-image corner resizing changes width and height independently and anchors the opposite corner; edge and full-border drags change only the relevant dimension. Group transforms move positions along with dimensions. Image-only resizing remains proportional, including images within mixed selections.
-- Mixed selections respect each node's content-scale or viewport-resize mode. Images preserve proportions.
+- Mixed selections resize non-image windows without changing their preferred text size. Images scale proportionally within their new bounds.
 - Multi-selection menus show the union of actions, accurate eligible counts, and mutations only to eligible nodes.
 - Board gestures leave no native browser text highlight; editable spans still allow normal text selection.
 - Layer actions move selected nodes forward/backward without changing their relative order, persist across reload, and undo/redo correctly.
-- Single-node context labels omit “all nodes”; mixed selections show exact eligible counts for collapse, expansion, and Lock Scale, and apply only to that subset. More reliably toggles open/closed on repeated clicks.
+- Single-node context labels omit “all nodes”. Mixed selections show exact eligible counts for collapse and expansion, and apply only to that subset. More reliably toggles open/closed on repeated clicks.
 - Enter on one selected shape enters editing with text highlighted. Shape drawing shows the actual geometry during the pointer gesture and on release before save acknowledgment.
 
 ## Collapse and special presentation
@@ -46,7 +46,7 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 
 ## Board-owned content
 
-- Text grows horizontally; resizing scales text; Shift+Enter adds a line break; Enter returns to board focus.
+- Text grows horizontally while typing. Window resizing clips text within its bounds in board focus. Shift+Enter adds a line break and Enter returns to board focus.
 - Text toolbar clicks arm a crosshair, a canvas click places text, and shape tools drag out bounds; Escape cancels placement. Typing while creation is waiting on network latency must not lose characters or trigger board shortcuts.
 - Double-click text editing allows replacement/editing of the existing text without shifting its horizontal or vertical alignment.
 - Shapes resize through their handles, keep their dimensions when text changes, wrap text, shrink overflowing text, and grow it again when space permits under the selected font-fit policy.

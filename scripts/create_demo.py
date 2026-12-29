@@ -62,8 +62,8 @@ def populate(root):
         {'op': 'add', 'node': {'file': str(image), 'x': -20, 'y': -6, 'width': 22, 'height': 13.2}},
         {'op': 'add', 'node': {'type': 'text', 'text': 'Experiment 01', 'x': -20, 'y': 8, 'width': 18, 'height': 2, 'font_size': 20, 'color': '#ad5334'}},
         {'op': 'add', 'node': {'type': 'shape', 'shape': 'rectangle', 'text': 'What should we explore next?', 'x': 6, 'y': -6, 'width': 12, 'height': 7, 'font_size': 25, 'fill': '#fbf2ce'}},
-        {'op': 'add', 'node': {'file': str(readme), 'x': 6, 'y': 3, 'width': 16, 'height': 11, 'font_size': 28}},
-        {'op': 'add', 'node': {'file': str(data), 'x': -20, 'y': 13, 'width': 20, 'height': 7, 'font_size': 28}},
+        {'op': 'add', 'node': {'file': str(readme), 'x': 6, 'y': 3, 'width': 16, 'height': 11}},
+        {'op': 'add', 'node': {'file': str(data), 'x': -20, 'y': 13, 'width': 20, 'height': 7}},
         ]})
     # Append missing fixture references beside, never over, the user's saved layout.
     board = store.get_board('demo')
