@@ -23,6 +23,18 @@ All agents should start with [docs/DESIGN.md](docs/DESIGN.md), then read only th
 | Testing agents | [TESTING.md](docs/TESTING.md) | The domain document for the feature under test; [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) for unresolved expectations |
 | Planning and design agents | [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | The affected domain documents |
 
+## Quick Chalkboards in fake directories
+
+When the user asks for a Chalkboard in a fake directory, test desktop, or fixture, use [tests/fixtures/](tests/fixtures/). Run `python3 tests/workspace.py` from the checkout root to list templates. Use the requested template, choose one matching the feature from [the test guide](tests/README.md), or default to `demo` for a mixed desktop.
+
+```sh
+python3 tests/workspace.py demo --tunnel
+```
+
+Replace `demo` with the chosen name. This creates a fresh copy using the current checkout, initializes a blank `default` board, and starts the local viewer with a background Cloudflare tunnel. Leave the board blank unless the user requests content. Never initialize or edit a template in place. If cloudflared is missing, run `python3 scripts/install_cloudflared.py` and retry.
+
+Run the printed status command and give the user the complete, clickable `public_url` including its login token, along with the workspace path. Leave the preview running for them. If the link fails to resolve, follow [remote preview troubleshooting](docs/REMOTE_PREVIEWS.md#troubleshooting) and report any remaining connection issue. For follow-ups on the same session, use the printed workspace path and status or stop command. Each new helper invocation creates a separate copy.
+
 ## Remote previews over SSH
 
 When the user needs to open a server running on this SSH host, prefer an authenticated Cloudflare preview and give the complete public login URL. Use `chalkboard view NAME --tunnel --background --no-browser` so the preview survives the launching tool/terminal; retrieve its live link with `chalkboard preview status --board NAME`; follow [docs/REMOTE_PREVIEWS.md](docs/REMOTE_PREVIEWS.md) for setup and lifecycle. Public URLs expire/change, so always use the current command output instead of saving a hostname in docs. Use `python3 scripts/tunnel.py LOCAL_URL` for other local development servers with their own origin/authentication rules. Keep token values and current URLs out of tracked files. Permanent remote deployment remains separate. No China-specific overrides are currently installed; document any future travel workaround and its removal steps in the remote preview guide.

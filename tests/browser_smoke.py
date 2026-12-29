@@ -43,7 +43,7 @@ def run(headed=False, screenshot=None):
         (root / 'report.doc').write_bytes(b'unsupported fixture; never edited')
         (root / 'folder').mkdir()
         (root / 'folder' / 'nested.txt').write_text('Nested text', encoding='utf-8')
-        shutil.copyfile(Path(__file__).resolve().parents[1] / 'examples' / 'sample-files' / 'dog.jpg', root / 'dog.jpg')
+        shutil.copyfile(Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files' / 'dog.jpg', root / 'dog.jpg')
         store = Store(root)
         store.init()
         store.create_board('browser')

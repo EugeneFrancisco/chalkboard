@@ -11,12 +11,11 @@ On the Linux machine reached over SSH:
 ```sh
 cd /move/u/eugenef/chalkboard
 python3 scripts/install_cloudflared.py
-export PATH="$PWD/bin:$PATH"
-python3 scripts/create_demo.py /tmp/chalkboard-demo
-chalkboard -C /tmp/chalkboard-demo view demo --tunnel --background --no-browser
+python3 tests/workspace.py
+python3 tests/workspace.py demo --tunnel
 ```
 
-Open the complete **Public** URL printed by the command in your Mac's browser. The background preview continues after this terminal exits. Use `chalkboard -C /tmp/chalkboard-demo preview status --board demo` to retrieve its live link, and `preview stop --board demo` to stop it. Restarting a stopped preview creates a new link. This gives token-authenticated access to the same Linux files and board without SSH port forwarding. See [remote previews](docs/REMOTE_PREVIEWS.md) for reusable commands, alternate executables, access boundaries, and troubleshooting.
+The first command after installation lists the [test templates](tests/README.md). The second opens a fresh copy of `demo` with an empty `default` board. Open the complete **Public** URL on your laptop. The background preview survives terminal exit. The helper prints the workspace path and the exact status and stop commands. See [remote previews](docs/REMOTE_PREVIEWS.md) for access and troubleshooting.
 
 ## Run locally or through SSH forwarding
 
@@ -25,8 +24,7 @@ On the Linux development machine:
 ```sh
 cd /move/u/eugenef/chalkboard
 export PATH="$PWD/bin:$PATH"
-python3 scripts/create_demo.py /tmp/chalkboard-demo
-chalkboard -C /tmp/chalkboard-demo view demo --no-browser
+python3 tests/workspace.py demo --view
 ```
 
 Keep that command running. It prints a localhost URL containing a session token. In a **new terminal on your Mac**, forward the port through SSH:
@@ -35,7 +33,7 @@ Keep that command running. It prints a localhost URL containing a session token.
 ssh -N -L 8743:127.0.0.1:8743 YOUR_USERNAME@visionlab20.stanford.edu
 ```
 
-Open the **complete URL printed by the Linux command** in your Mac's browser. It looks like `http://localhost:8743/?board=demo&token=...`. The token is exchanged for a session cookie and removed from the address bar. Reopening the server generates a new token. The board references Linux files while you view it this way.
+Open the **complete URL printed by the Linux command** in your Mac's browser. It looks like `http://localhost:8743/?board=default&token=...`. The token is exchanged for a session cookie and removed from the address bar. Reopening the server generates a new token. The board references Linux files while you view it this way.
 
 If local port 8743 is busy, use `-L 8744:127.0.0.1:8743` and change only the URL's port to 8744. If the Linux port is busy, start the viewer with `--port 8745` and forward to that port. Use Ctrl+C to stop either the server or SSH forwarding.
 

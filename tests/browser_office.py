@@ -12,7 +12,7 @@ from chalkboard.store import Store
 def run():
     from playwright.sync_api import expect, sync_playwright
 
-    fixtures = Path(__file__).resolve().parents[1] / 'examples' / 'sample-files'
+    fixtures = Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files'
     with tempfile.TemporaryDirectory(prefix='chalkboard-office-') as temporary:
         root = Path(temporary)
         sources = {name: (fixtures / name).read_bytes() for name in ('sample.docx', 'sample.xlsx')}

@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 """Create a disposable, populated board without touching existing files."""
-import math
 import shutil
 from pathlib import Path
-import struct
 import sys
-import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from chalkboard.store import Store, ChalkboardError
 
@@ -15,37 +12,14 @@ def populate(root):
     root.mkdir(parents=True, exist_ok=True)
     sources = root / 'sample-files'
     sources.mkdir(exist_ok=True)
-    fixtures = Path(__file__).resolve().parents[1] / 'examples' / 'sample-files'
+    fixtures = Path(__file__).resolve().parents[1] / 'tests' / 'fixtures' / 'demo' / 'sample-files'
     for fixture in fixtures.iterdir():
         target = sources / fixture.name
         if fixture.is_file() and not target.exists():
             shutil.copyfile(fixture, target)
     readme = sources / 'notes.md'
-    if not readme.exists():
-        readme.write_text('# Experiment notes\n\nThis is a real file on the Linux machine.\n\nEdit it outside Chalkboard and its preview will refresh.\nMoving or deleting its node leaves this file intact.\n', encoding='utf-8')
     data = sources / 'results.csv'
-    if not data.exists():
-        data.write_text('epoch,accuracy,loss\n1,0.61,0.89\n2,0.73,0.62\n3,0.85,0.38\n4,0.91,0.23\n', encoding='utf-8')
     image = sources / 'experiment.png'
-    if not image.exists():
-        width, height = 600, 360
-        pixels = bytearray([255] * width * height * 3)
-        def point(x, y, color):
-            if 0 <= x < width and 0 <= y < height:
-                offset = (y * width + x) * 3
-                pixels[offset:offset+3] = bytes(color)
-        for y in range(30, 331, 60):
-            for x in range(40, 570):
-                point(x, y, (233, 233, 229))
-        for x in range(40, 571):
-            y = int(300 - 230 * (1 - math.exp(-(x - 40) / 170)))
-            for dx in range(-2, 3):
-                for dy in range(-2, 3):
-                    point(x+dx, y+dy, (177, 83, 52))
-        def chunk(kind, body):
-            return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body) & 0xffffffff)
-        raw = b''.join(b'\x00' + pixels[y*width*3:(y+1)*width*3] for y in range(height))
-        image.write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
     store = Store(root)
     store.init()
     created = False

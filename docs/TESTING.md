@@ -2,7 +2,7 @@
 
 ## Status and responsibilities
 
-This is the intended test plan, not a record of executed tests. No implementation or test framework exists yet. Coding and testing agents should use the domain specifications to define expected behavior, and consult [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) rather than inventing expected behavior for unresolved cases.
+This is the intended test plan, not a record of executed tests. See [the test guide](../tests/README.md) for executable checks. Manual runs and agent harness tabs share source-only templates in `tests/fixtures/`. Use `python3 tests/workspace.py` to list them and `python3 tests/workspace.py demo --tunnel` for a fresh remote test. Coding and testing agents should use the domain specifications to define expected behavior, and consult [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) rather than inventing expected behavior for unresolved cases.
 
 Keep test code and fixtures separate from shipped product code and `.chalkboard/` bundles. Use isolated fake directories. Most board-state and command tests can use in-memory fake filesystem records; actual temporary files are necessary for atomic writes, filesystem events, renames, and document fidelity. Never use a developer's real files as writable fixtures.
 

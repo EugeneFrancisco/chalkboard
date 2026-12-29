@@ -28,7 +28,7 @@ def run():
     from playwright.sync_api import sync_playwright, expect
     with tempfile.TemporaryDirectory(prefix='chalkboard-refinements-') as temporary:
         root = Path(temporary)
-        shutil.copyfile(Path(__file__).resolve().parents[1] / 'examples' / 'sample-files' / 'dog.jpg', root / 'dog.jpg')
+        shutil.copyfile(Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files' / 'dog.jpg', root / 'dog.jpg')
         portrait_png(root / 'portrait.png')
         (root / 'short.txt').write_text('Fits easily.', encoding='utf-8')
         (root / 'vertical.txt').write_text('\n'.join('short' for _ in range(150)), encoding='utf-8')

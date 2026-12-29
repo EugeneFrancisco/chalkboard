@@ -5,13 +5,17 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from urllib.parse import urlencode
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-NAMES = ('general-directory', 'code-directory', 'paper-directory')
+sys.path.insert(0, str(HERE.parent))
+from workspace import prepare, templates
+
+NAMES = templates()
 
 
 def sandbox_binary():
@@ -66,16 +70,11 @@ class Workspace:
     def reset(self):
         temp = tempfile.TemporaryDirectory(dir='/tmp')
         root = Path(temp.name) / self.name
-        shutil.copytree(HERE.parent / 'fixtures' / self.name, root,
-                        ignore=shutil.ignore_patterns('.chalkboard', '__pycache__'))
-        # Run the checkout's CLI afresh so a long-lived server never reuses
-        # imported export code. The agent sees the same launcher and paths.
-        for command in (['init'], ['new', 'default', '--no-open']):
-            result = subprocess.run(sandbox(root) + ['chalkboard', *command],
-                                    capture_output=True, text=True)
-            if result.returncode:
-                temp.cleanup()
-                raise RuntimeError(result.stderr.strip() or f'Chalkboard {command[0]} failed.')
+        try:
+            prepare(self.name, root, [*sandbox(root), 'chalkboard'])
+        except Exception:
+            temp.cleanup()
+            raise
         viewer = subprocess.Popen(sandbox(root) + [
             'python3', '-c', """
 import sys

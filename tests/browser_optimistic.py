@@ -19,7 +19,7 @@ def run():
     from playwright.sync_api import sync_playwright, expect
     with tempfile.TemporaryDirectory(prefix='chalkboard-optimistic-') as temporary:
         root=Path(temporary)
-        shutil.copyfile(Path(__file__).resolve().parents[1]/'examples'/'sample-files'/'dog.jpg',root/'dog.jpg')
+        shutil.copyfile(Path(__file__).resolve().parent/'fixtures'/'demo'/'sample-files'/'dog.jpg',root/'dog.jpg')
         (root/'notes.md').write_text('Lazy preview source',encoding='utf-8')
         (root/'folder').mkdir()
         shutil.copyfile(root/'dog.jpg',root/'folder'/'dog.jpg')

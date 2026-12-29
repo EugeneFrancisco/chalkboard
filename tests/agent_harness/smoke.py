@@ -51,7 +51,7 @@ def main():
             assert not (HERE.parent / 'fixtures' / name / '.chalkboard').exists()
             assert tab.read('/api/board')['nodes'] == []
             tabs.append(tab)
-        first, second, third = tabs
+        first, second, third = tabs[:3]
         subprocess.run(sandbox(first.root) + [
             'python3', '-c', """
 from pathlib import Path

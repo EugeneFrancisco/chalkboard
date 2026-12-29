@@ -1,5 +1,4 @@
 const select = selector => document.querySelector(selector);
-const names = ["general-directory", "code-directory", "paper-directory"];
 const promptBox = select("#prompt");
 const model = select("#model");
 const viewer = select("#viewer");
@@ -136,23 +135,25 @@ function activate(name) {
     render();
 }
 
-for (const name of names) {
-    const tab = document.createElement("button");
-    tab.textContent = name;
-    tab.onclick = () => activate(name);
-    select("nav").append(tab);
-}
 promptBox.oninput = () => sessionStorage.setItem(active + ".prompt", promptBox.value);
 model.oninput = () => sessionStorage.setItem(active + ".model", model.value);
-activate(names.includes(active) ? active : names[0]);
+render();
 
 async function refresh() {
     const response = await fetch("/status", {cache: "no-store"});
     if (!response.ok) throw new Error("Cannot read workspace status.");
-    const firstLoad = !statusByName[active];
+    const firstLoad = !select("nav").children.length;
     statusByName = await response.json();
-    if (firstLoad) activate(active);
-    else render();
+    if (firstLoad) {
+        const names = Object.keys(statusByName);
+        for (const name of names) {
+            const tab = document.createElement("button");
+            tab.textContent = name;
+            tab.onclick = () => activate(name);
+            select("nav").append(tab);
+        }
+        activate(names.includes(active) ? active : names[0]);
+    } else render();
 }
 
 async function poll() {

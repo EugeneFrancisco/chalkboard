@@ -103,7 +103,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(body['coordinates']['anchor'], 'top-left')
 
     def test_office_previews_use_authenticated_source_routes_without_writes(self):
-        fixtures = Path(__file__).resolve().parents[1] / 'examples' / 'sample-files'
+        fixtures = Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files'
         originals = {name: (fixtures / name).read_bytes() for name in ('sample.docx', 'sample.xlsx')}
         for name, data in originals.items():
             (self.root / name).write_bytes(data)
@@ -310,7 +310,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(body.decode('utf-8'), source.read_text(encoding='utf-8'))
         self.assertEqual(self.store.get_board('demo'), before)
         photo = self.root / 'dog.jpg'
-        image = (Path(__file__).resolve().parents[1] / 'examples' / 'sample-files' / 'dog.jpg').read_bytes()
+        image = (Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files' / 'dog.jpg').read_bytes()
         photo.write_bytes(image)
         status, headers, body = self.request(path='/api/file-preview?path=' + quote(str(photo)))
         self.assertEqual(status, 200)

@@ -1,5 +1,39 @@
 # Tests
 
+## Test one desktop
+
+Run from the repository root. The first command lists the available [templates](fixtures/). Choose one of the following modes for each test.
+
+```sh
+python3 tests/workspace.py
+python3 tests/workspace.py demo --view
+python3 tests/workspace.py graphs --tunnel
+```
+
+Each invocation with a name copies that template into a unique temporary directory, runs this checkout's `init` and `new default --no-open`, and prints the path. The board starts empty. Run again after a code change for fresh exports. Manual copies survive viewer shutdown so you can inspect them. Remove the printed copy when finished.
+
+- **Local** — `--view` prints a login link and runs until Ctrl+C.
+- **Remote** — [install cloudflared](../docs/REMOTE_PREVIEWS.md) once. `--tunnel` picks a free port and prints the background preview's Public login link and status and stop commands. Keep the link private. Stop the preview before removing the copy.
+- **CLI only** — omit both flags to capture just the path. For example, to reuse the same copy across commands, run
+
+```sh
+workspace=$(python3 tests/workspace.py markdown)
+bin/chalkboard -C "$workspace" view default --no-browser
+```
+
+| Template | Contents |
+| --- | --- |
+| `demo` | Mixed sample-files desktop, also used for button tests |
+| `graphs` | Drift and harvest CSVs |
+| `markdown` | Field notes with an embedded image and intentionally invalid math |
+| `spreadsheets` | Packing list, trail distance and trip budget workbooks |
+| `video` | Muted dog beach clip with attribution in the MP4 metadata |
+| `general-directory` | Retreat planning documents and media |
+| `code-directory` | Code project |
+| `paper-directory` | Research papers, notes and draft |
+
+Add a source-only directory under `tests/fixtures/` to make it available to both tools. Restart the harness to discover new tabs. Keep templates free of symlinks, credentials and `.chalkboard/` at every level. Never initialize a template in place. For the optional prearranged layout, `python3 scripts/create_demo.py /path/to/disposable-copy` still builds a populated `demo` board from the same sources.
+
 ## Interactive agent harness
 
 On Linux with user namespaces, Bubblewrap, and a signed-in standalone Codex CLI on PATH, run from this checkout:
@@ -16,7 +50,7 @@ Open the printed login URL. For remote use, install the [preview client](../docs
 
 The harness prints the public login URL after it reaches this server through the tunnel. If the hostname fails to resolve, forward the printed local port from your laptop with `ssh -N -L 8750:127.0.0.1:8750 USER@HOST` and open the complete local login URL. Replace both occurrences of 8750 with the server port if you changed it.
 
-Each tab starts with a disposable copy of a directory under [fixtures](fixtures/) and an empty board named `default`. You can also copy these directories elsewhere to try Chalkboard manually. The harness expects a Linux system with a merged /usr, Python 3.10+, and Codex with permission profiles and file-based login. It accepts a system bwrap or a local binary at `.tools/usr/bin/bwrap`.
+Each tab starts with a disposable copy of a directory under [fixtures](fixtures/) and an empty board named `default`. The harness expects a Linux system with a merged /usr, Python 3.10+, and Codex with permission profiles and file-based login. It accepts a system bwrap or a local binary at `.tools/usr/bin/bwrap`.
 
 Choose a model (GPT-6 Luna by default) and enter a prompt. For example, try “Use the files in this directory to make a Chalkboard for planning our team retreat.” Each run starts a fresh Codex session with the exact prompt. To test discovery, omit any hint about the installed guide. For a control, ask it to read `.chalkboard/AGENTS.md` first. The embedded viewer opens the most recently changed board. The count reflects the end of the run. Reloading keeps each workspace. **Reset** replaces the active copy, including any file edits, once its run finishes.
 

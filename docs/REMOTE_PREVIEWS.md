@@ -16,9 +16,13 @@ Alternatively, install `cloudflared` using your platform's package manager or [C
 
 ## Start a Chalkboard preview
 
+For a disposable test, run `python3 tests/workspace.py demo --tunnel` from the checkout. Replace `demo` with any [fixture name](../tests/README.md). Use the printed status and stop commands for that copy.
+
+For an existing workspace and board, run
+
 ```sh
 export PATH="/move/u/eugenef/chalkboard/bin:$PATH"
-chalkboard -C /tmp/chalkboard-demo view demo --tunnel --background --no-browser
+chalkboard -C /path/to/workspace view default --tunnel --background --no-browser
 ```
 
 For a new board:
@@ -32,8 +36,8 @@ The working directory must have been initialized with `chalkboard init`. Copy th
 With `--background`, the viewer and tunnel run in a detached process independent of the launching SSH terminal or agent tool session. The command returns once the preview is ready. Running the same background command again reuses the healthy preview and prints its current URL. Inspect or stop it with:
 
 ```sh
-chalkboard -C /tmp/chalkboard-demo preview status --board demo --json
-chalkboard -C /tmp/chalkboard-demo preview stop --board demo
+chalkboard -C /path/to/workspace preview status --board default --json
+chalkboard -C /path/to/workspace preview stop --board default
 ```
 
 Stopping the preview shuts down its viewer and Cloudflare child process. If the tunnel exits unexpectedly the viewer also stops; status will no longer report a working link. Run `view --tunnel --background` again to create a new preview. Machine reboot, process termination, or remote infrastructure failure can still end a preview; this is not a permanent hosting service.
