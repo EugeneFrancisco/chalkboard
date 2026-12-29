@@ -89,6 +89,62 @@ def _fields(value, allowed, label):
         _error("INVALID_COMMAND", f"Unknown {label} fields: {', '.join(sorted(unknown))}.")
 
 
+def _validate_graph(graph, root):
+    _fields(graph, {"kind", "title", "file", "rows", "x", "y", "color", "bins",
+                    "expression", "min", "max"}, "graph")
+    kind = graph.get("kind")
+    _string(graph.get("title", ""), "title", 160)
+    if kind == "function":
+        _fields(graph, {"kind", "title", "expression", "min", "max"}, "function")
+        expression = _string(graph.get("expression"), "expression", 256)
+        if not expression.strip():
+            _error("INVALID_GRAPH", "Enter a function of x.")
+        if _number(graph.get("min", -10), "min", -1e9, 1e9) >= _number(graph.get("max", 10), "max", -1e9, 1e9):
+            _error("INVALID_GRAPH", "The domain must increase.")
+        return
+    if kind not in ("scatter", "line", "histogram", "box"):
+        _error("INVALID_GRAPH", "Choose scatter, line, histogram, box or function.")
+    fields = {"kind", "title", "file", "rows", "x", "color"}
+    _fields(graph, fields | ({"bins"} if kind == "histogram" else {"y"}), "plot")
+    if "bins" in graph:
+        if type(graph["bins"]) is not int or not 1 <= graph["bins"] <= 200:
+            _error("INVALID_GRAPH", "Use 1 to 200 bins.")
+    channels = ["x"]
+    if kind != "histogram":
+        channels.append("y")
+    if "color" in graph:
+        channels.append("color")
+    for channel in channels:
+        if not _string(graph.get(channel), channel, 256).strip():
+            _error("INVALID_GRAPH", "Choose a column for " + channel)
+    if ("file" in graph) == ("rows" in graph):
+        _error("INVALID_GRAPH", "Supply either file or rows.")
+    if "file" in graph:
+        path = Path(_string(graph["file"], "CSV path", 4096))
+        if path.is_absolute() or path.suffix.lower() != ".csv" or any(
+                part in ("..", ".chalkboard", ".git", "__pycache__") for part in path.parts):
+            _error("INVALID_GRAPH", "Use a workspace-relative CSV path.")
+        try:
+            source = (root / path).resolve(strict=True)
+            if not source.is_relative_to(root) or not source.is_file() or source.stat().st_size > 1048576:
+                _error("INVALID_GRAPH", "Choose a workspace CSV up to 1 MiB.")
+        except (OSError, RuntimeError):
+            _error("INVALID_GRAPH", "Cannot open the linked CSV.")
+    else:
+        rows = graph["rows"]
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 10000:
+            _error("INVALID_GRAPH", "Supply 1 to 10,000 rows.")
+        for row in rows:
+            if not isinstance(row, dict) or any(graph[c] not in row for c in channels):
+                _error("INVALID_GRAPH", "Every row must contain the selected columns.")
+            for key, cell in row.items():
+                _string(key, "column", 256)
+                if isinstance(cell, str):
+                    _string(cell, "cell")
+                elif cell is not None:
+                    _number(cell, "cell", -1e308, 1e308)
+
+
 def _atomic_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     encoded = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
@@ -366,7 +422,7 @@ class Store:
                 node.pop("group_id", None)
 
     def _new_node(self, spec):
-        allowed = {"id", "type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
+        allowed = {"graph", "id", "type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
         _fields(spec, allowed, "node")
         spec = deepcopy(spec)
         if "id" in spec:
@@ -413,7 +469,7 @@ class Store:
                       "path": str(source_path), "name": source_path.name}
         else:
             kind = spec.get("type", "text")
-            if kind not in ("text", "shape"):
+            if kind not in ("text", "shape", "graph"):
                 _error("INVALID_NODE", "File, image, video, and folder nodes require a file path.")
             expandable = False
         spec.pop("type", None)
@@ -429,6 +485,10 @@ class Store:
             node["border_color"] = "transparent" if kind == "text" else "#171717"
             node["horizontal_align"] = "left" if kind == "text" else "center"
             node["vertical_align"] = "top" if kind == "text" else "middle"
+        if kind == "graph":
+            if "graph" not in spec:
+                _error("INVALID_GRAPH", "Supply a graph recipe.")
+            node.update(width=18, height=12)
         if kind == "shape":
             node["shape"] = "rectangle"
         if source:
@@ -443,7 +503,7 @@ class Store:
         return node["type"] == "file" and Path(node["source"]["path"]).suffix.lower() in OFFICE_SUFFIXES
 
     def _update(self, node, changes, creating=False):
-        allowed = {"x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
+        allowed = {"graph", "x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
         _fields(changes, allowed, "changes")
         previous = deepcopy(node)
         for key, value in changes.items():
@@ -451,6 +511,10 @@ class Store:
                 _number(value, key, -MAX_COORD, MAX_COORD)
             elif key in ("width", "height"):
                 _number(value, key, MIN_DIMENSION, MAX_DIMENSION)
+            elif key == "graph":
+                if node["type"] != "graph":
+                    _error("INVALID_GRAPH", "Only graph nodes accept a graph recipe.")
+                _validate_graph(value, self.root)
             elif key == "font_size":
                 _number(value, key, 1, 10000)
             elif key == "stroke_width":

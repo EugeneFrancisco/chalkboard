@@ -1,0 +1,84 @@
+{
+  "op": "batch",
+  "commands": [
+    {
+      "op": "add",
+      "node": {
+        "type": "graph",
+        "x": -18,
+        "y": -10,
+        "width": 17,
+        "height": 11,
+        "graph": {
+          "title": "Crosswind vs. drift",
+          "kind": "scatter",
+          "x": "Crosswind",
+          "y": "Drift",
+          "color": "Wing",
+          "file": "drift.csv"
+        }
+      }
+    },
+    {
+      "op": "add",
+      "node": {
+        "type": "graph",
+        "x": 1,
+        "y": -10,
+        "width": 17,
+        "height": 11,
+        "graph": {
+          "title": "Drift by wing design",
+          "kind": "box",
+          "x": "Wing",
+          "y": "Drift",
+          "color": "Wing",
+          "file": "drift.csv"
+        }
+      }
+    },
+    {
+      "op": "add",
+      "node": {
+        "type": "graph",
+        "x": -18,
+        "y": 2,
+        "width": 17,
+        "height": 11,
+        "graph": {
+          "title": "Drift distribution",
+          "kind": "histogram",
+          "x": "Drift",
+          "bins": 22,
+          "color": "Wing",
+          "file": "drift.csv"
+        }
+      }
+    },
+    {
+      "op": "add",
+      "node": {
+        "type": "graph",
+        "x": 1,
+        "y": 2,
+        "width": 17,
+        "height": 11,
+        "graph": {
+          "title": "Oscillation around zero",
+          "kind": "function",
+          "expression": "x*cos(x/2)",
+          "min": -16,
+          "max": 12
+        }
+      }
+    },
+    {
+      "op": "add",
+      "node": {
+        "file": "drift.csv",
+        "x": -5,
+        "y": 14
+      }
+    }
+  ]
+}

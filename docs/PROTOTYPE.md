@@ -52,3 +52,13 @@ Undo history stores complete board states up to a limit. This is deliberately si
 Expanded .md nodes load local markdown-it, with KaTeX for math and highlight.js for fenced languages. Relative raster images resolve within the workspace. HTML is escaped and links are displayed as text. Double-click for a plain textarea with native undo. Escape and outside clicks save and exit. Ctrl/Cmd-S saves in place. Board undo excludes file writes.
 
 The authenticated viewer posts a committed node ID, SHA-256 of the loaded bytes and replacement text to /api/markdown. Workspace UTF-8 files up to 1 MiB with uniform LF or CRLF endings are supported. The server preserves the BOM and permission bits, serializes viewer writes per process, rechecks the source and replaces it via a temporary sibling. Uncoordinated external writers can still race the final check. Hard links and read-only files are refused. Conflicts keep a browser-local draft until copied or explicitly discarded. Drafts do not survive a page reload.
+
+## Graphs
+
+Click **Add graph** to type or paste a table with headers, link a workspace CSV
+by relative path, or enter a function. Double-click a plot to edit it with a
+live preview. Each node holds one plot recipe. Scatter, line, histogram, box
+and function plots use locally bundled Observable Plot 0.6.17 and D3 7.9.0.
+The browser scales the SVG with the camera and recomputes axes on resize.
+Structural snapshots include the recipe. CLI SVG snapshots show graph labels.
+See [graph commands](AGENT_API.md#graph-nodes) for limits and examples.

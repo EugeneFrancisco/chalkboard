@@ -66,6 +66,9 @@ def render_svg(board):
                 parts.append(f'<rect x="1" y="1" width="{max(0,w-2)}" height="{max(0,h-2)}" fill="{fill}" stroke="{border}" stroke-width="{stroke_width}"/>')
         elif n['type'] == 'text':
             parts.append(f'<rect x="1" y="1" width="{max(0,w-2)}" height="{max(0,h-2)}" fill="{fill}" stroke="{border}" stroke-width="{stroke_width}"/>')
+        elif n['type'] == 'graph':
+            parts.append(f'<rect width="{w}" height="{h}" rx="8" fill="white" stroke="#dde5e6"/>')
+            label = n['graph'].get('title') or n['graph']['kind']
         elif n['type'] == 'file':
             parts.append(f'<rect width="{w}" height="{h}" rx="4" fill="#fafafa" stroke="#ddd"/>')
             label = source.get('name', 'File')

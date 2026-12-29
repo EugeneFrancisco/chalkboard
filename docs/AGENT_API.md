@@ -87,3 +87,62 @@ Persisted node-array order is back-to-front. Use the shared command `{ "op": "re
 `add` can include a client-generated `node.id` of the form `node_` followed by 32 lowercase hexadecimal characters; omission retains server-generated IDs. IDs are unique within a board, immutable after creation, and duplicates fail with `NODE_EXISTS`. Clients can therefore queue a move, edit, or removal using the same ID before its addition is acknowledged. Batches remain atomic and can refer to explicitly supplied earlier IDs.
 
 Authenticated `GET /api/file-preview?path=...` serves read-only image/text previews within the current workspace before a file-node is committed. It applies the same size limits and regular-file checks as node previews, rejects paths or symlinks escaping the workspace, and refuses application control folders. It creates no node or file copy.
+
+## Graph nodes
+
+Use the shared command endpoint (POST JSON to `/api/command?board=NAME`) or
+`chalkboard -C DIR command --board NAME --json -` with one JSON object on stdin.
+For example, link an existing workspace CSV with a header row:
+
+```json
+{"op":"add","node":{"type":"graph","x":0,"y":0,"width":18,"height":12,"graph":{"kind":"scatter","file":"harvest.csv","x":"height","y":"yield","color":"variety","title":"Harvest"}}}
+```
+
+Node x and y are board coordinates. Graph x and y are column names. The result
+includes the new node ID. Use `nodes list` to inspect recipes. Replace the whole
+recipe with `{"op":"update","id":"NODE_ID","changes":{"graph":RECIPE}}`.
+Use `batch` for multiple views and `expected_revision` for concurrent edits.
+
+Example recipes for manually entered data, another linked view, and a function:
+
+```json
+{"kind":"line","rows":[{"day":1,"n":7},{"day":2,"n":12}],"x":"day","y":"n"}
+```
+```json
+{"kind":"histogram","file":"harvest.csv","x":"yield","bins":15,"color":"variety"}
+```
+```json
+{"kind":"function","expression":"sin(2*x)*exp(-x/5)","min":0,"max":12}
+```
+
+- Use exactly one of `rows` (board-owned records with string, number or null values)
+  or `file` (workspace-relative UTF-8 CSV up to 1 MiB). Use 1–10,000 records,
+  unique headers, and numeric values for Y and histogram X. Referenced files
+  stay on disk. File changes refresh in the viewer. Inline rows belong to one node.
+- Scatter, line and box use X and Y. Lines connect observations in ascending
+  numeric X order or input order for labels. Box plots group by X.
+  Optional `color` splits series by category. Histograms stack counts and
+  accept 1–200 bins (default 15). All recipes accept a title.
+- Functions sample 801 points over an increasing domain (default −10 to 10).
+  Use x, pi, e, parentheses, + - * / ^ and unary sin, cos, tan, sqrt, abs,
+  log (natural) or exp. Write multiplication explicitly. The browser checks
+  expressions and CSV column mappings at render time. Check the rendered plot
+  for missing columns, invalid expressions or discontinuities.
+
+### Signed data example
+
+The [drift board](../examples/drift/board.json) uses 147 synthetic wind-tunnel
+measurements in [drift.csv](../examples/drift/drift.csv). Three Swept-wing
+observations have unusual drift values (−33, 29, 34). Compare the colored
+scatterplot with the box plot and histogram. The function has its own domain.
+
+From the repository root, create an isolated demo using the shared batch API:
+
+```sh
+workspace=$(mktemp -d)
+cp examples/drift/drift.csv "$workspace/"
+bin/chalkboard -C "$workspace" init
+bin/chalkboard -C "$workspace" new drift --no-open
+bin/chalkboard -C "$workspace" command --board drift @examples/drift/board.json
+bin/chalkboard -C "$workspace" view drift
+```

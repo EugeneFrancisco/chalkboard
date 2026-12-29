@@ -1,0 +1,151 @@
+'use strict';
+const Design = (() => {
+  // One palette for board content, category keys and the interface.
+  const colors = {
+    ink:'#171717', white:'#ffffff', sienna:'#b65e3c', red:'#cd4237', yellow:'#e8bc42', blue:'#354abd'
+  };
+  const palette = [
+    {value:colors.ink, name:'Black'}, {value:colors.white, name:'White'},
+    {value:colors.sienna, name:'Burnt Sienna'}, {value:colors.red, name:'Cadmium Red'},
+    {value:colors.yellow, name:'Cadmium Yellow'}, {value:colors.blue, name:'Ultramarine Blue'}
+  ];
+  for (const [name, value] of Object.entries(colors)) {
+    document.documentElement.style.setProperty('--'+name, value);
+  }
+
+  const closeIcon = document.getElementById('files-close').firstElementChild;
+  function init(root) {
+    root.querySelectorAll('.close-button:empty').forEach(button=>button.append(closeIcon.cloneNode(true)));
+    root.querySelectorAll('select,input[data-suggestions]').forEach(dropdown);
+  }
+
+  // Keep a form's options and values as the source of truth, including dynamically
+  // generated column names. Only the button and listbox are visible to users.
+  let serial = 0;
+  const controls = new WeakMap();
+  function sync(field) {
+    const button = controls.get(field);
+    if (button) button.textContent = field.selectedOptions[0]?.text || field.value;
+  }
+  function dropdown(field) {
+    const editable = field.tagName === 'INPUT';
+    const trigger = editable ? field : document.createElement('button');
+    const name = field.getAttribute('aria-label') || field.labels[0].firstChild.textContent.trim();
+    if (!editable) {
+      field.hidden = true;
+      trigger.type = 'button';
+      trigger.className = 'dropdown';
+      trigger.setAttribute('aria-label',name);
+      field.after(trigger);
+      controls.set(field,trigger);
+      sync(field);
+    }
+    const list = document.createElement('div');
+    list.id = 'options-' + ++serial;
+    list.className = 'options';
+    list.popover = 'auto';
+    list.setAttribute('role','listbox');
+    list.setAttribute('aria-label',name);
+    (field.closest('dialog') || document.body).append(list);
+    trigger.setAttribute('role','combobox');
+    trigger.setAttribute('aria-controls',list.id);
+    trigger.setAttribute('aria-expanded','false');
+    if (editable) trigger.setAttribute('aria-autocomplete','list');
+    const opened = () => list.matches(':popover-open');
+    let active;
+    function highlight(index) {
+      active?.classList.remove('highlight');
+      active = list.children[index];
+      if (active) {
+        active.classList.add('highlight');
+        trigger.setAttribute('aria-activedescendant',active.id);
+        active.scrollIntoView({block:'nearest'});
+      } else trigger.removeAttribute('aria-activedescendant');
+    }
+    function choose(item) {
+      if (!item) return;
+      field.value = item.dataset.value;
+      sync(field);
+      list.hidePopover();
+      trigger.focus({preventScroll:true});
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      field.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    function show() {
+      const choices = editable
+        ? field.suggestions.filter(value=>value.toLowerCase().includes(field.value.toLowerCase())).map(value=>({value,text:value}))
+        : Array.from(field.options);
+      if (!choices.length) {
+        list.hidePopover();
+        return;
+      }
+      list.replaceChildren(...choices.map(({text,value},index)=>{
+        const item = document.createElement('div');
+        item.textContent = text;
+        item.dataset.value = value;
+        item.id = list.id+'-'+index;
+        item.setAttribute('role','option');
+        item.setAttribute('aria-selected',String(value===field.value));
+        item.onclick = () => choose(item);
+        return item;
+      }));
+      const rect = trigger.getBoundingClientRect();
+      const below = innerHeight-rect.bottom-12, above = rect.top-12;
+      const up = below < Math.min(250,choices.length*32+10) && above > below;
+      const width = Math.min(innerWidth-16,Math.max(155,rect.width));
+      Object.assign(list.style,{
+        width:width+'px', left:Math.max(8,Math.min(rect.left,innerWidth-width-8))+'px',
+        maxHeight:Math.min(250,up ? above : below)+'px',
+        top:up ? 'auto' : rect.bottom+4+'px', bottom:up ? innerHeight-rect.top+4+'px' : 'auto'
+      });
+      if (!opened()) list.showPopover();
+      trigger.setAttribute('aria-expanded','true');
+      highlight(editable ? -1 : field.selectedIndex);
+    }
+    list.onpointerdown = event=>event.preventDefault();
+    list.ontoggle = () => {
+      if (!opened()) {
+        trigger.setAttribute('aria-expanded','false');
+        highlight(-1);
+      }
+    };
+    trigger.onclick = () => {
+      if (opened() && !editable) list.hidePopover();
+      else show();
+    };
+    if (editable) trigger.oninput = event => { if (event.isTrusted) show(); };
+    trigger.onkeydown = event => {
+      if (event.key === 'Tab') { list.hidePopover(); return; }
+      if (event.key === 'Escape' && opened()) list.hidePopover();
+      else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (!opened()) show();
+        else {
+          const index = active ? Array.from(list.children).indexOf(active) : -1;
+          highlight(Math.max(0,Math.min(list.children.length-1,index+(event.key==='ArrowDown'?1:-1))));
+        }
+      } else if (opened() && (event.key === 'Enter' || (!editable && event.key === ' '))) {
+        choose(active);
+        list.hidePopover();
+      } else if (opened() && !editable && (event.key==='Home' || event.key==='End')) {
+        highlight(event.key==='Home' ? 0 : list.children.length-1);
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+  }
+  function dismiss(event) {
+    if (event.target.matches?.('.options')) return;
+    document.querySelectorAll('.options:popover-open').forEach(list=>list.hidePopover());
+  }
+  document.addEventListener('scroll',dismiss,true);
+  window.addEventListener('resize',dismiss);
+  function openDialog(dialog) {
+    if (dialog.open) return;
+    dialog.showModal();
+    // Browsers can focus the first button even with autofocus on the dialog.
+    dialog.focus({preventScroll:true});
+  }
+
+  init(document);
+  return {colors, palette, series:[colors.blue,colors.sienna,colors.yellow,colors.red,colors.ink], init, sync, openDialog};
+})();
