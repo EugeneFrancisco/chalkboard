@@ -13,6 +13,15 @@ const Design = (() => {
     document.documentElement.style.setProperty('--'+name, value);
   }
 
+  // Capture quick taps and keyboard activation before a control changes its contents.
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  document.addEventListener('click', event => {
+    const button = event.target.closest('button:enabled, .options [role=option]');
+    if (!button || reducedMotion.matches) return;
+    const scale = getComputedStyle(button).getPropertyValue('--press-scale');
+    button.animate([{scale}, {scale:'1'}], {duration:110, easing:'ease-out'});
+  }, true);
+
   const closeIcon = document.getElementById('files-close').firstElementChild;
   function init(root) {
     root.querySelectorAll('.close-button:empty').forEach(button=>button.append(closeIcon.cloneNode(true)));

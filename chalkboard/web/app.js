@@ -310,9 +310,6 @@
     toggle.onclick = () => {
       togglePlayback(video);
       syncButton();
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        icon.animate([{transform:'scale(.8)'}, {transform:'scale(1)'}], {duration:110, easing:'ease-out'});
-      }
     };
     video.onplay = video.onpause = syncButton;
     syncButton();

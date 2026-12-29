@@ -1,5 +1,9 @@
 # Visual design
 
+## Button feedback
+
+Use native `<button>` elements for actions. Shared styles and the click handler in `design.js` automatically animate existing and dynamically created buttons and dropdown options. Icon buttons shrink to 80% and labeled controls to 96% over 45 ms. Activation restores full size over 110 ms, including quick taps and keyboard clicks. Disabled buttons and reduced-motion users skip the effect.
+
 ## Shared design rule
 
 **A change to a recurring design applies wherever that design appears.** When asked
