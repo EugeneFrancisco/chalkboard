@@ -62,6 +62,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body['name'], 'demo')
         self.assertEqual(body['coordinates']['unit'], 'lattice')
+        self.assertEqual(body['coordinates']['anchor'], 'top-left')
 
     def test_office_previews_use_authenticated_source_routes_without_writes(self):
         fixtures = Path(__file__).resolve().parents[1] / 'examples' / 'sample-files'
@@ -95,7 +96,6 @@ class ServerTests(unittest.TestCase):
         status, _, body = self.request(path='/api/file-preview?path=broken.docx')
         self.assertEqual(status, 422)
         self.assertEqual(body['error']['code'], 'OFFICE_PREVIEW_UNAVAILABLE')
-        self.assertEqual(body['coordinates']['anchor'], 'top-left')
 
     def test_bootstrap_exchanges_token_for_cookie_and_removes_url_token(self):
         url = urlsplit(self.server.url)
