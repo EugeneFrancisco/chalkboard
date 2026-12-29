@@ -520,6 +520,14 @@ def run(headed=False, screenshot=None):
                 page.goto(server.url.split('?')[0] + '?board=paragraphs')
                 target = page.locator('.markdown p').nth(20)
                 target.evaluate('p => p.scrollIntoView({block:"center"})')
+                preview = page.locator('.markdown')
+                offset = preview.evaluate('p => p.scrollTop')
+                assert offset > 0
+                for delta in (-100, 100):
+                    preview.dispatch_event('wheel', {'ctrlKey': True, 'deltaY': delta,
+                                                     'clientX': 640, 'clientY': 360})
+                    expect(page.locator('#world')).to_have_css('will-change', 'auto')
+                    assert preview.evaluate('p => p.scrollTop') == offset
                 target.dblclick()
                 editor = page.locator('.markdown-source')
                 expect(editor).to_have_js_property('selectionStart', 20 * (len(paragraph) + 2))

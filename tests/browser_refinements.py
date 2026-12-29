@@ -208,7 +208,7 @@ def run():
                     page.evaluate('(z)=>{Chalkboard.resetZoom(); Chalkboard.zoomAt(z)}', scale)
                     assert math.isclose(camera()['zoom'], scale, abs_tol=.001)
                     resolution = page.locator('#world').evaluate('w => Number(getComputedStyle(w).zoom)')
-                    assert resolution == math.ceil(scale)
+                    assert resolution == 4
                     assert text_geometry() == original_geometry
 
                 print('First crop preserves actual contained image pixels with portrait and landscape letterboxing', flush=True)

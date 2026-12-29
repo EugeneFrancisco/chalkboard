@@ -153,11 +153,14 @@
     return result;
   }
   function setSelection(ids) { selection = expandGroups(ids); renderSelection(); updateToolbar(); }
+  // Use one layout at the maximum zoom. Camera changes only composite that
+  // layout, preserving text metrics and native scroll positions across zooms.
+  const maxZoom = 4;
+  world.style.zoom = maxZoom;
   let settledZoom = 1, zoomFrame = null, zoomTimer = null;
   function paintCamera() {
     zoomFrame = null;
-    const resolution = Number(world.style.zoom);
-    world.style.transform = `translate(${camera.x / resolution}px,${camera.y / resolution}px) scale(${camera.zoom / resolution})`;
+    world.style.transform = `translate(${camera.x / maxZoom}px,${camera.y / maxZoom}px) scale(${camera.zoom / maxZoom})`;
     const label = `${Math.round(camera.zoom * 100)}%`;
     if ($('zoom-level').textContent !== label) $('zoom-level').textContent = label;
     if (window.Chalkboard?.interactionLocked) updateToolbar();
@@ -167,11 +170,6 @@
     zoomTimer = null;
     if (zoomFrame !== null) cancelAnimationFrame(zoomFrame);
     settledZoom = camera.zoom;
-    // Paint at or above the target resolution. Whole multiples avoid fractional
-    // font metrics and keep container-sized previews at their original layout below 100%.
-    const resolution = Math.ceil(settledZoom);
-    world.style.zoom = resolution;
-    world.style.setProperty('--board-resolution', resolution);
     world.style.willChange = '';
     paintCamera();
   }
@@ -185,7 +183,7 @@
   canvas.addEventListener('pointerdown', finishZoom, true);
 
   function zoomAt(factor, sx = innerWidth / 2, sy = innerHeight / 2, preview = false) {
-    const zoom = Math.max(.12, Math.min(4, camera.zoom * factor));
+    const zoom = Math.max(.12, Math.min(maxZoom, camera.zoom * factor));
     if (zoom === camera.zoom) return;
     const k = zoom / camera.zoom;
     camera.x = sx - (sx - camera.x) * k;
