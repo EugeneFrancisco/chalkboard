@@ -48,9 +48,12 @@ def source_info(node):
     return info
 
 
-def public_board(board):
+def public_board(board, root):
     board = copy.deepcopy(board)
     for node in board['nodes']:
+        if node.get('graph', {}).get('file'):
+            path = root / node['graph']['file']
+            node['csv_version'] = source_info({'source': {'path': str(path)}})['version']
         if node.get('source'):
             node['source'] = source_info(node)
     board['coordinates'] = {'unit': 'lattice', 'pixels_per_unit': 24, 'anchor': 'top-left', 'x_direction': 'right', 'y_direction': 'down', 'infinite': True}
@@ -315,7 +318,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 if not asset.is_file():
                     raise ChalkboardError('NOT_FOUND', 'Unknown asset.', 404)
                 self.respond(asset.read_bytes(), content_type={'.js':'text/javascript', '.css':'text/css', '.woff2':'font/woff2'}[asset.suffix])
-            elif path in ('/', '/markdown.js', '/office.js', '/app.js', '/toolbar.js', '/style.css'):
+            elif path in ('/', '/markdown.js', '/office.js', '/app.js', '/design.js', '/graphs.js', '/toolbar.js', '/style.css'):
                 asset = WEB / ('index.html' if path == '/' else path[1:])
                 types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'}
                 self.respond(asset.read_bytes(), content_type=types[asset.suffix] + '; charset=utf-8')
@@ -328,7 +331,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     raise ChalkboardError('NOT_FOUND', 'Unknown icon.', 404)
                 self.respond(asset.read_bytes(), content_type='image/png')
             elif path == '/api/board':
-                self.respond(public_board(self.selected_board(query)))
+                self.respond(public_board(self.selected_board(query), self.server.store.root))
             elif path == '/api/boards':
                 self.respond(self.server.store.list_boards())
             elif path == '/api/source-info':
@@ -451,7 +454,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             revision = command.pop('expected_revision', None)
             board = self.selected_board(query)
             result = self.server.store.command(board['name'], command, expected_revision=revision)
-            self.respond(public_board(result))
+            self.respond(public_board(result, self.server.store.root))
         except ChalkboardError as exc:
             self.error(exc.code, exc.message, exc.status)
         except sqlite3.Error:

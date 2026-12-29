@@ -77,6 +77,27 @@ class StoreTests(unittest.TestCase):
             Store(other).create_board('missing-init')
         self.assertFalse((other / '.chalkboard').exists())
 
+    def test_graph_recipes_and_csv_references(self):
+        csv = self.root / "sample.csv"
+        csv.write_text("day,temp,city\n1,10,A\n2,12,B\n")
+        linked = {"kind": "scatter", "x": "day", "y": "temp", "color": "city", "file": csv.name}
+        result = self.command({"op": "add", "node": {"type": "graph", "graph": linked}})
+        graph = result["nodes"][-1]
+        self.assertEqual(graph["graph"], linked)
+        self.assertNotIn("rows", graph["graph"])
+        update = {"op": "update", "id": graph["id"]}
+        for recipe in (dict(linked, file="../sample.csv"), dict(linked, rows=[]),
+                       {"kind": "function", "expression": "x", "min": 5, "max": 2},
+                       {"kind": "histogram", "rows": [{"a": 1}], "x": "b"}):
+            with self.assertRaises(ChalkboardError):
+                self.command(dict(update, changes={"graph": recipe}))
+        manual = {"kind": "line", "rows": [{"a": 1, "b": 3}], "x": "a", "y": "b"}
+        self.command(dict(update, changes={"graph": manual}))
+        self.assertEqual(self.store.get_board("demo")["nodes"][0]["graph"], manual)
+        self.assertEqual(self.command({"op": "undo"})["nodes"][0]["graph"], linked)
+        self.command({"op": "remove", "ids": [graph["id"]]})
+        self.assertEqual(csv.read_text(), "day,temp,city\n1,10,A\n2,12,B\n")
+
     def test_board_metadata_and_reopen(self):
         initial = self.store.get_board('demo')
         self.assertEqual(initial['description'], '')

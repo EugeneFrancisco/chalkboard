@@ -3,17 +3,10 @@
   const $ = id => document.getElementById(id);
   const board = window.Chalkboard;
   if (!board) return;
-  const palette = [
-    {name:'Black', value:'#292d2a', fill:'#e1e2e1'},
-    {name:'White', value:'#ffffff', fill:'#ffffff'},
-    {name:'Burnt sienna', value:'#b65e3c', fill:'#f5dfd7'},
-    {name:'Cadmium red', value:'#cd4237', fill:'#fadbd9'},
-    {name:'Cadmium yellow', value:'#e8bc42', fill:'#fff2bf'},
-    {name:'Ultramarine blue', value:'#120a8f', fill:'#dedfff'}
-  ];
+  const palette = Design.palette;
   const colorControls = {
-    'font-color-button': {field:'font_color', label:'Font color', fallback:node => node.font_color || node.color || '#292d2a'},
-    'border-color-button': {field:'border_color', label:'Border color', fallback:node => node.border_color || node.color || '#292d2a'},
+    'font-color-button': {field:'font_color', label:'Font color', fallback:node => node.font_color || node.color || Design.colors.ink},
+    'border-color-button': {field:'border_color', label:'Border color', fallback:node => node.border_color || node.color || Design.colors.ink},
     'fill-color-button': {field:'fill', label:'Fill color', fallback:node => node.fill || 'transparent'}
   };
   let colorButton = null, picker = null, pickerRequest = 0, crop = null, pickerDrag = null, suspendedCloses = 0, suppressPickerClick = false, pickerClickTimer = null;
@@ -91,7 +84,8 @@
     if (!texts.length) closeColors();
     else {
       const first = texts[0];
-      if (document.activeElement !== $('font-family')) $('font-family').value = first.font_family || 'Helvetica';
+      $('font-family').value = first.font_family || 'Helvetica';
+      Design.sync($('font-family'));
       if (document.activeElement !== $('font-size')) $('font-size').value = first.font_size || 24;
       for (const [id,control] of Object.entries(colorControls)) {
         const value = control.fallback(first), button = $(id);
@@ -138,7 +132,7 @@
     const current=board.getState().board;
     $('description-name').textContent=current.name;
     $('description').value=current.description||'';
-    $('description-dialog').showModal();
+    Design.openDialog($('description-dialog'));
   };
   $('save-description').onclick = event => { event.preventDefault(); const description=$('description').value; $('description-dialog').close(); board.command({op:'describe',description}); };
 
@@ -209,7 +203,7 @@
   function openFiles(path='') {
     board.finishEdit();board.setTool(null);closeColors();
     $('picker-title').textContent=picker?.data?.root_name || 'Workspace';
-    if(!$('files-dialog').open)$('files-dialog').showModal();
+    Design.openDialog($('files-dialog'));
     loadFiles(path);
   }
   board.openFiles=openFiles;
@@ -233,7 +227,7 @@
   function restorePicker(current) {
     picker=current.snapshot;delete current.row.dataset.suppressClick;suppressPickerClick=true;
     clearTimeout(pickerClickTimer);pickerClickTimer=setTimeout(()=>{suppressPickerClick=false;},1500);
-    if(!$('files-dialog').open)$('files-dialog').showModal();
+    Design.openDialog($('files-dialog'));
     updatePickerSelection();
   }
   document.addEventListener('pointermove',event=>{
@@ -346,7 +340,9 @@
     endCrop();board.command({op:'update',id,changes});
   };
   window.addEventListener('resize',()=>{positionColors();drawCrop();});
-  for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('click',event=>{
+  document.addEventListener('click',event=>{
+    const dialog=event.target.closest('dialog');
+    if(!dialog)return;
     if(event.target!==dialog)return;const rect=dialog.getBoundingClientRect();
     if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();
   });

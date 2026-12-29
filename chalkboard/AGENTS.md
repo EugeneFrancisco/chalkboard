@@ -95,6 +95,45 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 
 Crop origins range from 0 to 1, and crop dimensions from 0.001 to 1. Use `{"x":0,"y":0,"width":1,"height":1}` to reset the crop. Cropping preserves source bytes. A crop change may include both node dimensions to reframe the cropped region. Boards support up to 10,000 nodes.
 
+## Graph nodes
+
+For example, link an existing workspace CSV with a header row:
+
+```json
+{"op":"add","node":{"type":"graph","x":0,"y":0,"width":18,"height":12,"graph":{"kind":"scatter","file":"harvest.csv","x":"height","y":"yield","color":"variety","title":"Harvest"}}}
+```
+
+Node x and y are board coordinates. Graph x and y are column names. The result
+includes the new node ID. Use `nodes list` to inspect recipes. Replace the whole
+recipe with `{"op":"update","id":"NODE_ID","changes":{"graph":RECIPE}}`.
+Use `batch` for multiple views and `expected_revision` for concurrent edits.
+
+Example recipes for manually entered data, another linked view, and a function:
+
+```json
+{"kind":"line","rows":[{"day":1,"n":7},{"day":2,"n":12}],"x":"day","y":"n"}
+```
+```json
+{"kind":"histogram","file":"harvest.csv","x":"yield","bins":15,"color":"variety"}
+```
+```json
+{"kind":"function","expression":"sin(2*x)*exp(-x/5)","min":0,"max":12}
+```
+
+- Use exactly one of `rows` (board-owned records with string, number or null values)
+  or `file` (workspace-relative UTF-8 CSV up to 1 MiB). Use 1–10,000 records,
+  unique headers, and numeric values for Y and histogram X. Referenced files
+  stay on disk. File changes refresh in the viewer. Inline rows belong to one node.
+- Scatter, line and box use X and Y. Lines connect observations in ascending
+  numeric X order or input order for labels. Box plots group by X.
+  Optional `color` splits series by category. Histograms stack counts and
+  accept 1–200 bins (default 15). All recipes accept a title.
+- Functions sample 801 points over an increasing domain (default −10 to 10).
+  Use x, pi, e, parentheses, + - * / ^ and unary sin, cos, tan, sqrt, abs,
+  log (natural) or exp. Write multiplication explicitly. The browser checks
+  expressions and CSV column mappings at render time. Check the rendered plot
+  for missing columns, invalid expressions or discontinuities.
+
 ## Concurrency, errors, and history
 
 With `--json`, success returns `{"ok":true,"data":RESULT}`. Command failures return `{"ok":false,"error":{"code":"CODE","message":"..."}}` and exit 1. Syntax errors go to stderr and exit 2. Use subcommand `--help` for syntax.

@@ -14,7 +14,6 @@
   const renderedSignatures = new WeakMap();
   const contentSignature = node => JSON.stringify({...node,x:undefined,y:undefined,width:undefined,height:undefined});
   const svgNS = 'http://www.w3.org/2000/svg';
-  const defaultInk = '#292d2a';
   const textExtensions = /\.(txt|md|py|js|ts|jsx|tsx|json|csv|log|yaml|yml|toml|ini|cfg|css|html|xml|sh|rs|go|c|cpp|h|sql|r)$/i;
   const apiURL = (path, params = {}) => {
     const url = new URL(path, location.origin);
@@ -57,7 +56,7 @@
     const type=directory?'folder':/\.(png|jpe?g|gif|webp|bmp)$/i.test(name)?'image':/\.(mp4|m4v|mov|webm)$/i.test(name)?'video':'file';
     const kind=type==='video'?'video':type==='image'?'image':directory?'folder':officeKind(name)||(textExtensions.test(name)?'text':'file');
     return {id:makeID('node_'),type,x:point.x,y:point.y,width:type==='video'?16:10,height:type==='video'?9:directory||kind==='file'?2:8,
-      font_size:24,font_family:'Helvetica',color:'#171717',fill:'transparent',stroke_width:2,
+      font_size:24,font_family:'Helvetica',color:Design.colors.ink,fill:'transparent',stroke_width:2,
       collapsed:directory||kind==='file',expandable:!directory&&kind!=='file',
       source:{path:entry.path,name,kind,exists:true,pending:true,version:'pending'}};
   }
@@ -68,7 +67,7 @@
     }
     const type=spec.type || 'text';
     return {type,x:0,y:0,width:type==='shape'?6:1,height:type==='shape'?5:1.4,text:'',font_size:24,
-      font_family:'Helvetica',color:'#171717',font_color:spec.color || '#171717',border_color:spec.color || (type==='shape'?'#171717':'transparent'),
+      font_family:'Helvetica',color:Design.colors.ink,font_color:spec.color || Design.colors.ink,border_color:spec.color || (type==='shape'?Design.colors.ink:'transparent'),
       fill:'transparent',stroke_width:2,collapsed:false,
       horizontal_align:type==='shape'?'center':'left',vertical_align:type==='shape'?'middle':'top',...spec};
   }
@@ -228,7 +227,7 @@
     element.style.left = `${node.x * UNIT}px`; element.style.top = `${node.y * UNIT}px`;
     element.style.width = `${node.width * UNIT}px`; element.style.height = `${node.height * UNIT}px`;
     element.style.fontFamily = fontStack(node.font_family);
-    element.style.fontSize = `${node.font_size || 24}px`; element.style.color = node.font_color || node.color || defaultInk;
+    element.style.fontSize = `${node.font_size || 24}px`; element.style.color = node.font_color || node.color || Design.colors.ink;
   }
   function shapeBackground(node) {
     const svg = document.createElementNS(svgNS, 'svg'); svg.setAttribute('class', 'shape-background'); svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('preserveAspectRatio', 'none');
@@ -236,7 +235,7 @@
     if (node.shape === 'ellipse') { shape = document.createElementNS(svgNS, 'ellipse'); for (const [k,v] of Object.entries({cx:50,cy:50,rx:49,ry:49})) shape.setAttribute(k,v); }
     else if (node.shape === 'diamond') { shape = document.createElementNS(svgNS, 'polygon'); shape.setAttribute('points', '50,1 99,50 50,99 1,50'); }
     else { shape = document.createElementNS(svgNS, 'rect'); for (const [k,v] of Object.entries({x:1,y:1,width:98,height:98,rx:1})) shape.setAttribute(k,v); }
-    shape.setAttribute('fill', node.fill || '#ffffff'); shape.setAttribute('stroke', node.border_color || node.color || defaultInk); shape.setAttribute('stroke-width', node.stroke_width ?? 1.5); shape.setAttribute('vector-effect','non-scaling-stroke'); svg.append(shape); return svg;
+    shape.setAttribute('fill', node.fill || '#ffffff'); shape.setAttribute('stroke', node.border_color || node.color || Design.colors.ink); shape.setAttribute('stroke-width', node.stroke_width ?? 1.5); shape.setAttribute('vector-effect','non-scaling-stroke'); svg.append(shape); return svg;
   }
   function alignText(wrapper,node) {
     wrapper.style.display='flex'; wrapper.style.textAlign=node.horizontal_align || (node.type==='shape'?'center':'left');
@@ -366,6 +365,8 @@
       const label=document.createElement('span'); label.textContent=node.source?.name || 'File'; header.append(glyph,label); content.append(header);
     } else if (node.type === 'text') {
       content.style.background=node.fill || 'transparent';content.style.border=`${node.stroke_width || 0}px solid ${node.border_color || 'transparent'}`;textContent(node,content);
+    } else if (node.type === 'graph') {
+      Graphs.render(content, node.graph);
     } else if (node.type === 'shape') {
       content.append(shapeBackground(node));textContent(node,content);
     } else if (node.type === 'video') {
@@ -744,7 +745,7 @@
     if(!editing || !event.target.closest('[contenteditable="true"]'))event.preventDefault();
   });
   canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',event=>endGesture(event,true));
-  canvas.addEventListener('dblclick',event=>{if(markdownEdit)return;event.preventDefault();if(window.Chalkboard?.interactionLocked)return;const el=event.target.closest('.node');if(!el)return;const n=nodeById(el.dataset.id);if(!n)return;if(isMarkdown(n))return startMarkdown(n,event);if(n.type==='folder')document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:n.source.path,folderContents:true}}));else startEdit(n.id);});
+  canvas.addEventListener('dblclick',event=>{if(markdownEdit)return;event.preventDefault();if(window.Chalkboard?.interactionLocked)return;const el=event.target.closest('.node');if(!el)return;const n=nodeById(el.dataset.id);if(!n)return;if(n.type==='graph')return Graphs.edit(n);if(isMarkdown(n))return startMarkdown(n,event);if(n.type==='folder')document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:n.source.path,folderContents:true}}));else startEdit(n.id);});
   canvas.addEventListener('wheel',event=>{
     if(editing||markdownEdit)return;
     const preview=window.Chalkboard?.interactionLocked?null:event.target.closest('.file-preview,.office-tabs');
@@ -812,7 +813,7 @@
     addPaths(paths,worldPoint(event));
   });
   document.addEventListener('keydown',event=>{
-    const target=event.target,formTarget=target.matches('input,textarea,select')||target.isContentEditable;
+    const target=event.target,formTarget=target.matches('input,textarea,select,[role=combobox]')||target.isContentEditable;
     if(event.isComposing||window.Chalkboard?.interactionLocked)return;
     if(editing){if(event.key==='Escape'||(event.key==='Enter'&&!event.shiftKey&&nodeById(editing.id)?.type==='text')){event.preventDefault();const cancel=event.key==='Escape'&&editing.created&&journal.some(entry=>entry.change.op==='add'&&entry.change.node.id===editing.id),id=editing.id;if(cancel){editing=null;command({op:'remove',ids:[id]});}else finishEdit();canvas.focus();}return;}
     if(formTarget||target.closest('.video-controls,.office-tabs')||document.querySelector('dialog[open]'))return;
@@ -837,11 +838,12 @@
     try{
       const next=await api('/api/board');
       if(!pending&&!gesture&&!editing&&!markdownEdit){
-        const sourceChanged=JSON.stringify(next.nodes.map(n=>n.source))!==JSON.stringify(board.nodes.map(n=>n.source));
+        const sourceChanged=JSON.stringify(next.nodes.map(n=>[n.source,n.csv_version]))!==JSON.stringify(board.nodes.map(n=>[n.source,n.csv_version]));
         if(next.revision!==revision||sourceChanged)adopt(next);if(!saveError)saveState('Saved');
       }
     }catch(_){saveState('Disconnected',true);}finally{polling=false;}
   },2000);
   window.Chalkboard={getState:()=>({board,selection:[...selection],editing:editing?.id || markdownEdit?.node.id,activeTool,pending}),selected,setTool,updateSelected,command,finishEdit,api,apiURL,toast,addPaths,beginFileDrag,setSelection,openMenu,toggleMenu,zoomAt,resetZoom:()=>zoomAt(1/camera.zoom),fit};
+  $('graph-tool').onclick=()=>Graphs.edit(null,worldPoint({clientX:innerWidth/2,clientY:innerHeight/2}));
   view();initialLoad=loadBoard();
 })();

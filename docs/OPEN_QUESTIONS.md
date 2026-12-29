@@ -34,7 +34,7 @@ These interpretations make the supplied brief usable without hiding inconsistenc
 | Failures | Persistence failure UI, source conflict window details, optimistic-state reconciliation, missing-source restoration |
 | Word/Excel | Open source engine candidates, licenses/footprint, supported extensions/features, fidelity criteria, edit/save granularity |
 | Node UI | Image format support, crop UI, folder window interactions, shape text fit/padding/limits and Enter behavior |
-| Fonts/colors | Linux Helvetica strategy, monospaced/serif choices, Excalifont acquisition/distribution, exact palette |
+| Fonts/colors | Excalifont acquisition/distribution if a handwriting option is needed. See [visual design](VISUAL_DESIGN.md) for current fonts and palette. |
 | API | Compatibility and schema evolution for the [current interface](../chalkboard/AGENTS.md) |
 | Snapshots | Additional formats, dimensions, loading policy, revision consistency, and whether to expose viewer bounds, zoom, selection, and focus |
 | Agent docs | Supported agent environments and integration protocols; the client guide ships at `.chalkboard/AGENTS.md` |

@@ -131,7 +131,7 @@ def run(args):
         return getattr(preview, args.preview_action)(store.root, name)
     if args.action == 'snapshot':
         from .server import public_board
-        board = public_board(store.get_board(name))
+        board = public_board(store.get_board(name), store.root)
         if args.output:
             requested_output = Path(args.output).expanduser()
             if requested_output.is_symlink():

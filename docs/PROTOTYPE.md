@@ -39,3 +39,13 @@ Undo history stores complete board states up to a limit. This is deliberately si
 Expanded .md nodes load local markdown-it, with KaTeX for math and highlight.js for fenced languages. Relative raster images resolve within the workspace. HTML is escaped and links are displayed as text. Double-click for a plain textarea with native undo. Escape and outside clicks save and exit. Ctrl/Cmd-S saves in place. Board undo excludes file writes.
 
 The [Markdown save contract](../chalkboard/AGENTS.md#source-previews-and-markdown-saves) covers version checks and file eligibility. The server preserves the BOM and permission bits, serializes viewer writes per process, rechecks the source and replaces it via a temporary sibling. Uncoordinated external writers can still race the final check. Conflicts keep a browser-local draft until copied or explicitly discarded. Drafts do not survive a page reload.
+
+## Graphs
+
+Click **Add graph** to type or paste a table with headers, link a workspace CSV
+by relative path, or enter a function. Double-click a plot to edit it with a
+live preview. Each node holds one plot recipe. Scatter, line, histogram, box
+and function plots use locally bundled Observable Plot 0.6.17 and D3 7.9.0.
+The browser scales the SVG with the camera and recomputes axes on resize.
+Structural snapshots include the recipe. CLI SVG snapshots show graph labels.
+See [graph commands](../chalkboard/AGENTS.md#graph-nodes) for limits and examples.

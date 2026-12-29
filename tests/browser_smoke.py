@@ -160,15 +160,16 @@ def run(headed=False, screenshot=None):
                 page.get_by_role('spinbutton', name='Font size').fill('30')
                 page.get_by_role('spinbutton', name='Font size').press('Enter')
                 eventually(lambda: node(text_id)['font_size'] == 30)
-                page.get_by_role('combobox',name='Font family').select_option('Georgia, serif')
+                page.get_by_role('combobox',name='Font family').click()
+                page.get_by_role('option',name='Georgia').click()
                 eventually(lambda: node(text_id)['font_family'] == 'Georgia, serif')
-                color('Font color','Ultramarine blue')
-                color('Border color','Ultramarine blue')
-                color('Fill color','Ultramarine blue')
+                color('Font color','Ultramarine Blue')
+                color('Border color','Ultramarine Blue')
+                color('Fill color','Ultramarine Blue')
                 assert (node(text_id)['font_color'],node(text_id)['border_color'],node(text_id)['fill']) == ('#120a8f','#120a8f','#dedfff')
-                color('Font color','Cadmium red')
-                color('Border color','Burnt sienna')
-                color('Fill color','Cadmium yellow')
+                color('Font color','Cadmium Red')
+                color('Border color','Burnt Sienna')
+                color('Fill color','Cadmium Yellow')
                 eventually(lambda: (node(text_id)['font_color'],node(text_id)['border_color'],node(text_id)['fill']) == ('#cd4237','#b65e3c','#fff2bf'))
                 before = node(text_id)
                 drag(locator(text_id),25,20)
@@ -534,6 +535,43 @@ def run(headed=False, screenshot=None):
                 assert editor.evaluate('e => e.scrollTop > e.scrollHeight * .3')
                 editor.press('Escape')
                 expect(editor).to_have_count(0)
+                assert not errors, errors
+                # Signed domains move zero independently of the axis title.
+                store.create_board('axes')
+                store.command('axes', {'op':'add', 'node':{
+                    'type':'graph', 'x':-9, 'y':-6,
+                    'graph':{'kind':'scatter', 'x':'Wind', 'y':'Drift',
+                             'rows':[{'Wind':-20,'Drift':-10},{'Wind':4,'Drift':30}]}}})
+                page.goto(server.url.split('?')[0] + '?board=axes')
+                chart = page.locator('.graph svg')
+                expect(chart.locator('circle')).to_have_count(2)
+                for axis, title in [('x','Wind'), ('y','Drift')]:
+                    label = chart.locator(f'[aria-label="{axis}-axis label"] text')
+                    expect(label).to_have_text(title)
+                    assert label.evaluate("""(text, axis) => {
+                        const bounds = text.getBoundingClientRect();
+                        const center = b => axis === 'x' ? b.x+b.width/2 : b.y+b.height/2;
+                        const dots = [...text.ownerSVGElement.querySelectorAll('circle')];
+                        const [a,b] = dots.map(dot => center(dot.getBoundingClientRect()));
+                        return Math.abs(center(bounds)-(a+b)/2) < 2 &&
+                            (axis === 'y' ? bounds.height > bounds.width : bounds.width > bounds.height);
+                    }""", axis)
+                assert not errors, errors
+                # Opening a modal must not outline its frame, title or first button.
+                for trigger in ('#file-tool', '#graph-tool', '#board-name', '.graph'):
+                    if trigger == '.graph':
+                        page.locator(trigger).dblclick()
+                    else:
+                        page.click(trigger)
+                    dialog = page.locator('dialog[open]')
+                    expect(dialog).to_be_focused()
+                    expect(dialog).to_have_css('outline-style', 'none')
+                    page.keyboard.press('Tab')
+                    close = dialog.locator('.close-button')
+                    expect(close).to_be_focused()
+                    expect(close).to_have_css('outline-style', 'solid')
+                    page.keyboard.press('Escape')
+                    expect(dialog).to_have_count(0)
                 assert not errors, errors
                 browser.close()
                 print('Browser acceptance checks passed (isolated temporary board).')
