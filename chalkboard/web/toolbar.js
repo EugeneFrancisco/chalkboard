@@ -49,11 +49,10 @@
       ['border_color','fill','border_style','rounded'].some(field=>styleValues[field](node)!==styleValues[field](first))));
     const svg = shape.querySelector('svg');
     // Keep a legible short side for extreme aspect ratios, in either direction.
+    const size = svg.viewBox.baseVal.width;
     const ratio = clamp(first.width/first.height,1/3,3);
-    const width = 20*Math.min(1,ratio), height = 20*Math.min(1,1/ratio);
-    svg.style.width = `${width}px`;
-    svg.style.height = `${height}px`;
-    Design.drawShape(svg,first,width,height,first.stroke_width===0 ? 0 : 1.5);
+    const width = Math.round(size*Math.min(1,ratio)), height = Math.round(size*Math.min(1,1/ratio));
+    Design.drawShape(svg,first,width,height,size);
     const borderless = first.stroke_width===0 || styleValues.border_color(first)==='transparent';
     shape.classList.toggle('empty-frame', borderless && styleValues.fill(first)==='transparent');
     if (!stylePanel) return;

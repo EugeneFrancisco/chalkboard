@@ -246,14 +246,18 @@
     wrapper.style.display='flex'; wrapper.style.textAlign=node.horizontal_align || (node.type==='shape'?'center':'left');
     wrapper.style.justifyContent=({left:'flex-start',center:'center',right:'flex-end'})[node.horizontal_align || (node.type==='shape'?'center':'left')];
     wrapper.style.alignItems=({top:'flex-start',middle:'center',bottom:'flex-end'})[node.vertical_align || (node.type==='shape'?'middle':'top')];
-    if(node.type==='text')wrapper.style.padding='0';
+    if(node.shape==='rectangle')wrapper.style.padding=`${(node.stroke_width ?? 2)+3}px`;
   }
   function fitShapeText(wrapper,node) {
-    if(!wrapper)return;
+    if(!wrapper?.isConnected)return;
     const value=wrapper.querySelector('.node-text-value');if(!value)return;
     let size=node.font_size || 24;value.style.fontSize=`${size}px`;
-    const style=getComputedStyle(wrapper),availableHeight=wrapper.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);
-    while(size>8&&(value.scrollHeight>availableHeight+1||value.scrollWidth>wrapper.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)+1)){value.style.fontSize=`${--size}px`;}
+    const style = getComputedStyle(wrapper);
+    const height = wrapper.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const width = wrapper.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    while (size>8 && (value.scrollHeight>height+1 || value.scrollWidth>width+1)) {
+      value.style.fontSize = `${--size}px`;
+    }
   }
   function textContent(node,content) {
     const wrapper=document.createElement('div');wrapper.className='node-text';alignText(wrapper,node);
@@ -658,6 +662,7 @@
     target.oninput=()=>{const current=nodeById(id);if(!current)return;if(current.type==='text'){const size=measureText(target.innerText,current);Object.assign(current,size);styleNode(element,current);target.scrollLeft=0;target.scrollTop=0;element.scrollLeft=0;element.scrollTop=0;}else fitShapeText(element.querySelector('.node-text'),current);};
     target.onblur=()=>setTimeout(()=>{if(editing===session)finishEdit();},0);
     target.onpaste=event=>{event.preventDefault();document.execCommand('insertText',false,event.clipboardData.getData('text/plain'));};
+    if(node.type==='shape')fitShapeText(target.parentElement,node);
     target.focus(); const range=document.createRange();range.selectNodeContents(target);const selectedText=getSelection();selectedText.removeAllRanges();selectedText.addRange(range);
     renderSelection();updateToolbar();
   }

@@ -196,17 +196,26 @@ def run(headed=False, screenshot=None):
                 add_icon = page.locator('[data-add=rectangle] rect')
                 assert add_icon.get_attribute('width') == add_icon.get_attribute('height')
                 icon = page.locator('#shape-style-button svg')
-                def icon_ratio():
-                    box = icon.bounding_box()
-                    return box['width']/box['height']
-                assert abs(icon_ratio()-300/180)<.01
+                def check_icon(ratio):
+                    expect(icon.locator(':scope > *')).to_have_count(1)
+                    w,h,stroke = icon.locator('rect').evaluate('''r => [
+                        r.getBBox().width, r.getBBox().height, Number(r.getAttribute('stroke-width'))
+                    ]''')
+                    assert stroke == 2
+                    assert w+stroke == round(20*min(1,ratio))
+                    assert h+stroke == round(20*min(1,1/ratio))
+                check_icon(300/180)
+                initial_box = icon.bounding_box()
+                initial_pixels = page.locator('#shape-style-button').screenshot()
                 edge = page.locator('.resize-handle[data-corner=e]').bounding_box()
                 x,y = edge['x']+edge['width']/2,edge['y']+edge['height']/2
                 page.mouse.move(x,y)
                 page.mouse.down()
                 for dx,ratio in [(60,2),(300,3),(-270,1/3),(0,300/180)]:
-                    page.mouse.move(x+dx,y)
-                    assert abs(icon_ratio()-ratio)<.01
+                    page.mouse.move(x+dx,y,steps=6)
+                    assert icon.bounding_box() == initial_box
+                    check_icon(ratio)
+                assert page.locator('#shape-style-button').screenshot() == initial_pixels
                 page.mouse.up()
                 saved()
                 page.locator('#shape-style-button').click()

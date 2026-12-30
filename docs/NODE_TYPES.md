@@ -46,7 +46,7 @@ Initially provide square, circle, and diamond tools. In selection mode, expose i
 
 Rectangles start with a white fill, ink border and square corners. Rounding uses 15% of the shorter side for the radius. Ellipses and diamonds retain their transparent default fill. All shapes support solid, dashed and dotted borders independently of border color. Existing fills are preserved.
 
-The shape's dimensions do not grow with its text. Text wraps inside the shape and shrinks in font size when necessary to fit. Deleting text allows it to grow again. **Proposed interpretation:** retain a user-chosen font size as the desired size and shrink the effective rendered size only when needed, growing back up to the desired size when space permits. Font limits, padding, and exact fit calculations are open.
+The shape's dimensions stay fixed while typing. First entry, editing and resizing use the same label area. Rectangles reserve the border width plus 3 px on each side. Diamonds reserve 25% and ellipses 16% per side, measured against the respective axis so a wider shape keeps its vertical space. Labels wrap and shrink only as needed, retaining the chosen font size in board state. Deleting text or enlarging the shape restores the chosen size when space permits.
 
 Reveal the same integrated text controls for shapes. Entering edit mode preserves text alignment and its fitted display position. Font color and border color are independent fields; changing one must not change the other. Pressing Enter with a single shape selected enters its editor and highlights its existing text; Enter while already editing a shape inserts a line break, and Escape ends editing.
 

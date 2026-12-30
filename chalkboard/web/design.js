@@ -14,7 +14,8 @@ const Design = (() => {
   }
 
   // Use the same geometry and stroke patterns on the board and in the toolbar.
-  function drawShape(svg, node, width, height, stroke = node.stroke_width ?? 2) {
+  function drawShape(svg, node, width, height, iconSize = 0) {
+    const stroke = iconSize && node.stroke_width !== 0 ? 2 : node.stroke_width ?? 2;
     // Leave a drawable path even when a side is thinner than the stroke.
     const inset = Math.min(stroke/2, width/4, height/4);
     const x = width / 2, y = height / 2;
@@ -22,18 +23,30 @@ const Design = (() => {
     const attrs = tag === 'ellipse' ? {cx:x, cy:y, rx:x-inset, ry:y-inset}
       : tag === 'polygon' ? {points:`${x},${inset} ${width-inset},${y} ${x},${height-inset} ${inset},${y}`, 'stroke-linejoin':'round'}
       : {x:inset, y:inset, width:width-2*inset, height:height-2*inset, rx:node.rounded ? .15*Math.min(width,height) : 0};
-    const shape = document.createElementNS(svg.namespaceURI, tag);
+    if (iconSize) {
+      // Keep the viewport still. Moving the path by whole pixels keeps opposite
+      // sides of the miniature aligned to the same pixel grid.
+      const left = Math.round((iconSize-width)/2), top = Math.round((iconSize-height)/2);
+      attrs.transform = `translate(${left} ${top})`;
+    } else {
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    }
+    let shape = svg.firstElementChild;
+    if (shape?.localName !== tag) {
+      shape = document.createElementNS(svg.namespaceURI, tag);
+      svg.replaceChildren(shape);
+    }
     for (const [key,value] of Object.entries(attrs)) shape.setAttribute(key,value);
     shape.setAttribute('fill', node.fill || (node.type === 'text' ? 'transparent' : colors.white));
     shape.setAttribute('stroke', node.border_color || (node.type === 'text' ? 'transparent' : node.color || colors.ink));
     shape.setAttribute('stroke-width', stroke);
+    shape.removeAttribute('stroke-linecap');
+    shape.removeAttribute('stroke-dasharray');
     if (node.border_style === 'dashed') shape.setAttribute('stroke-dasharray', `${4*stroke} ${3*stroke}`);
     if (node.border_style === 'dotted') {
       shape.setAttribute('stroke-dasharray', `0 ${3*stroke}`);
       shape.setAttribute('stroke-linecap','round');
     }
-    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    svg.replaceChildren(shape);
   }
 
   // Capture quick taps and keyboard activation before a control changes its contents.

@@ -40,6 +40,12 @@ def run():
             board = 'wheel-' + name
             store.create_board(board)
             ids[board] = store.command(board, {'op': 'add', 'node': {'file': str(root / (name + '.txt')), 'x': -8, 'y': -4, 'width': 16, 'height': 8}})['nodes'][0]['id']
+        # Short and wide frames used to consume most or all of the label height.
+        shapes = [('rectangle', 48), ('diamond', 120), ('ellipse', 96)]
+        for kind, height in shapes:
+            store.create_board(kind)
+            store.command(kind, {'op':'add', 'node':{
+                'type':'shape', 'shape':kind, 'x':-5, 'y':-3, 'width':10, 'height':height/24}})
         store.create_board('zoom-text')
         store.command('zoom-text', {'op': 'add', 'node': {
             'file': str(root / 'vertical.txt'), 'x': -10, 'y': -4, 'width': 6, 'height': 5}})
@@ -146,7 +152,7 @@ def run():
                 base_size = font_size()
                 assert base_size == 12
 
-                def resize_preview(handle, *, width=None, height=None):
+                def resize_node(handle, *, width=None, height=None):
                     before = current()
                     selector = 'resize-edge' if len(handle) == 1 else 'resize-handle'
                     box = page.locator(f'.{selector}[data-corner="{handle}"]').bounding_box()
@@ -171,40 +177,70 @@ def run():
                         else:
                             assert after[position] == before[position]
 
-                resize_preview('e', width=240)
+                resize_node('e', width=240)
                 assert font_size() == base_size
-                resize_preview('e', width=130)
+                resize_node('e', width=130)
                 fitted_size = font_size()
                 assert fitted_size < base_size
-                resize_preview('w', width=280)
+                resize_node('w', width=280)
                 assert font_size() == base_size
                 page.evaluate('Chalkboard.zoomAt(1.25)')
-                resize_preview('w', width=130)
+                resize_node('w', width=130)
                 assert math.isclose(font_size(), fitted_size, abs_tol=.1)
                 assert current()['font_size'] == 24
                 visit(board)
                 expect(preview).to_have_css('font-size', f'{fitted_size:g}px')
                 preview.click()
-                resize_preview('e', width=240)
-                resize_preview('s', height=160)
+                resize_node('e', width=240)
+                resize_node('s', height=160)
                 assert font_size() == base_size
-                resize_preview('s', height=110)
+                resize_node('s', height=110)
                 height_fitted_size = font_size()
                 assert height_fitted_size < base_size
-                resize_preview('nw', width=260, height=185)
+                resize_node('nw', width=260, height=185)
                 assert font_size() == base_size
-                resize_preview('se', width=210, height=165)
+                resize_node('se', width=210, height=165)
                 assert font_size() == base_size
-                resize_preview('nw', width=130, height=152)
+                resize_node('nw', width=130, height=152)
                 assert math.isclose(font_size(), fitted_size, abs_tol=.1)
-                resize_preview('se', width=220, height=110)
+                resize_node('se', width=220, height=110)
                 assert math.isclose(font_size(), height_fitted_size, abs_tol=.1)
                 assert current()['font_size'] == 24
-                resize_preview('s', height=85)
+                resize_node('s', height=85)
                 assert font_size() < height_fitted_size
-                resize_preview('s', height=160)
+                resize_node('s', height=160)
                 assert font_size() == base_size
                 assert current()['font_size'] == 24
+
+                print('First-entry shape labels fit at the same size before and after resizing')
+                for kind, height in shapes:
+                    board = kind
+                    visit(board)
+                    shape = page.locator('.node.shape')
+                    label = shape.locator('.node-text-value')
+                    shape.dblclick()
+                    page.keyboard.type('M')
+                    expect(label).to_have_css('font-size', '24px')
+                    page.keyboard.type('onday')
+                    expect(label).to_have_css('font-size', '24px')
+                    page.keyboard.press('Escape')
+                    expect(page.locator('#save-state')).to_have_text('Saved')
+                    expect(label).to_have_css('font-size', '24px')
+                    if kind == 'rectangle':
+                        # A short label should still fit with a small horizontal gap.
+                        resize_node('e', width=label.bounding_box()['width']+16)
+                        expect(label).to_have_css('font-size', '24px')
+                    resize_node('s', height=240)
+                    resize_node('s', height=height)
+                    expect(label).to_have_css('font-size', '24px')
+                    resize_node('s', height=28)
+                    assert label.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)') < 24
+                    assert current()['font_size'] == 24
+                    resize_node('s', height=height)
+                    expect(label).to_have_css('font-size', '24px')
+                    shape.dblclick()
+                    expect(label).to_have_css('font-size', '24px')
+                    page.keyboard.press('Escape')
 
                 print('Zoom preserves fitted preview text and shape wrapping')
                 visit('zoom-text')
