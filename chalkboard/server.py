@@ -18,11 +18,13 @@ import secrets
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from .office import MAX_PACKAGE_BYTES, OFFICE_SUFFIXES, OfficePreviewError, read_preview
-from .store import ChalkboardError, Store, VIDEO_TYPES, IMAGE_TYPES, preview_kind
+from .store import (EXCLUDED_DIRECTORIES, IMAGE_TYPES, VIDEO_TYPES, ChalkboardError, Store,
+                    excluded_path, parse_command_json, preview_kind)
 from .tunnel import validate_public_origin
 
 WEB = Path(__file__).parent / 'web'
-MARKDOWN_LIMIT = 1024 * 1024
+IMAGE_LIMIT = 32 * 1024 * 1024
+TEXT_LIMIT = 1024 * 1024  # A Markdown edit must be based on a complete text preview.
 MARKDOWN_LOCK = threading.Lock()
 MAX_BODY = 2 * 1024 * 1024
 CLIENT_DISCONNECT = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
@@ -84,14 +86,21 @@ def preview_bytes(path, limit):
         return stream.read(limit + 1)
 
 
+def complete_preview(path, size, limit, message):
+    # Reject oversized files before reading and catch growth since the stat.
+    if size > limit or len(data := preview_bytes(path, limit)) > limit:
+        raise ChalkboardError('SOURCE_TOO_LARGE', message, 413)
+    return data
+
+
 def markdown_version(data):
     return hashlib.sha256(data).hexdigest()
 
 
 def save_markdown(root, node, command):
     source = Path(node.get('source', {}).get('path', ''))
-    if source.suffix.lower() != '.md' or not source.is_relative_to(root) or any(
-            part in ('.chalkboard', '.git', '__pycache__') for part in source.relative_to(root).parts):
+    if (source.suffix.lower() != '.md' or not source.is_relative_to(root)
+            or excluded_path(source.relative_to(root))):
         raise ChalkboardError('INVALID_SOURCE', 'Only workspace Markdown files can be edited.', 403)
     text = command.get('text')
     if not isinstance(text, str) or '\x00' in text:
@@ -104,8 +113,8 @@ def save_markdown(root, node, command):
             status = source.stat()
             if status.st_nlink != 1 or (hasattr(os, 'geteuid') and status.st_uid != os.geteuid()) or not os.access(source, os.W_OK) or not status.st_mode & 0o222:
                 raise ChalkboardError('READ_ONLY', 'This file is read-only or shared through hard links.', 403)
-            original = preview_bytes(source, MARKDOWN_LIMIT)
-            if len(original) > MARKDOWN_LIMIT or markdown_version(original) != command.get('version'):
+            original = preview_bytes(source, TEXT_LIMIT)
+            if len(original) > TEXT_LIMIT or markdown_version(original) != command.get('version'):
                 raise ChalkboardError('SOURCE_CHANGED', 'File changed on disk. Copy your draft before reloading.', 409)
             decoded = original.decode('utf-8-sig')
             other_lines = decoded.replace('\r\n', '')
@@ -114,7 +123,7 @@ def save_markdown(root, node, command):
             if '\r\n' in decoded:
                 text = text.replace('\r\n', '\n').replace('\n', '\r\n')
             data = text.encode('utf-8-sig' if original.startswith(b'\xef\xbb\xbf') else 'utf-8')
-            if len(data) > MARKDOWN_LIMIT:
+            if len(data) > TEXT_LIMIT:
                 raise ChalkboardError('TOO_LARGE', 'Markdown editing is limited to 1 MiB.', 413)
             with tempfile.NamedTemporaryFile(dir=source.parent, delete=False) as stream:
                 temporary = Path(stream.name)
@@ -122,7 +131,7 @@ def save_markdown(root, node, command):
                 stream.flush()
                 shutil.copymode(source, temporary)
                 os.fsync(stream.fileno())
-            if source.resolve(strict=True) != source or source.stat() != status or preview_bytes(source, MARKDOWN_LIMIT) != original:
+            if source.resolve(strict=True) != source or source.stat() != status or preview_bytes(source, TEXT_LIMIT) != original:
                 raise ChalkboardError('SOURCE_CHANGED', 'File changed on disk. Copy your draft before reloading.', 409)
             os.replace(temporary, source)
             temporary = None
@@ -219,11 +228,11 @@ class ViewerHandler(BaseHTTPRequestHandler):
         bearer = self.headers.get('Authorization', '')
         return (value is not None and secure_equal(value.value, self.server.token)) or secure_equal(bearer, 'Bearer ' + self.server.token)
 
-    def selected_board(self, query):
-        return self.server.store.get_board(query.get('board', [self.server.board])[0])
+    def board_name(self, query):
+        return query.get('board', [self.server.board])[0]
 
     def node(self, query):
-        board = self.selected_board(query)
+        board = self.server.store.get_board(self.board_name(query))
         node_id = query.get('id', [''])[0]
         for node in board['nodes']:
             if node['id'] == node_id:
@@ -267,24 +276,18 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if info['kind'] == 'video':
             self.send_video(source)
         elif info['kind'] == 'pdf':
-            limit = 64 * 1024 * 1024
-            if info['size'] > limit or len(data := preview_bytes(source, limit)) > limit:
-                raise ChalkboardError('SOURCE_TOO_LARGE', 'PDF previews are limited to 64 MB.', 413)
+            data = complete_preview(source, info['size'], 64 * 1024 * 1024, 'PDF previews are limited to 64 MB.')
             self.respond(data, content_type='application/pdf', headers={'Content-Disposition': 'attachment'})
         elif info['kind'] == 'image':
-            if info['size'] > 32 * 1024 * 1024:
-                raise ChalkboardError('SOURCE_TOO_LARGE', 'Image preview is limited to 32 MB.', 413)
-            data = preview_bytes(source, 32 * 1024 * 1024)
-            if len(data) > 32 * 1024 * 1024:
-                raise ChalkboardError('SOURCE_TOO_LARGE', 'Image preview is limited to 32 MB.', 413)
+            data = complete_preview(source, info['size'], IMAGE_LIMIT, 'Image preview is limited to 32 MB.')
             self.respond(data, content_type=IMAGE_TYPES[source.suffix.lower()])
         elif info['kind'] == 'text':
-            data = preview_bytes(source, 1024 * 1024)
-            text = data[:1024 * 1024].decode('utf-8', errors='replace')
-            if len(data) > 1024 * 1024:
-                text += '\n\n[Preview truncated at 1 MB]'
+            data = preview_bytes(source, TEXT_LIMIT)
+            text = data[:TEXT_LIMIT].decode('utf-8', errors='replace')
             headers = {}
-            if source.suffix.lower() == '.md' and len(data) <= MARKDOWN_LIMIT:
+            if len(data) > TEXT_LIMIT:
+                text += '\n\n[Preview truncated at 1 MB]'
+            elif source.suffix.lower() == '.md':
                 try:
                     decoded = data.decode('utf-8-sig')
                     if '\x00' not in decoded:
@@ -293,11 +296,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     pass
             self.respond(text, content_type='text/plain; charset=utf-8', headers=headers)
         elif info['kind'] in OFFICE_SUFFIXES.values():
-            if info['size'] > MAX_PACKAGE_BYTES:
-                raise ChalkboardError('SOURCE_TOO_LARGE', 'Office previews are limited to 32 MB.', 413)
-            data = preview_bytes(source, MAX_PACKAGE_BYTES)
-            if len(data) > MAX_PACKAGE_BYTES:
-                raise ChalkboardError('SOURCE_TOO_LARGE', 'Office previews are limited to 32 MB.', 413)
+            data = complete_preview(source, info['size'], MAX_PACKAGE_BYTES, 'Office previews are limited to 32 MB.')
             sheet = query.get('sheet', ['0'])[0]
             if not (sheet.isascii() and sheet.isdecimal() and len(sheet) <= 6):
                 raise ChalkboardError('INVALID_SHEET', 'Choose a worksheet from the workbook.', 400)
@@ -314,7 +313,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             if path == '/' and 'token' in query:
                 if not secure_equal(query['token'][0], self.server.token):
                     raise ChalkboardError('UNAUTHORIZED', 'Open the complete viewer URL printed by chalkboard view.', 401)
-                location = '/?' + urlencode({'board': query.get('board', [self.server.board])[0]})
+                location = '/?' + urlencode({'board': self.board_name(query)})
                 public_host = urlsplit(self.server.public_origin).netloc if self.server.public_origin else None
                 tunneled = public_host and (self.headers.get('Host') == public_host or self.headers.get('X-Forwarded-Proto') == 'https')
                 secure = '; Secure' if tunneled else ''
@@ -340,7 +339,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     raise ChalkboardError('NOT_FOUND', 'Unknown icon.', 404)
                 self.respond(asset.read_bytes(), content_type='image/png')
             elif path == '/api/board':
-                self.respond(public_board(self.selected_board(query), self.server.store.root))
+                board = self.server.store.get_board(self.board_name(query))
+                self.respond(public_board(board, self.server.store.root))
             elif path == '/api/boards':
                 self.respond(self.server.store.list_boards())
             elif path == '/api/source-info':
@@ -373,7 +373,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     raise ChalkboardError('INVALID_SOURCE', 'This file path cannot be resolved.', 400) from exc
                 if not source.is_relative_to(root):
                     raise ChalkboardError('OUTSIDE_WORKSPACE', 'Preview files inside this Chalkboard directory.', 403)
-                if any(part in ('.chalkboard', '.git', '__pycache__') for part in source.relative_to(root).parts):
+                if excluded_path(source.relative_to(root)):
                     raise ChalkboardError('UNSUPPORTED_PREVIEW', 'This application folder cannot be previewed.', 403)
                 info = source_info({'source': {'path': str(source), 'name': source.name}})
                 self.send_preview(source, info, query)
@@ -393,7 +393,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     raise ChalkboardError('NOT_A_DIRECTORY', 'Select an existing directory.', 400)
                 entries = []
                 for child in directory.iterdir():
-                    if child.name in ('.chalkboard', '.git', '__pycache__'):
+                    if child.name in EXCLUDED_DIRECTORIES:
                         continue
                     try:
                         if child.resolve().is_relative_to(root):
@@ -452,8 +452,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
             if length <= 0 or length > MAX_BODY:
                 raise ChalkboardError('INVALID_BODY', 'Command body must be between 1 byte and 2 MB.', 413)
             try:
-                command = json.loads(self.rfile.read(length), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
-            except (ValueError, UnicodeError):
+                command = parse_command_json(self.rfile.read(length))
+            except ValueError:
                 raise ChalkboardError('INVALID_JSON', 'The command body must be valid JSON.', 400)
             if not isinstance(command, dict):
                 raise ChalkboardError('INVALID_COMMAND', 'A command must be a JSON object.', 400)
@@ -463,8 +463,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self.respond(save_markdown(self.server.store.root, self.node(query), command))
                 return
             revision = command.pop('expected_revision', None)
-            board = self.selected_board(query)
-            result = self.server.store.command(board['name'], command, expected_revision=revision)
+            result = self.server.store.command(self.board_name(query), command, expected_revision=revision)
             self.respond(public_board(result, self.server.store.root))
         except ChalkboardError as exc:
             self.error(exc.code, exc.message, exc.status)

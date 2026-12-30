@@ -39,6 +39,7 @@ TEXT_SUFFIXES = {".txt", ".md", ".rst", ".csv", ".tsv", ".json", ".jsonl",
                  ".js", ".ts", ".jsx", ".tsx", ".css", ".html", ".xml",
                  ".sh", ".c", ".h", ".cpp", ".rs", ".go", ".sql"}
 TEXT_NAMES = {"Dockerfile", "Makefile", "LICENSE", ".gitignore", ".env.example"}
+EXCLUDED_DIRECTORIES = {".chalkboard", ".git", "__pycache__"}
 SCHEMA_VERSION = 2
 HISTORY_LIMIT = 100
 MAX_NODES = 10000
@@ -54,6 +55,10 @@ NODE_CHANGES = TEXT_FLAGS | {
     "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color",
     "border_color", "border_style", "rounded", "horizontal_align", "vertical_align",
 }
+
+
+def excluded_path(relative_path):
+    return any(part in EXCLUDED_DIRECTORIES for part in relative_path.parts)
 
 
 def preview_kind(path):
@@ -93,6 +98,14 @@ def _now():
 
 def _json(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def parse_command_json(value):
+    """Reject the nonstandard NaN and Infinity literals accepted by json.loads."""
+    def reject_constant(token):
+        raise ValueError(token)
+
+    return json.loads(value, parse_constant=reject_constant)
 
 
 def _error(code, message, status=400):
@@ -159,8 +172,7 @@ def _validate_graph(graph, root):
         _error("INVALID_GRAPH", "Supply either file or rows.")
     if "file" in graph:
         path = Path(_string(graph["file"], "CSV path", 4096))
-        if path.is_absolute() or path.suffix.lower() != ".csv" or any(
-                part in ("..", ".chalkboard", ".git", "__pycache__") for part in path.parts):
+        if path.is_absolute() or path.suffix.lower() != ".csv" or ".." in path.parts or excluded_path(path):
             _error("INVALID_GRAPH", "Use a workspace-relative CSV path.")
         try:
             source = (root / path).resolve(strict=True)
@@ -348,40 +360,36 @@ class Store:
         return self._board_view(board, json.loads(row["undo"]), json.loads(row["redo"]))
 
     def command(self, name, command, expected_revision=None):
-        with self._connection(write=True) as conn:
-            try:
-                conn.execute("BEGIN IMMEDIATE")
-                row = self._row(conn, name)
-                board, undo, redo = (json.loads(row[key]) for key in ("state", "undo", "redo"))
-                if expected_revision is not None:
-                    if isinstance(expected_revision, bool) or not isinstance(expected_revision, int):
-                        _error("INVALID_COMMAND", "expected_revision must be an integer.")
-                    if board["revision"] != expected_revision:
-                        _error("STALE_REVISION", "The board changed. Reload its current state before retrying.", 409)
-                _fields(command, {"op", "node", "id", "ids", "changes", "nodes", "description", "commands", "direction"}, "command")
-                op = command.get("op")
-                before = self._content(board)
-                if op in ("undo", "redo"):
-                    _fields(command, {"op"}, "command")
-                    source, target = (undo, redo) if op == "undo" else (redo, undo)
-                    if source:
-                        target.append(before)
-                        board.update(source.pop())
-                        del target[:-HISTORY_LIMIT]
-                else:
-                    self._apply(conn, board, command)
-                    if self._content(board) != before:
-                        undo.append(before)
-                        del undo[:-HISTORY_LIMIT]
-                        redo.clear()
-                if self._content(board) != before:
-                    board["revision"] += 1
-                    board["updated_at"] = _now()
-                    conn.execute("UPDATE boards SET state=?,undo=?,redo=? WHERE name=?", (_json(board), _json(undo), _json(redo), name))
-                conn.commit()
-            except BaseException:
-                conn.rollback()
-                raise
+        with self._connection(write=True) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = self._row(conn, name)
+            board, undo, redo = (json.loads(row[key]) for key in ("state", "undo", "redo"))
+            if expected_revision is not None:
+                if isinstance(expected_revision, bool) or not isinstance(expected_revision, int):
+                    _error("INVALID_COMMAND", "expected_revision must be an integer.")
+                if board["revision"] != expected_revision:
+                    _error("STALE_REVISION", "The board changed. Reload its current state before retrying.", 409)
+            _fields(command, {"op", "node", "id", "ids", "changes", "nodes", "description", "commands", "direction"}, "command")
+            op = command.get("op")
+            before = deepcopy(self._content(board))
+            history_action = op in ("undo", "redo")
+            if history_action:
+                _fields(command, {"op"}, "command")
+                source, target = (undo, redo) if op == "undo" else (redo, undo)
+                if source:
+                    board.update(source.pop())
+            else:
+                self._apply(conn, board, command)
+                target = undo
+            if self._content(board) != before:
+                target.append(before)
+                del target[:-HISTORY_LIMIT]
+                if not history_action:
+                    redo.clear()
+                board["revision"] += 1
+                board["updated_at"] = _now()
+                conn.execute("UPDATE boards SET state=?,undo=?,redo=? WHERE name=?",
+                             (_json(board), _json(undo), _json(redo), name))
         self._project_metadata(board)
         return self._board_view(board, undo, redo)
 
@@ -401,7 +409,7 @@ class Store:
 
     @staticmethod
     def _content(board):
-        return deepcopy({"nodes": board["nodes"], "description": board["description"]})
+        return {"nodes": board["nodes"], "description": board["description"]}
 
     def _ids(self, board, ids):
         if not isinstance(ids, list) or not ids or any(not isinstance(item, str) for item in ids):
@@ -414,11 +422,7 @@ class Store:
                 _error("NODE_NOT_FOUND", f"Node {identifier!r} does not exist.", 404)
         return [index[identifier] for identifier in ids]
 
-    def _apply(self, conn, board, command, depth=0):
-        if depth > 1:
-            _error("INVALID_COMMAND", "Nested batches are not supported.")
-        if not isinstance(command, dict):
-            _error("INVALID_COMMAND", "Each command must be an object.")
+    def _apply(self, conn, board, command):
         op = command.get("op")
         if op == "batch":
             _fields(command, {"op", "commands"}, "command")
@@ -428,7 +432,7 @@ class Store:
             for child in commands:
                 if not isinstance(child, dict) or child.get("op") in ("batch", "undo", "redo"):
                     _error("INVALID_COMMAND", "Batches cannot contain batch, undo, or redo commands.")
-                self._apply(conn, board, child, depth + 1)
+                self._apply(conn, board, child)
         elif op == "add":
             _fields(command, {"op", "node"}, "command")
             if len(board["nodes"]) >= MAX_NODES:
@@ -493,10 +497,10 @@ class Store:
                 _error("INVALID_COMMAND", "Reorder direction must be up, down, front, or back.")
             chosen = set(command["ids"])
             nodes = board["nodes"]
-            if direction == "front":
-                board["nodes"] = [n for n in nodes if n["id"] not in chosen] + [n for n in nodes if n["id"] in chosen]
-            elif direction == "back":
-                board["nodes"] = [n for n in nodes if n["id"] in chosen] + [n for n in nodes if n["id"] not in chosen]
+            if direction in ("front", "back"):
+                selected = [n for n in nodes if n["id"] in chosen]
+                others = [n for n in nodes if n["id"] not in chosen]
+                board["nodes"] = others + selected if direction == "front" else selected + others
             elif direction == "up":
                 for index in range(len(nodes) - 2, -1, -1):
                     if nodes[index]["id"] in chosen and nodes[index + 1]["id"] not in chosen:
@@ -524,7 +528,7 @@ class Store:
 
     def _new_node(self, conn, spec):
         _fields(spec, NODE_CHANGES | {"id", "type", "file", "source"}, "node")
-        spec = deepcopy(spec)
+        spec = spec.copy()
         if "id" in spec:
             node_id = spec.pop("id")
             if not isinstance(node_id, str) or not re.fullmatch(r"node_[0-9a-f]{32}", node_id):
@@ -548,11 +552,12 @@ class Store:
                 source_path = self.root / source_path
             try:
                 source_path = source_path.resolve(strict=True)
-                if not source_path.is_dir() and not source_path.is_file():
+                is_folder = source_path.is_dir()
+                if not is_folder and not source_path.is_file():
                     _error("INVALID_SOURCE", "Only regular files and folders can be referenced.")
-            except (OSError, RuntimeError) as exc:
+            except (OSError, RuntimeError):
                 _error("SOURCE_NOT_FOUND", f"The source could not be opened: {path}.", 404)
-            kind, expandable = _source_type(source_path, source_path.is_dir())
+            kind, expandable = _source_type(source_path, is_folder)
             path = self._stored_path(source_path)
             conn.execute("INSERT OR IGNORE INTO source_ids VALUES (?, ?)", (path, "source_" + uuid.uuid4().hex))
             source_id = conn.execute("SELECT id FROM source_ids WHERE path=?", (path,)).fetchone()[0]
@@ -594,7 +599,8 @@ class Store:
 
     def _update(self, node, changes, creating=False):
         _fields(changes, NODE_CHANGES, "changes")
-        previous = deepcopy(node)
+        # Changes replace whole fields, so old geometry and crop need only a shallow copy.
+        previous = node.copy()
         for key, value in changes.items():
             if key in ("x", "y"):
                 _number(value, key, -MAX_COORD, MAX_COORD)
@@ -660,16 +666,15 @@ class Store:
             node.pop("rounded", None)
         crop_changed = "crop" in changes and changes["crop"] != previous.get("crop", {"x": 0, "y": 0, "width": 1, "height": 1})
         crop_reframe = crop_changed and "width" in changes and "height" in changes
-        if not creating and node["type"] in ("image", "video") and not node["collapsed"] and ("width" in changes or "height" in changes):
+        if (not creating and not crop_reframe and node["type"] in ("image", "video")
+                and not node["collapsed"] and ("width" in changes or "height" in changes)):
             # Normal media resizing preserves proportions. A changed crop may
             # reframe both dimensions to its source ROI while keeping pixel scale.
             # One dimension alone still uses the normal proportional resize rule.
             ratio = previous["width"] / previous["height"]
-            if crop_reframe:
-                pass  # Both dimensions were independently validated above.
-            elif "width" in changes and "height" not in changes:
+            if "height" not in changes:
                 node["height"] = node["width"] / ratio
-            elif "height" in changes and "width" not in changes:
+            elif "width" not in changes:
                 node["width"] = node["height"] * ratio
             elif not math.isclose(node["width"] / node["height"], ratio, rel_tol=1e-4):
                 _error("INVALID_GEOMETRY", f"{node['type'].capitalize()} resize must preserve its aspect ratio.")

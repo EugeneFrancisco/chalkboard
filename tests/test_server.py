@@ -296,6 +296,13 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.store.get_board('demo')['description'], '')
 
     def test_board_selector_cannot_change_wrong_board(self):
+        for name, status_code, code in [('missing', 404, 'BOARD_NOT_FOUND'), ('..', 400, 'INVALID_NAME')]:
+            with self.subTest(name=name):
+                status, _, result = self.request('POST', '/api/command?board=' + name, {
+                    'op': 'describe', 'description': 'wrong board',
+                })
+                self.assertEqual(status, status_code)
+                self.assertEqual(result['error']['code'], code)
         self.store.create_board('other board')
         status, _, result = self.request('POST', '/api/command?board=' + quote('other board'), {
             'op': 'describe', 'description': 'other only',
