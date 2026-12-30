@@ -576,7 +576,7 @@ class Store:
             node["horizontal_align"] = "left" if kind == "text" else "center"
             node["vertical_align"] = "top" if kind == "text" else "middle"
         if kind == "pdf":
-            node.update(width=18, height=24, page=1, pdf_view="page")
+            node.update(width=18, height=27, page=1, pdf_view="page")
         if kind == "graph":
             if "graph" not in spec:
                 _error("INVALID_GRAPH", "Supply a graph recipe.")

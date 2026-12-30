@@ -15,7 +15,8 @@ def run():
     fixtures = Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files'
     with tempfile.TemporaryDirectory(prefix='chalkboard-office-') as temporary:
         root = Path(temporary)
-        sources = {name: (fixtures / name).read_bytes() for name in ('sample.docx', 'sample.xlsx')}
+        sources = {name: (fixtures / name).read_bytes()
+                   for name in ('sample.docx', 'sample.xlsx', 'Trip budget.xlsx')}
         for name, data in sources.items():
             (root / name).write_bytes(data)
         store = Store(root)
@@ -23,6 +24,7 @@ def run():
         store.create_board('office')
         store.command('office', {'op': 'add', 'node': {'file': 'sample.docx',
                        'x': -22, 'y': -8, 'width': 20, 'height': 14}})
+        store.command('office', {'op': 'add', 'node': {'file': 'Trip budget.xlsx', 'x': -22, 'y': 7}})
         server = ViewerServer(root, 'office', 0)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -58,6 +60,13 @@ def run():
                         assert line_widths() == baseline, (width, zoom)
                 panel.evaluate("panel => panel.style.width = ''")
 
+                # One compact background surrounds the labels. Only a choice
+                # between sheets needs a second background for the active one.
+                single = page.get_by_role('group', name='Trip budget.xlsx', exact=True)
+                costs = single.get_by_role('button', name='Costs')
+                expect(costs).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+                assert single.locator('.office-tabs').bounding_box()['width'] < costs.bounding_box()['width'] + 10
+
                 page.get_by_role('button', name='Add files or folders', exact=True).click()
                 page.get_by_role('option').filter(has_text='sample.xlsx').click()
                 page.get_by_role('button', name='Add selected', exact=True).click()
@@ -66,13 +75,19 @@ def run():
                 expect(page.get_by_role('status')).to_have_text('Saved')
                 before = store.get_board('office')
                 overview = workbook.get_by_role('button', name='Overview')
+                measurements = workbook.get_by_role('button', name='Measurements')
+                selected = measurements.evaluate('tab => getComputedStyle(tab).backgroundColor')
+                assert selected != 'rgba(0, 0, 0, 0)'
+                expect(overview).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
                 overview.click()
                 expect(overview).to_have_attribute('aria-pressed', 'true')
+                expect(overview).to_have_css('background-color', selected)
+                expect(measurements).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
                 expect(workbook.get_by_role('table', name='Overview')).to_contain_text('Average accuracy')
                 expect(workbook.get_by_text('=AVERAGE(Measurements!B2:B31)', exact=True)).to_be_visible()
                 assert store.get_board('office') == before
 
-                workbook.get_by_role('button', name='Measurements').focus()
+                measurements.focus()
                 page.keyboard.press('Space')
                 expect(workbook.get_by_role('table', name='Measurements')).to_be_visible()
                 workbook.locator('.file-header').click(button='right')

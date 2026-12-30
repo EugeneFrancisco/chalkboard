@@ -57,7 +57,7 @@
       /\.(mp4|m4v|mov|webm)$/i.test(name)?'video':officeKind(name)||(textExtensions.test(name)?'text':'file'));
     const type=['folder','pdf','image','video'].includes(kind)?kind:'file';
     return {id:makeID('node_'),type,x:point.x,y:point.y,width:type==='video'?16:10,height:type==='video'?9:directory||kind==='file'?2:8,
-      ...(type==='pdf'?{width:18,height:24,page:1,pdf_view:'page'}:{}),
+      ...(type==='pdf'?{width:18,height:27,page:1,pdf_view:'page'}:{}),
       font_size:24,font_family:'Helvetica',color:Design.colors.ink,fill:'transparent',stroke_width:2,
       collapsed:directory||kind==='file',expandable:!directory&&kind!=='file',
       source:{path:entry.path,name,kind,exists:true,pending:true,version:'pending'}};

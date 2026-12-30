@@ -303,7 +303,7 @@ Office previews accept files up to 32 MiB with XML parts up to 4 MiB each. Check
 
 ### PDF nodes
 
-Adding a PDF creates a `pdf` node. Read its one-based `page` and `pdf_view` in board state. Older nodes without `pdf_view` use `page` mode. Set both fields together to open continuous scrolling at a particular page. Scrolling alone updates only the local indicator. Explicit jumps and view switches save the page. Page changes use board undo and never modify the source. Each node can reference a different page. The viewer displays the last page if the requested page exceeds the document length, leaving the stored request unchanged. Password-protected documents have no preview.
+Adding a PDF creates a `pdf` node with a default width of 18 and height of 27 world units. Read its one-based `page` and `pdf_view` in board state. Older nodes without `pdf_view` use `page` mode. Set both fields together to open continuous scrolling at a particular page. Scrolling alone updates only the local indicator. Explicit jumps and view switches save the page. Page changes use board undo and never modify the source. Each node can reference a different page. The viewer displays the last page if the requested page exceeds the document length, leaving the stored request unchanged. Password-protected documents have no preview.
 
 ```sh
 chalkboard nodes add --board research --file report.pdf --json

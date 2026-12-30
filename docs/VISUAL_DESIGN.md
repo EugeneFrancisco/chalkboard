@@ -40,6 +40,10 @@ Image selections expose Crop. Collapse remains available for eligible file-nodes
 
 Place slightly slim solid arrows pointing left (undo) and right (redo) at the upper left; avoid curved arrows and a surrounding floating window. They are visible only in board focus and operate only on board history.
 
+## Excel worksheet tabs
+
+Size one pale green rounded bar to the sheet names at the bottom left of the workbook. A single sheet uses just that background. With multiple sheets, give only the selected name a slightly darker green rounded highlight. Let the bar scroll horizontally when the names exceed the available width.
+
 ## Typography
 
 Use **Helvetica**, then Arial and the system sans-serif fallback on platforms

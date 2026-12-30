@@ -10,7 +10,7 @@ A future adapter contract should report rendering, editing, expansion, resize, a
 
 ## PDF documents
 
-A PDF node starts with one read-only page fitted to the window width. Right-click to switch between page view and continuous scroll view. The fixed header tracks the visible page and provides previous, next and direct page navigation. Double-click the current number to select it, enter a page and press Enter. Explicit jumps and view changes are undoable board edits, independent across instances. Scrolling stays local to avoid recording each passing page in board history. Switching views carries the visible page across. Resizing, collapsing and removing a node leave the source unchanged.
+A PDF node starts with one read-only page fitted to the window width. The default 18 × 27 window fits a full portrait A4 or US Letter page and the header without scrolling. A single page is vertically centered when there is room. Right-click to switch between page view and continuous scroll view. The fixed header tracks the visible page and provides previous, next and direct page navigation. Double-click the current number to select it, enter a page and press Enter. Explicit jumps and view changes are undoable board edits, independent across instances. Scrolling stays local to avoid recording each passing page in board history. Switching views carries the visible page across. Resizing, collapsing and removing a node leave the source unchanged.
 
 ## Word documents
 
