@@ -23,6 +23,18 @@ All agents should start with [docs/DESIGN.md](docs/DESIGN.md), then read only th
 | Testing agents | [TESTING.md](docs/TESTING.md) | The domain document for the feature under test; [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) for unresolved expectations |
 | Planning and design agents | [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | The affected domain documents |
 
+## Opening the agent testing harness
+
+When asked to open the [agent integration harness](tests/README.md#interactive-agent-harness), include an authenticated Cloudflare link by default unless the user requests local-only access. Run this from the checkout root in a persistent background session and leave it running.
+
+```sh
+python3 tests/agent_harness/serve.py --port 0 --tunnel
+```
+
+Wait for the harness to verify the tunnel and print its HTTPS login URL. Confirm the requested fixture appears as `Ready` in the authenticated `/status` response. The humanoid tab is `humanoid-walking`. Each launch creates fresh disposable copies, so reuse a live session for follow-ups when possible.
+
+Give the user the complete clickable HTTPS login URL, including its token. Keep it private because anyone with the link can run prompts on the user's account. Keep logs private and outside the checkout. If Cloudflare fails, follow [preview troubleshooting](docs/REMOTE_PREVIEWS.md#troubleshooting) and provide SSH forwarding as a fallback.
+
 ## Quick Chalkboards in fake directories
 
 When the user asks for a Chalkboard in a fake directory, test desktop, or fixture, use [tests/fixtures/](tests/fixtures/). Run `python3 tests/workspace.py` from the checkout root to list templates. Use the requested template, choose one matching the feature from [the test guide](tests/README.md), or default to `demo` for a mixed desktop.
