@@ -306,8 +306,11 @@
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M5 3L21 12L5 21Z"/>
-      <path d="M5 3H10V21H5Z M14 3H19V21H14Z"/>
+      <path d="M6.75 4.75L19.25 12L6.75 19.25Z" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/>
+      <g>
+        <rect x="5" y="3" width="5" height="18" rx="1.75"/>
+        <rect x="14" y="3" width="5" height="18" rx="1.75"/>
+      </g>
     </svg>`;
     const icon = toggle.firstElementChild;
     function syncButton() {
