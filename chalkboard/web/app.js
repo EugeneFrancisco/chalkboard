@@ -53,8 +53,9 @@
   const makeID = prefix => prefix + crypto.randomUUID().replaceAll('-','');
   function fileSpec(entry,point) {
     const name=entry.name || String(entry.path).split(/[\\/]/).pop(),directory=!!entry.directory;
-    const type=directory?'folder':/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|webp|bmp)$/i.test(name)?'image':/\.(mp4|m4v|mov|webm)$/i.test(name)?'video':'file';
-    const kind=type!=='file'?type:officeKind(name)||(textExtensions.test(name)?'text':'file');
+    const kind=entry.kind||(directory?'folder':/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|webp|bmp)$/i.test(name)?'image':
+      /\.(mp4|m4v|mov|webm)$/i.test(name)?'video':officeKind(name)||(textExtensions.test(name)?'text':'file'));
+    const type=['folder','pdf','image','video'].includes(kind)?kind:'file';
     return {id:makeID('node_'),type,x:point.x,y:point.y,width:type==='video'?16:10,height:type==='video'?9:directory||kind==='file'?2:8,
       ...(type==='pdf'?{width:18,height:24,page:1,pdf_view:'page'}:{}),
       font_size:24,font_family:'Helvetica',color:Design.colors.ink,fill:'transparent',stroke_width:2,
@@ -223,7 +224,7 @@
   function isTextPreview(node) {
     return node.type==='file'&&!node.collapsed&&!sourceMissing(node)&&isPreview(node);
   }
-  function canExpand(node) { return !!node.collapsed && (node.expandable === true || node.type === 'image' || (node.type === 'file' && (node.source?.kind==='pdf'||isPreview(node)||officeKind(node.source?.name)))); }
+  function canExpand(node) { return node.collapsed && node.expandable === true; }
   function styleNode(element, node) {
     element.style.left = `${node.x * UNIT}px`; element.style.top = `${node.y * UNIT}px`;
     element.style.width = `${node.width * UNIT}px`; element.style.height = `${node.height * UNIT}px`;

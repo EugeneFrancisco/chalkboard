@@ -6,6 +6,10 @@ The first prototype delivers the real CLI and a local browser canvas. It uses Py
 
 The globally installed package or this repository's development launcher supplies the executable code and web assets. The per-directory `.chalkboard/` folder currently holds state, metadata, and the installed client guide at `.chalkboard/AGENTS.md`. Initialization creates or refreshes that guide from the packaged [source](../chalkboard/AGENTS.md). A self-contained program bundle inside `.chalkboard/` remains a packaging task. See the root [README](../README.md) for running through SSH from a Mac.
 
+`chalkboard init` creates `.chalkboard/.gitignore` with `*` if missing, even outside a Git repository. The rule covers the ignore file itself and all untracked workspace state. Chalkboard preserves existing ignore files and never modifies the Git index. In initialized workspaces, `view` and `new` run the same maintenance, including guide refresh, before opening or creating the board.
+
+Storage version 2 keeps canonical local targets relative to the workspace and external targets absolute. The source ID table preserves shared identities across moves, boards, and history. Clients receive absolute paths resolved from the current root. The version 1 upgrade holds a SQLite write lock, saves a consistent backup in `.chalkboard/state-v1-*.sqlite3`, and converts boards and both history stacks in one transaction without changing board revisions. Run it before relocating the workspace. An absolute path outside the current root cannot be distinguished from an intentional external reference. Version 1 remains readable for inspection and stopping old previews. Stop old viewers before upgrading.
+
 ## Implemented domain decisions
 
 - See the [client guide](../chalkboard/AGENTS.md) for board lifecycle, node semantics, API calls, preview limits, and snapshot formats.

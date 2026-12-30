@@ -2,12 +2,15 @@
 
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from chalkboard.store import ChalkboardError, Store
+from chalkboard.store import ChalkboardError, Store, TEXT_SUFFIXES
 
 
 PNG = base64.b64decode(
@@ -297,6 +300,86 @@ class StoreTests(unittest.TestCase):
         for state_file in (self.root / '.chalkboard').rglob('*'):
             if state_file.is_file():
                 self.assertNotIn(original, state_file.read_bytes(), str(state_file))
+
+    def test_move_workspace_keeps_local_sources_and_external_targets_distinct(self):
+        original = self.root / 'original'
+        (original / 'nested').mkdir(parents=True)
+        source = original / 'nested' / 'notes.md'
+        source.write_text('local')
+        external = self.root / 'external.md'
+        external.write_text('external')
+        store = Store(original)
+        store.init()
+        store.create_board('board')
+        before = store.command('board', {'op': 'batch', 'commands': [
+            {'op': 'add', 'node': {'file': str(path)}} for path in (source, 'nested', external)
+        ]})
+        store.command('board', {'op': 'undo'})
+        moved = original.rename(self.root / 'moved')
+        store = Store(moved)
+        after = store.command('board', {'op': 'redo'})
+        local, folder, outside = [n['source'] for n in after['nodes']]
+        self.assertEqual(Path(local['path']), (moved / 'nested/notes.md').resolve())
+        self.assertEqual(Path(folder['path']), (moved / 'nested').resolve())
+        self.assertEqual(Path(outside['path']), external.resolve())
+        self.assertEqual(local['id'], before['nodes'][0]['source']['id'])
+        duplicate = store.command('board', {'op': 'add', 'node': {'file': 'nested/notes.md'}})
+        self.assertEqual(duplicate['nodes'][-1]['source'], local)
+
+    def test_v1_migration_preserves_ids_history_and_backup(self):
+        root = self.root / 'old'
+        root.mkdir()
+        store = Store(root)
+        store.directory.mkdir()
+        file = root / 'notes.txt'
+        file.write_text('before move')
+        # The same absolute reference can appear in both history stacks.
+        source = {'id': 'source_old', 'name': file.name, 'path': str(file.resolve())}
+        def state(x):
+            return {'description': '', 'nodes': [{'id': 'node_old', 'type': 'file', 'x': x,
+                                                  'source': source, 'collapsed': False, 'expandable': True}]}
+        board = dict(state(2), id='board_old', name='old', revision=4, created_at='a', updated_at='b')
+        with closing(sqlite3.connect(store.db_path)) as db, db:
+            db.execute('PRAGMA user_version = 1')
+            db.execute('CREATE TABLE boards (name TEXT PRIMARY KEY, state TEXT, undo TEXT, redo TEXT)')
+            db.execute('INSERT INTO boards VALUES (?,?,?,?)', ('old', json.dumps(board),
+                       json.dumps([state(1)]), json.dumps([state(3)])))
+        with patch.object(store, '_upgrade_v1', side_effect=OSError('interrupted')):
+            with self.assertRaises(OSError):
+                store.init()
+        self.assertEqual(store.get_board('old')['revision'], 4)
+        store.init()
+        backups = list(store.directory.glob('state-v1-*.sqlite3'))
+        self.assertEqual(len(backups), 2)
+        with closing(sqlite3.connect(backups[0])) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 1)
+            self.assertEqual(json.loads(db.execute('SELECT state FROM boards').fetchone()[0]), board)
+        moved = root.rename(self.root / 'new')
+        store = Store(moved)
+        store.init()
+        self.assertEqual(len(list(store.directory.glob('state-v1-*.sqlite3'))), 2)
+        self.assertEqual(store.get_board('old')['revision'], 4)
+        for op, x in [('redo', 3), ('undo', 2), ('undo', 1)]:
+            node = store.command('old', {'op': op})['nodes'][0]
+            self.assertEqual(node['x'], x)
+            self.assertEqual(node['source']['path'], str((moved / file.name).resolve()))
+        added = store.command('old', {'op': 'add', 'node': {'file': file.name}})
+        self.assertEqual(added['nodes'][-1]['source']['id'], source['id'])
+
+    def test_existing_card_gains_preview_without_layout_or_revision_change(self):
+        path = self.root / 'data.newformat'
+        path.write_text('preview')
+        old = self.command({'op': 'add', 'node': {'file': path.name, 'x': 8, 'y': 9}})
+        card = old['nodes'][0]
+        self.assertFalse(card['expandable'])
+        with patch('chalkboard.store.TEXT_SUFFIXES', TEXT_SUFFIXES | {'.newformat'}):
+            reopened = Store(self.root).get_board('demo')
+            self.assertEqual(reopened['revision'], old['revision'])
+            self.assertEqual(reopened['nodes'], [dict(card, expandable=True)])
+            expanded = self.command({'op': 'expand', 'ids': [card['id']]})['nodes'][0]
+            self.assertFalse(expanded['collapsed'])
+            self.assertEqual(self.center(expanded), self.center(card))
+            self.assertEqual(self.command({'op': 'undo'})['nodes'], reopened['nodes'])
 
     def test_external_source_reference_and_missing_add(self):
         with tempfile.TemporaryDirectory() as external:

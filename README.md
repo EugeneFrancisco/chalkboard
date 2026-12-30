@@ -56,6 +56,8 @@ chalkboard init
 chalkboard new research --no-browser
 ```
 
+`chalkboard init` creates `.chalkboard/.gitignore` with a single `*` rule so Git ignores local boards, history, and preview credentials. Run it again in an older workspace to add the rule without resetting your boards. It leaves existing ignore files alone. Files Git already tracks stay tracked.
+
 `new` creates a named board and starts its server. Use `--no-open` to create without starting a server. To resume later, use `chalkboard view research --no-browser`. `chalkboard ls` lists boards.
 
 ## Using the canvas
@@ -76,9 +78,26 @@ chalkboard new research --no-browser
 
 Use T then click the canvas to type; choose a shape tool then drag its bounds. Contextual font, independent font/border/fill colors, alignment, and image cropping expand the same top toolbar. Right click to adjust layer order. Two-finger scrolling pans the board when the preview fits in the direction of the gesture. Drag a preview's body or header to move the node. Crop images directly on the board. Files and folders can be dragged from either folder window onto the canvas. Use the × in the window header to close it. File picker paths refer to the machine running the server. Browser drag and drop of files from your Mac cannot provide a Linux source path; use the picker or CLI instead.
 
+## Updating and moving a workspace
+
+For an editable install, stop any running viewers, pull the changes in your Chalkboard checkout, then start a fresh viewer from the project. For example, if you installed from `~/chalkboard` and have a board named `research`, run these commands from the project.
+
+```sh
+git -C ~/chalkboard pull --ff-only
+chalkboard view research
+```
+
+Stop a foreground viewer with Ctrl+C or a background viewer with `chalkboard preview stop --board research` before updating. A browser reload alone leaves the old server running.
+
+`view` and `new` refresh the workspace automatically. To upgrade without starting a viewer, run `chalkboard init`. The first upgrade from storage version 1 backs up the database to `.chalkboard/state-v1-*.sqlite3` and converts workspace paths in all boards and undo/redo history. Older installations cannot open the upgraded database.
+
+**Upgrade in the original location before moving a project.** Move the entire directory, including the hidden `.chalkboard/` folder. References inside it follow the workspace. External sources keep their absolute paths. Moving or renaming individual files still requires adding a new reference.
+
+After an update adds a preview for an existing file card, right-click the card and choose **Expand node**. Its layout stays unchanged until you expand it.
+
 ## Agent commands
 
-Run `chalkboard init` to install or refresh the [client guide](chalkboard/AGENTS.md). From the workspace root, ask the agent to read `.chalkboard/AGENTS.md` for shell examples and the CLI and HTTP reference.
+`chalkboard init`, `view`, and `new` refresh the [client guide](chalkboard/AGENTS.md) and the Claude, Gemini, and Copilot instructions inside `.chalkboard/`. Your project's own instructions stay untouched. From the workspace root, ask the agent to read `.chalkboard/AGENTS.md` for shell examples and the CLI and HTTP reference.
 
 ## What works and what comes next
 

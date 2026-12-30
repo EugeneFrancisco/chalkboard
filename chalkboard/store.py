@@ -8,7 +8,7 @@ contents are never stored here and no operation writes to a referenced source.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 import json
@@ -32,13 +32,14 @@ class ChalkboardError(Exception):
 
 
 VIDEO_TYPES = {".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+               ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp"}
 TEXT_SUFFIXES = {".txt", ".md", ".rst", ".csv", ".tsv", ".json", ".jsonl",
                  ".yaml", ".yml", ".toml", ".ini", ".cfg", ".log", ".py",
                  ".js", ".ts", ".jsx", ".tsx", ".css", ".html", ".xml",
                  ".sh", ".c", ".h", ".cpp", ".rs", ".go", ".sql"}
 TEXT_NAMES = {"Dockerfile", "Makefile", "LICENSE", ".gitignore", ".env.example"}
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 HISTORY_LIMIT = 100
 MAX_NODES = 10000
 MAX_TEXT = 100000
@@ -47,6 +48,37 @@ MIN_DIMENSION = 0.01
 MAX_DIMENSION = 100000
 COLLAPSED_WIDTH = 10
 COLLAPSED_HEIGHT = 2
+
+
+def preview_kind(path):
+    """Classify a regular file for both new nodes and previously saved cards."""
+    suffix = path.suffix.lower()
+    if suffix == ".pdf":
+        return "pdf"
+    if suffix in VIDEO_TYPES:
+        return "video"
+    if suffix in IMAGE_TYPES:
+        return "image"
+    if suffix in TEXT_SUFFIXES or path.name in TEXT_NAMES:
+        return "text"
+    return OFFICE_SUFFIXES.get(suffix, "file")
+
+
+def _source_type(path, folder):
+    preview = "folder" if folder else preview_kind(path)
+    node_type = preview if preview in ("folder", "image", "video", "pdf") else "file"
+    return node_type, preview not in ("file", "folder")
+
+
+def _refresh_source_type(node):
+    """Upgrade generic cards in place, leaving geometry and collapse state alone."""
+    kind, expandable = _source_type(Path(node["source"]["path"]), node["type"] == "folder")
+    if node["type"] == "file" and kind != "file":
+        node["type"] = kind
+        if kind == "pdf":
+            node.setdefault("page", 1)
+            node.setdefault("pdf_view", "page")
+    return expandable
 
 
 def _now():
@@ -181,32 +213,75 @@ class Store:
         self.db_path = self.directory / "state.sqlite3"
 
     @contextmanager
-    def _connection(self):
+    def _connection(self, *, write=False):
         if not self.db_path.is_file():
             _error("NOT_INITIALIZED", "Run chalkboard init in this directory first.", 404)
         conn = sqlite3.connect(self.db_path, timeout=15)
         conn.row_factory = sqlite3.Row
         try:
-            if conn.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            if version == 1 and write:
+                _error("SCHEMA_VERSION", "Run chalkboard init or chalkboard view to upgrade this workspace.", 409)
+            if version not in (1, SCHEMA_VERSION):
                 _error("SCHEMA_VERSION", "This board bundle uses an unsupported storage version.", 409)
             yield conn
         finally:
             conn.close()
 
+    def _stored_path(self, path):
+        return str(path.relative_to(self.root) if path.is_relative_to(self.root) else path)
+
+    def _backup_v1(self):
+        # The caller holds the write lock. Back up from a separate reader so
+        # SQLite includes committed WAL pages without copying live DB files.
+        with tempfile.NamedTemporaryFile(dir=self.directory, prefix="state-v1-", suffix=".sqlite3",
+                                         delete=False) as backup:
+            backup_path = backup.name
+        with closing(sqlite3.connect(self.db_path)) as reader, closing(sqlite3.connect(backup_path)) as target:
+            reader.backup(target)
+
+    def _upgrade_v1(self, conn):
+        for (name,) in conn.execute("SELECT name FROM boards").fetchall():
+            row = self._row(conn, name)
+            board, undo, redo = (json.loads(row[key]) for key in ("state", "undo", "redo"))
+            for state in (board, *undo, *redo):
+                for node in state["nodes"]:
+                    source = node.get("source")
+                    if source:
+                        node.pop("expandable", None)
+                        source["path"] = self._stored_path(Path(source["path"]))
+                        conn.execute("INSERT OR IGNORE INTO source_ids VALUES (?, ?)",
+                                     (source["path"], source["id"]))
+            conn.execute("UPDATE boards SET state=?,undo=?,redo=? WHERE name=?",
+                         (_json(board), _json(undo), _json(redo), name))
+
     def init(self):
         if not self.root.is_dir():
             _error("INVALID_DIRECTORY", "The working directory does not exist.", 404)
         self.directory.mkdir(mode=0o700, exist_ok=True)
-        conn = sqlite3.connect(self.db_path, timeout=15)
+        # Keep workspace state local even if the user initializes Git later.
+        ignore = self.directory / ".gitignore"
         try:
+            with ignore.open("x", encoding="utf-8") as stream:
+                stream.write("*\n")
+        except FileExistsError:
+            # Preserve any workspace-specific ignore rules.
+            if ignore.is_symlink() or not ignore.is_file():
+                raise
+        with closing(sqlite3.connect(self.db_path, timeout=15)) as conn, conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("BEGIN IMMEDIATE")
             version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, SCHEMA_VERSION):
+            if version not in (0, 1, SCHEMA_VERSION):
                 _error("SCHEMA_VERSION", "This board bundle uses an unsupported storage version.", 409)
-            with conn:
+            if version == 1:
+                self._backup_v1()
+            if version < SCHEMA_VERSION:
                 conn.execute("CREATE TABLE IF NOT EXISTS boards (name TEXT PRIMARY KEY, state TEXT NOT NULL, undo TEXT NOT NULL DEFAULT '[]', redo TEXT NOT NULL DEFAULT '[]')")
+                conn.execute("CREATE TABLE source_ids (path TEXT PRIMARY KEY, id TEXT NOT NULL)")
+                if version == 1:
+                    self._upgrade_v1(conn)
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-        finally:
-            conn.close()
         _atomic_text(self.directory / "AGENTS.md", Path(__file__).with_name("AGENTS.md").read_text(encoding="utf-8"))
         for filename, guide_path in (
             ("CLAUDE.md", "AGENTS.md"),
@@ -245,7 +320,7 @@ class Store:
                  "description": "", "created_at": timestamp, "updated_at": timestamp,
                  "revision": 0, "nodes": []}
         try:
-            with self._connection() as conn, conn:
+            with self._connection(write=True) as conn, conn:
                 conn.execute("INSERT INTO boards(name,state) VALUES (?,?)", (name, _json(board)))
         except sqlite3.IntegrityError:
             _error("BOARD_EXISTS", f"A board named {name!r} already exists.", 409)
@@ -267,7 +342,7 @@ class Store:
         return self._board_view(board, json.loads(row["undo"]), json.loads(row["redo"]))
 
     def command(self, name, command, expected_revision=None):
-        with self._connection() as conn:
+        with self._connection(write=True) as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 row = self._row(conn, name)
@@ -288,7 +363,7 @@ class Store:
                         board.update(source.pop())
                         del target[:-HISTORY_LIMIT]
                 else:
-                    self._apply(board, command)
+                    self._apply(conn, board, command)
                     if self._content(board) != before:
                         undo.append(before)
                         del undo[:-HISTORY_LIMIT]
@@ -304,10 +379,15 @@ class Store:
         self._project_metadata(board)
         return self._board_view(board, undo, redo)
 
-    @staticmethod
-    def _board_view(board, undo, redo):
+    def _board_view(self, board, undo, redo):
         # Older boards and their undo history can still carry retired fields.
         for node in board["nodes"]:
+            if source := node.get("source"):
+                path = self.root / source["path"]
+                source.update(path=str(path), name=path.name)
+                node["expandable"] = _refresh_source_type(node)
+            else:
+                node["expandable"] = False
             node.pop("lock_scale", None)
             if "expanded" in node:
                 node["expanded"].pop("font_size", None)
@@ -328,7 +408,7 @@ class Store:
                 _error("NODE_NOT_FOUND", f"Node {identifier!r} does not exist.", 404)
         return [index[identifier] for identifier in ids]
 
-    def _apply(self, board, command, depth=0):
+    def _apply(self, conn, board, command, depth=0):
         if depth > 1:
             _error("INVALID_COMMAND", "Nested batches are not supported.")
         if not isinstance(command, dict):
@@ -342,12 +422,12 @@ class Store:
             for child in commands:
                 if not isinstance(child, dict) or child.get("op") in ("batch", "undo", "redo"):
                     _error("INVALID_COMMAND", "Batches cannot contain batch, undo, or redo commands.")
-                self._apply(board, child, depth + 1)
+                self._apply(conn, board, child, depth + 1)
         elif op == "add":
             _fields(command, {"op", "node"}, "command")
             if len(board["nodes"]) >= MAX_NODES:
                 _error("NODE_LIMIT", f"Boards support at most {MAX_NODES} nodes.")
-            node = self._new_node(command.get("node"))
+            node = self._new_node(conn, command.get("node"))
             if any(existing["id"] == node["id"] for existing in board["nodes"]):
                 _error("NODE_EXISTS", "A node with this ID already exists on the board.", 409)
             board["nodes"].append(node)
@@ -393,15 +473,11 @@ class Store:
                 for node in eligible:
                     self._collapse(node)
             else:
-                eligible = [node for node in nodes if node["collapsed"] and (
-                    node.get("expandable") or self._document_file(node)
-                )]
+                eligible = [node for node in nodes if node["collapsed"] and node.get("source")
+                            and _refresh_source_type(node)]
                 if not eligible:
                     _error("UNSUPPORTED_ACTION", "No selected nodes can be expanded.")
                 for node in eligible:
-                    if node["type"] == "file" and Path(node["source"]["path"]).suffix.lower() == ".pdf":
-                        node.update(type="pdf", page=1, pdf_view="page")
-                    node["expandable"] = True
                     self._expand(node)
         elif op == "reorder":
             _fields(command, {"op", "ids", "direction"}, "command")
@@ -440,7 +516,7 @@ class Store:
             if counts.get(node.get("group_id"), 0) < 2:
                 node.pop("group_id", None)
 
-    def _new_node(self, spec):
+    def _new_node(self, conn, spec):
         allowed = {"pdf_view", "page", "graph", "id", "type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
         _fields(spec, allowed, "node")
         spec = deepcopy(spec)
@@ -471,23 +547,11 @@ class Store:
                     _error("INVALID_SOURCE", "Only regular files and folders can be referenced.")
             except (OSError, RuntimeError) as exc:
                 _error("SOURCE_NOT_FOUND", f"The source could not be opened: {path}.", 404)
-            suffix = source_path.suffix.lower()
-            if source_path.is_dir():
-                kind = "folder"
-            elif suffix == ".pdf":
-                kind = "pdf"
-            elif suffix in VIDEO_TYPES:
-                kind = "video"
-            elif suffix in IMAGE_SUFFIXES:
-                kind = "image"
-            else:
-                kind = "file"
-            expandable = kind in ("image", "video", "pdf") or (kind == "file" and (
-                suffix in TEXT_SUFFIXES or suffix in OFFICE_SUFFIXES or
-                source_path.name in TEXT_NAMES
-            ))
-            source = {"id": "source_" + uuid.uuid5(uuid.NAMESPACE_URL, str(source_path)).hex,
-                      "path": str(source_path), "name": source_path.name}
+            kind, expandable = _source_type(source_path, source_path.is_dir())
+            path = self._stored_path(source_path)
+            conn.execute("INSERT OR IGNORE INTO source_ids VALUES (?, ?)", (path, "source_" + uuid.uuid4().hex))
+            source_id = conn.execute("SELECT id FROM source_ids WHERE path=?", (path,)).fetchone()[0]
+            source = {"id": source_id, "path": path, "name": source_path.name}
         else:
             kind = spec.get("type", "text")
             if kind not in ("text", "shape", "graph"):
@@ -499,7 +563,7 @@ class Store:
                 "height": 9 if kind == "video" else 2 if kind == "text" else 5 if kind == "shape" else 8,
                 "font_size": 24, "font_family": "Helvetica", "color": "#292d2a",
                 "fill": "transparent", "stroke_width": 2,
-                "collapsed": bool(source and not expandable), "expandable": expandable}
+                "collapsed": bool(source and not expandable)}
         if kind in ("text", "shape"):
             node["text"] = ""
             node["font_color"] = "#292d2a"
@@ -520,10 +584,6 @@ class Store:
             node.update(width=COLLAPSED_WIDTH, height=COLLAPSED_HEIGHT)
         self._update(node, spec, creating=True)
         return node
-
-    @staticmethod
-    def _document_file(node):
-        return node["type"] == "file" and Path(node["source"]["path"]).suffix.lower() in (*OFFICE_SUFFIXES, ".pdf")
 
     def _update(self, node, changes, creating=False):
         allowed = {"pdf_view", "page", "graph", "x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}

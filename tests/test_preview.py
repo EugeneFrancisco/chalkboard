@@ -40,8 +40,14 @@ class PreviewTests(unittest.TestCase):
         return json.loads(result.stdout)['data']
 
     def test_background_survives_launcher_and_reuses_healthy_preview(self):
+        guide = self.store.directory / 'AGENTS.md'
+        guide.write_text('stale')
+        entry = self.store.directory / 'CLAUDE.md'
+        entry.unlink()
         started = self.cli('view', 'demo', '--background', '--port', '0', '--no-browser')
         self.assertTrue(started['running'])
+        self.assertEqual(guide.read_bytes(), (REPO / 'chalkboard/AGENTS.md').read_bytes())
+        self.assertIn('@AGENTS.md', entry.read_text())
         # The subprocess above has fully exited; these calls use new CLI processes.
         current = self.cli('preview', 'status', '--board', 'demo')
         self.assertTrue(current['running'])

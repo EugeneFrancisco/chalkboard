@@ -52,6 +52,8 @@ Reveal the same integrated text controls for shapes. Entering edit mode preserve
 
 Unsupported files appear as collapsed filename/icon nodes. They may be resized as permitted for collapsed nodes, but have no `Expand Node` action and no file editor.
 
+The installed preview rules determine expandability for new and saved cards, including cards restored by undo or redo. When support arrives, the original card gains the Expand action on reopening. Recognition alone preserves its identity, geometry, group, collapse state, and board revision. Expanding it is a normal undoable board edit.
+
 When a referenced file is deleted or cannot be found, display a light gray square with the message `{Filename} can’t be found.` Keep the node's identity and reference state so tracking or future relinking can recover it. Exact relinking and restoration UX are open.
 
 ## Deferred adapters

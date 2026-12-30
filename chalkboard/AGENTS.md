@@ -17,7 +17,11 @@ The browser and your commands edit the same board. Use the CLI from a shell tool
 
 Run the examples from the workspace root. From elsewhere, put `-C /path/to/workspace` immediately after `chalkboard`. Point it at the parent of `.chalkboard/`.
 
-For a new workspace, run `chalkboard init --json` once. It creates `.chalkboard/` with no default board. Then list the boards.
+For a new workspace, run `chalkboard init --json` once. It creates `.chalkboard/` with no default board and returns `root`, `directory`, and `schema_version`. Repeating it preserves existing boards. In initialized workspaces, `init`, `view`, and `new` refresh the generated guides and create `.chalkboard/.gitignore` with a single `*` rule if missing. Existing ignore files and Git tracking stay unchanged.
+
+Before moving a version 1 workspace, stop old viewers and run `chalkboard init --json` in its original location. This saves a database backup and upgrades all boards and history to version 2. `view` and `new` also perform this upgrade. If a board edit returns `SCHEMA_VERSION` for version 1, run `init` first. Older clients cannot open an upgraded workspace.
+
+List the boards with this command.
 
 ```sh
 chalkboard ls --json
@@ -89,11 +93,18 @@ A node’s `(x, y)` is its **top-left corner**. X increases to the right and Y i
 
 Collapse creates a 10 × 2 source card. Expand restores saved dimensions around its current center. Shrinking an expanded source below one unit on either axis triggers collapse, except when reframing a crop.
 
+After a program update, check the current snapshot even if the board revision is unchanged. A previously unsupported card can gain `expandable: true` while remaining collapsed. Use its existing ID to expand it.
+
+```sh
+chalkboard snapshot --board research --json
+chalkboard nodes expand --board research --id NODE_ID --json
+```
+
 ## Edit individual nodes
 
 Use `nodes add` with one of `--file PATH`, `--text TEXT` or `--shape SHAPE [--label TEXT]`. Optional flags include `--x`, `--y`, `--width`, `--height`, `--font-size` and `--color`.
 
-A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Explicit absolute paths can reference external sources. Chalkboard stores resolved paths, so moved files need a new reference. For a graph, use [a JSON command](#graph-nodes).
+A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Chalkboard resolves symlinks when adding a source. Targets inside the workspace follow it when the entire directory moves, even if added by absolute path. External targets keep absolute paths. Returned `source.path` is always absolute. A replacement symlink at the saved target appears missing. Moving an individual file requires a new reference. For a graph, use [a JSON command](#graph-nodes).
 
 Add a shape, then substitute its returned `data.node.id` for `NODE_ID` in the edits you want to make.
 
@@ -249,7 +260,7 @@ URL-encode query values. HTTP returns successful JSON results directly, without 
 | `GET /api/boards` | List board metadata |
 | `GET /api/board?board=NAME` | Full board and source availability |
 | `POST /api/command?board=NAME` | Shared command object as JSON, returning the full board |
-| `GET /api/files?path=PATH` | Workspace directory entries and breadcrumbs. An omitted path selects the workspace root |
+| `GET /api/files?path=PATH` | Workspace entries with `name`, `path`, `directory`, and preview `kind`, plus breadcrumbs. An omitted path selects the workspace root |
 | `GET /api/source-info?board=NAME&id=NODE_ID` | Source metadata and preview availability |
 | `GET /api/source?board=NAME&id=NODE_ID` | Source preview by committed node ID, including video byte ranges |
 | `GET /api/file-preview?path=PATH` | Read-only preview before adding a node |
@@ -301,4 +312,4 @@ Both versions must fit in 1 MiB of UTF-8 with uniform LF or CRLF endings. Saves 
 
 ## Load this guide in future sessions
 
-From the workspace root, explicitly load `.chalkboard/AGENTS.md` or reference it in your workspace instructions. Client discovery varies. `chalkboard init` refreshes this guide and its entry files inside `.chalkboard/` (`CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`).
+From the workspace root, explicitly load `.chalkboard/AGENTS.md` or reference it in your workspace instructions. Client discovery varies. `chalkboard init`, `view`, and `new` refresh this guide and its entry files inside `.chalkboard/` (`CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`).

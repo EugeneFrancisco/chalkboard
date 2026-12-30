@@ -18,11 +18,10 @@ import secrets
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from .office import MAX_PACKAGE_BYTES, OFFICE_SUFFIXES, OfficePreviewError, read_preview
-from .store import ChalkboardError, Store, VIDEO_TYPES, TEXT_SUFFIXES, TEXT_NAMES
+from .store import ChalkboardError, Store, VIDEO_TYPES, IMAGE_TYPES, preview_kind
 from .tunnel import validate_public_origin
 
 WEB = Path(__file__).parent / 'web'
-IMAGE_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp'}
 MARKDOWN_LIMIT = 1024 * 1024
 MARKDOWN_LOCK = threading.Lock()
 MAX_BODY = 2 * 1024 * 1024
@@ -35,16 +34,15 @@ def source_info(node):
     path = Path(source['path'])
     info = {**source, 'exists': False, 'kind': 'file', 'size': 0, 'version': 'missing'}
     try:
+        # A replacement symlink must not redirect a canonical node reference.
+        if 'id' in source and path.resolve(strict=True) != path:
+            return info
         status = path.stat()
         info.update(exists=True, size=status.st_size, modified=status.st_mtime,
                     version=f'{status.st_mtime_ns}-{status.st_size}-{status.st_ino}')
         info['kind'] = ('folder' if stat.S_ISDIR(status.st_mode) else 'special' if not stat.S_ISREG(status.st_mode) else
-                        'pdf' if path.suffix.lower() == '.pdf' else
-                        'video' if path.suffix.lower() in VIDEO_TYPES else
-                        'image' if path.suffix.lower() in IMAGE_TYPES else
-                        'text' if (path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES) else
-                        OFFICE_SUFFIXES.get(path.suffix.lower(), 'file'))
-    except (OSError, ValueError):
+                        preview_kind(path))
+    except (OSError, ValueError, RuntimeError):
         pass
     return info
 
@@ -394,7 +392,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
                         continue
                     try:
                         if child.resolve().is_relative_to(root):
-                            entries.append({'name': child.name, 'path': str(child), 'directory': child.is_dir()})
+                            is_dir = child.is_dir()
+                            entries.append({'name': child.name, 'path': str(child), 'directory': is_dir,
+                                            'kind': 'folder' if is_dir else preview_kind(child)})
                     except (OSError, RuntimeError):
                         continue
                 entries.sort(key=lambda item: (not item['directory'], item['name'].casefold()))

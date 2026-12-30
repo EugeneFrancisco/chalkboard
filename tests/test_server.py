@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from urllib.parse import quote, urlsplit
 
 from chalkboard.server import ViewerServer
@@ -560,6 +561,37 @@ class ServerTests(unittest.TestCase):
             status, _, denied = self.request(path='/api/files?path=' + quote(str(link)))
             self.assertEqual(status, 403)
             self.assertEqual(denied['error']['code'], 'OUTSIDE_WORKSPACE')
+
+    def test_new_image_support_reaches_picker_saved_card_and_preview(self):
+        path = self.root / 'photo.new'
+        path.write_bytes(b'image bytes')
+        card = self.store.command('demo', {'op': 'add', 'node': {'file': path.name}})['nodes'][0]
+        self.assertFalse(card['expandable'])
+        with patch.dict('chalkboard.store.IMAGE_TYPES', {'.new': 'image/png'}):
+            self.assertEqual(self.request(path='/api/files')[2]['entries'][0]['kind'], 'image')
+            node = self.request()[2]['nodes'][0]
+            self.assertTrue(node['collapsed'] and node['expandable'])
+            self.assertEqual(node['type'], 'image')
+            self.assertEqual(node['source']['kind'], 'image')
+            expanded = self.store.command('demo', {'op': 'expand', 'ids': [card['id']]})
+            self.assertEqual(expanded['nodes'][0]['type'], 'image')
+            status, headers, body = self.request(path='/api/source?id=' + card['id'])
+            self.assertEqual((status, headers['Content-Type'], body), (200, 'image/png', path.read_bytes()))
+
+    def test_replaced_workspace_path_cannot_redirect_node_preview(self):
+        with tempfile.TemporaryDirectory() as other:
+            source = self.root / 'note.txt'
+            source.write_text('local')
+            node = self.store.command('demo', {'op': 'add', 'node': {'file': source.name}})['nodes'][0]
+            external = Path(other) / 'note.txt'
+            external.write_text('outside')
+            source.unlink()
+            try:
+                source.symlink_to(external)
+            except OSError as error:
+                self.skipTest(str(error))
+            self.assertFalse(self.request()[2]['nodes'][0]['source']['exists'])
+            self.assertEqual(self.request(path='/api/source?id=' + node['id'])[0], 404)
 
     def test_files_picker_returns_paths_without_importing_file_data(self):
         nested = self.root / 'nested'

@@ -25,7 +25,7 @@ def parser():
         child = commands.add_parser(name, help=help_text)
         common(child)
         return child
-    add('init', 'Initialize the current directory')
+    add('init', 'Initialize the workspace or refresh its agent guides and add missing Git ignore rules')
     add('ls', 'List named boards')
     for name in ('new', 'view'):
         child = add(name, 'Create and open a board' if name == 'new' else 'Open a board in the local viewer')
@@ -114,6 +114,8 @@ def run(args):
             raise ChalkboardError('INVALID_OPTION', 'Use new --no-open --json for creation, or omit --json to start the viewer.')
         if not 0 <= args.port <= 65535:
             raise ChalkboardError('INVALID_PORT', 'Port must be between 0 and 65535.')
+        if store.db_path.is_file():
+            store.init()
         board = store.create_board(args.name) if args.action == 'new' else store.get_board(args.name)
         if args.action == 'new' and args.no_open:
             return board

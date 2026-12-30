@@ -4,6 +4,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,47 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.run_cli('nodes', 'list', '--board', 'demo'), [])
         error = self.run_cli('new', 'demo', '--no-open', expected=1)
         self.assertEqual(error['code'], 'BOARD_EXISTS')
+
+    @unittest.skipUnless(shutil.which('git'), 'Git is required to verify ignore behavior')
+    def test_init_keeps_workspace_state_out_of_git(self):
+        def git(*args):
+            return subprocess.check_output(['git', *args], cwd=self.root, text=True)
+
+        self.initialize()
+        bundle = self.root / '.chalkboard'
+        self.assertFalse((self.root / '.gitignore').exists())
+        (bundle / 'runtime').mkdir()
+        (bundle / 'runtime' / 'preview.json').write_text('test')
+        git('init', '-q')
+        (self.root / 'notes.md').write_text('project file')
+        git('add', '.')
+        self.assertEqual(git('ls-files').splitlines(), ['notes.md'])
+
+    def test_reinit_refreshes_generated_files_and_preserves_project_files(self):
+        project = self.root / '.gitignore'
+        project.write_text('build/\n')
+        (self.root / 'AGENTS.md').write_text('project instructions')
+        self.initialize()
+        self.run_cli('nodes', 'add', '--board', 'demo', '--text', 'Keep this')
+        before = self.run_cli('snapshot', '--board', 'demo')
+        bundle = self.root / '.chalkboard'
+        guides = [bundle / name for name in ('AGENTS.md', 'CLAUDE.md', 'GEMINI.md',
+                                             '.github/copilot-instructions.md')]
+        expected = {path: path.read_bytes() for path in guides}
+        for path in guides:
+            path.write_text('stale instructions')
+        ignore = bundle / '.gitignore'
+        ignore.unlink()
+        self.run_cli('init')
+        self.assertEqual(ignore.read_text(), '*\n')
+        for path in guides:
+            self.assertEqual(path.read_bytes(), expected[path], path)
+        ignore.write_text('*\n!shared.txt\n')
+        self.run_cli('init')
+        self.assertEqual(ignore.read_text(), '*\n!shared.txt\n')
+        self.assertEqual(project.read_text(), 'build/\n')
+        self.assertEqual((self.root / 'AGENTS.md').read_text(), 'project instructions')
+        self.assertEqual(self.run_cli('snapshot', '--board', 'demo'), before)
 
     def test_invalid_open_options_do_not_create_a_board(self):
         self.run_cli('init')
