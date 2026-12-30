@@ -394,11 +394,13 @@ class Store:
                     self._collapse(node)
             else:
                 eligible = [node for node in nodes if node["collapsed"] and (
-                    node.get("expandable") or self._office_file(node)
+                    node.get("expandable") or self._document_file(node)
                 )]
                 if not eligible:
                     _error("UNSUPPORTED_ACTION", "No selected nodes can be expanded.")
                 for node in eligible:
+                    if node["type"] == "file" and Path(node["source"]["path"]).suffix.lower() == ".pdf":
+                        node.update(type="pdf", page=1, pdf_view="page")
                     node["expandable"] = True
                     self._expand(node)
         elif op == "reorder":
@@ -439,7 +441,7 @@ class Store:
                 node.pop("group_id", None)
 
     def _new_node(self, spec):
-        allowed = {"graph", "id", "type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
+        allowed = {"pdf_view", "page", "graph", "id", "type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
         _fields(spec, allowed, "node")
         spec = deepcopy(spec)
         if "id" in spec:
@@ -472,13 +474,15 @@ class Store:
             suffix = source_path.suffix.lower()
             if source_path.is_dir():
                 kind = "folder"
+            elif suffix == ".pdf":
+                kind = "pdf"
             elif suffix in VIDEO_TYPES:
                 kind = "video"
             elif suffix in IMAGE_SUFFIXES:
                 kind = "image"
             else:
                 kind = "file"
-            expandable = kind in ("image", "video") or (kind == "file" and (
+            expandable = kind in ("image", "video", "pdf") or (kind == "file" and (
                 suffix in TEXT_SUFFIXES or suffix in OFFICE_SUFFIXES or
                 source_path.name in TEXT_NAMES
             ))
@@ -487,7 +491,7 @@ class Store:
         else:
             kind = spec.get("type", "text")
             if kind not in ("text", "shape", "graph"):
-                _error("INVALID_NODE", "File, image, video, and folder nodes require a file path.")
+                _error("INVALID_NODE", "File, image, PDF, video, and folder nodes require a file path.")
             expandable = False
         spec.pop("type", None)
         node = {"id": node_id, "type": kind, "x": 0, "y": 0,
@@ -502,6 +506,8 @@ class Store:
             node["border_color"] = "transparent" if kind == "text" else "#292d2a"
             node["horizontal_align"] = "left" if kind == "text" else "center"
             node["vertical_align"] = "top" if kind == "text" else "middle"
+        if kind == "pdf":
+            node.update(width=18, height=24, page=1, pdf_view="page")
         if kind == "graph":
             if "graph" not in spec:
                 _error("INVALID_GRAPH", "Supply a graph recipe.")
@@ -516,11 +522,11 @@ class Store:
         return node
 
     @staticmethod
-    def _office_file(node):
-        return node["type"] == "file" and Path(node["source"]["path"]).suffix.lower() in OFFICE_SUFFIXES
+    def _document_file(node):
+        return node["type"] == "file" and Path(node["source"]["path"]).suffix.lower() in (*OFFICE_SUFFIXES, ".pdf")
 
     def _update(self, node, changes, creating=False):
-        allowed = {"graph", "x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
+        allowed = {"pdf_view", "page", "graph", "x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
         _fields(changes, allowed, "changes")
         previous = deepcopy(node)
         for key, value in changes.items():
@@ -528,6 +534,12 @@ class Store:
                 _number(value, key, -MAX_COORD, MAX_COORD)
             elif key in ("width", "height"):
                 _number(value, key, MIN_DIMENSION, MAX_DIMENSION)
+            elif key == "pdf_view":
+                if node["type"] != "pdf" or value not in ("page", "scroll"):
+                    _error("INVALID_NODE", "PDF view must be page or scroll on a PDF node.")
+            elif key == "page":
+                if node["type"] != "pdf" or type(value) is not int or not 1 <= value <= 2**31 - 1:
+                    _error("INVALID_NODE", "PDF page must be an integer from 1 to 2147483647.")
             elif key == "graph":
                 if node["type"] != "graph":
                     _error("INVALID_GRAPH", "Only graph nodes accept a graph recipe.")

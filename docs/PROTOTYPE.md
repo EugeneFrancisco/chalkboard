@@ -25,6 +25,8 @@ The loopback server uses a random session token, port-specific cookies, Host and
 
 ## Limits and follow-up
 
+The PDF viewer loads the locally bundled PDF.js 4.10.38 module and worker on demand. Page view renders a single page. Continuous scroll view reserves space for all pages and renders the visible pages and one neighbor on either side. Each canvas has a maximum long edge of 2048 pixels. There is no text selection, form interaction or password entry. The server serves up to 64 MiB per file and leaves page counting to the browser. SVG snapshots show the filename and requested page.
+
 Read-only Word and Excel nodes use a dependency-free Office preview adapter. It reads selected entries from `.docx` and `.xlsx` files and sends structured preview data through the authenticated source routes. Word renders body text, basic formatting, and tables. Excel fetches one worksheet on demand. Layout fidelity, worksheet number formats, charts, embedded media, formula recalculation, and legacy `.doc`/`.xls` support remain future work.
 
 Safe writable Word/Excel integration requires selecting document engines and verifying round-trip fidelity. Unsupported files stay as reference cards. Source freshness uses periodic metadata checks and browser reloads. Source renames/moves, cross-volume identity, relinking, and race-safe file writes remain follow-up work.

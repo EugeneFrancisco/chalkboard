@@ -39,6 +39,7 @@ def source_info(node):
         info.update(exists=True, size=status.st_size, modified=status.st_mtime,
                     version=f'{status.st_mtime_ns}-{status.st_size}-{status.st_ino}')
         info['kind'] = ('folder' if stat.S_ISDIR(status.st_mode) else 'special' if not stat.S_ISREG(status.st_mode) else
+                        'pdf' if path.suffix.lower() == '.pdf' else
                         'video' if path.suffix.lower() in VIDEO_TYPES else
                         'image' if path.suffix.lower() in IMAGE_TYPES else
                         'text' if (path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES) else
@@ -262,6 +263,11 @@ class ViewerHandler(BaseHTTPRequestHandler):
             raise ChalkboardError('SOURCE_MISSING', 'The source file cannot be found.', 404)
         if info['kind'] == 'video':
             self.send_video(source)
+        elif info['kind'] == 'pdf':
+            limit = 64 * 1024 * 1024
+            if info['size'] > limit or len(data := preview_bytes(source, limit)) > limit:
+                raise ChalkboardError('SOURCE_TOO_LARGE', 'PDF previews are limited to 64 MB.', 413)
+            self.respond(data, content_type='application/pdf', headers={'Content-Disposition': 'attachment'})
         elif info['kind'] == 'image':
             if info['size'] > 32 * 1024 * 1024:
                 raise ChalkboardError('SOURCE_TOO_LARGE', 'Image preview is limited to 32 MB.', 413)
@@ -313,12 +319,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 return
             if not self.authenticated():
                 raise ChalkboardError('UNAUTHORIZED', 'Open the complete viewer URL printed by chalkboard view.', 401)
-            if re.fullmatch(r'/vendor/[a-zA-Z0-9_.-]+\.(js|css|woff2)', path):
+            if re.fullmatch(r'/vendor/[a-zA-Z0-9_.-]+\.(js|mjs|css|woff2)', path):
                 asset = WEB / path[1:]
                 if not asset.is_file():
                     raise ChalkboardError('NOT_FOUND', 'Unknown asset.', 404)
-                self.respond(asset.read_bytes(), content_type={'.js':'text/javascript', '.css':'text/css', '.woff2':'font/woff2'}[asset.suffix])
-            elif path in ('/', '/markdown.js', '/office.js', '/app.js', '/design.js', '/graphs.js', '/toolbar.js', '/style.css'):
+                self.respond(asset.read_bytes(), content_type={'.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.woff2':'font/woff2'}[asset.suffix])
+            elif path in ('/', '/markdown.js', '/office.js', '/pdf.js', '/app.js', '/design.js', '/graphs.js', '/toolbar.js', '/style.css'):
                 asset = WEB / ('index.html' if path == '/' else path[1:])
                 types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'}
                 self.respond(asset.read_bytes(), content_type=types[asset.suffix] + '; charset=utf-8')

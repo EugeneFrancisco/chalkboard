@@ -85,7 +85,7 @@ A node’s `(x, y)` is its **top-left corner**. X increases to the right and Y i
 - For example, place two 10 × 8 nodes at `(-11, -4)` and `(1, -4)`. This centers the pair with a 2-unit gap.
 - To place a neighbor to the right, use `x + width + gap` and keep the same `y`.
 - For expanded images and videos, use `nodes update` with just `width` or `height` to scale proportionally. If you supply both, preserve the current aspect ratio. Other nodes resize their windows independently.
-- Check `collapsed` and `expandable` before expanding a source. Folders and unsupported files start collapsed. Images, MP4/M4V/MOV/WebM videos, supported text, code, CSV, Word and Excel files have previews.
+- Check `collapsed` and `expandable` before expanding a source. Folders and unsupported files start collapsed. Images, MP4/M4V/MOV/WebM videos, supported text, code, CSV, PDF, Word and Excel files have previews.
 
 Collapse creates a 10 × 2 source card. Expand restores saved dimensions around its current center. Shrinking an expanded source below one unit on either axis triggers collapse, except when reframing a crop.
 
@@ -172,6 +172,8 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `horizontal_align` | `left`, `center`, `right` on text or shape nodes |
 | `vertical_align` | `top`, `middle`, `bottom` on text or shape nodes |
 | `graph` | Complete [graph settings](#graph-nodes) on graph nodes |
+| `pdf_view` | PDF-only `page` (default) or `scroll`. Other values return `INVALID_NODE`. |
+| `page` | PDF-only integer from 1 to 2147483647, default 1. Invalid values return `INVALID_NODE`. |
 | `crop` | Image-only object with normalized `x`, `y`, `width`, `height`, entirely inside the image |
 
 Crop origins range from 0 to 1, and crop dimensions from 0.001 to 1. Use `{"x":0,"y":0,"width":1,"height":1}` to reset the crop. Cropping preserves source bytes. A crop change may include both node dimensions to reframe the cropped region. Boards support up to 10,000 nodes.
@@ -272,10 +274,20 @@ curl --fail-with-body "$CHALKBOARD_URL/api/command?board=research" \
 | --- | --- |
 | Text | First 1 MiB as UTF-8 |
 | PNG, JPEG, GIF, WebP, BMP | Up to 32 MiB per file |
+| PDF (`.pdf`) | Original `application/pdf` bytes up to 64 MiB, otherwise `SOURCE_TOO_LARGE` |
 | Word (`.docx`) | Read-only JSON blocks |
 | Excel (`.xlsx`) | Sheet names and one visible worksheet, up to 200 rows and 40 columns. Cells show saved results or formula text. Append `&sheet=0` for the first sheet or use another zero-based index. |
 
 Office previews accept files up to 32 MiB with XML parts up to 4 MiB each. Check `truncated` for partial results.
+
+### PDF nodes
+
+Adding a PDF creates a `pdf` node. Read its one-based `page` and `pdf_view` in board state. Older nodes without `pdf_view` use `page` mode. Set both fields together to open continuous scrolling at a particular page. Scrolling alone updates only the local indicator. Explicit jumps and view switches save the page. Page changes use board undo and never modify the source. Each node can reference a different page. The viewer displays the last page if the requested page exceeds the document length, leaving the stored request unchanged. Password-protected documents have no preview.
+
+```sh
+chalkboard nodes add --board research --file report.pdf --json
+chalkboard nodes update --board research --id NODE_ID --changes '{"pdf_view":"scroll","page":2}' --json
+```
 
 ### Save a Markdown source
 

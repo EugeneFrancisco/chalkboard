@@ -49,6 +49,34 @@ class StoreTests(unittest.TestCase):
     def center(node):
         return (node['x'] + node['width'] / 2, node['y'] + node['height'] / 2)
 
+    def test_pdf_pages_are_independent_board_state(self):
+        source = self.root / 'report.PDF'
+        source.write_bytes(b'%PDF-1.7')
+        first, second = self.command({'op': 'batch', 'commands': [
+            {'op': 'add', 'node': {'file': source.name}},
+            {'op': 'add', 'node': {'file': source.name, 'page': 3}},
+        ]})['nodes']
+        self.assertEqual(first['type'], 'pdf')
+        self.assertEqual(first['pdf_view'], 'page')
+        self.assert_unchanged_after_error({'op': 'add', 'node': {'type': 'text', 'pdf_view': 'scroll'}})
+        self.assert_unchanged_after_error({'op': 'update', 'id': first['id'], 'changes': {'pdf_view': 'book'}})
+        self.assertFalse(first['collapsed'])
+        self.assertTrue(first['expandable'])
+        self.assertEqual(first['source'], second['source'])
+        for page in (False, 0, -1, 1.5, '2', 2**31):
+            self.assert_unchanged_after_error({'op': 'update', 'id': first['id'], 'changes': {'page': page}})
+        self.assert_unchanged_after_error({'op': 'add', 'node': {'type': 'text', 'page': 1}})
+        self.command({'op': 'update', 'id': first['id'], 'changes': {'page': 2, 'width': 14, 'pdf_view': 'scroll'}})
+        self.assertEqual(self.command({'op': 'undo'})['nodes'][0], first)
+        self.command({'op': 'redo'})
+        self.command({'op': 'collapse', 'ids': [first['id']]})
+        expanded, other = self.command({'op': 'expand', 'ids': [first['id']]})['nodes']
+        self.assertEqual(expanded['pdf_view'], 'scroll')
+        self.assertEqual((expanded['page'], expanded['width'], expanded['height']), (2, 14, first['height']))
+        self.assertEqual(other, second)
+        self.command({'op': 'remove', 'ids': [first['id'], second['id']]})
+        self.assertEqual(source.read_bytes(), b'%PDF-1.7')
+
     def test_initialization_is_idempotent_and_required(self):
         guide = self.root / '.chalkboard' / 'AGENTS.md'
         packaged_guide = (Path(__file__).resolve().parents[1] / 'chalkboard' / 'AGENTS.md').read_text(encoding='utf-8')

@@ -102,6 +102,22 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(body['coordinates']['unit'], 'lattice')
         self.assertEqual(body['coordinates']['anchor'], 'top-left')
 
+    def test_pdf_preview_is_authenticated_and_bounded(self):
+        source = self.root / 'report.PDF'
+        source.write_bytes(b'%PDF-1.7')
+        node = self.store.command('demo', {'op': 'add', 'node': {'file': source.name}})['nodes'][0]
+        path = '/api/source?id=' + node['id']
+        self.assertEqual(self.request(path='/api/board')[2]['nodes'][0]['source']['kind'], 'pdf')
+        for route in [path, '/api/file-preview?path=report.PDF']:
+            self.assertEqual(self.request(path=route, authenticated=False)[0], 401)
+            status, headers, data = self.request(path=route)
+            self.assertEqual((status, headers['Content-Type'], data), (200, 'application/pdf', b'%PDF-1.7'))
+        with source.open('r+b') as stream:
+            stream.truncate(64 * 1024 * 1024 + 1)
+        self.assertEqual(self.request(path=path)[0], 413)
+        source.unlink()
+        self.assertEqual(self.request(path=path)[0], 404)
+
     def test_office_previews_use_authenticated_source_routes_without_writes(self):
         fixtures = Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files'
         originals = {name: (fixtures / name).read_bytes() for name in ('sample.docx', 'sample.xlsx')}

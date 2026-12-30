@@ -8,6 +8,10 @@ Single click selects; double click edits when supported. Context-menu actions ap
 
 A future adapter contract should report rendering, editing, expansion, resize, and context-menu capabilities explicitly. This is a proposal rather than a selected plugin interface.
 
+## PDF documents
+
+A PDF node starts with one read-only page fitted to the window width. Right-click to switch between page view and continuous scroll view. The fixed header tracks the visible page and provides previous, next and direct page navigation. Double-click the current number to select it, enter a page and press Enter. Explicit jumps and view changes are undoable board edits, independent across instances. Scrolling stays local to avoid recording each passing page in board history. Switching views carries the visible page across. Resizing, collapsing and removing a node leave the source unchanged.
+
 ## Word documents
 
 The read-only `.docx` preview renders body paragraphs, common heading styles, basic run formatting, and tables inside a scrollable node.
