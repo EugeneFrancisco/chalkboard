@@ -80,6 +80,8 @@ Use T then click the canvas to type; choose a shape tool then drag its bounds. C
 
 ## Updating and moving a workspace
 
+See [Updates and releases](docs/UPDATES.md) for the development workflow, compatibility rules and first packaged release checklist. If you named your editable installation `chalkboard-dev`, substitute that name for `chalkboard` below. Both names currently use the same workspace in a given directory.
+
 For an editable install, stop any running viewers, pull the changes in your Chalkboard checkout, then start a fresh viewer from the project. For example, if you installed from `~/chalkboard` and have a board named `research`, run these commands from the project.
 
 ```sh
@@ -107,9 +109,11 @@ PDFs open as read-only nodes. Right-click a PDF and choose **View PDF in scroll 
 
 Word `.docx` and Excel `.xlsx` files open as read-only nodes. Word shows the document body, and Excel shows a grid with tabs for visible worksheets. Add either format through the file picker or CLI. For an existing collapsed Office card, right-click and choose **Expand node**.
 
-Office editing, graphs, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture, font bundling, and permanent remote deployment remain future work. Unsupported files appear as collapsed reference cards. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. Double-click a workspace Markdown preview to edit its source. Click outside or press Escape to save and return to reading. Cmd/Ctrl-S saves while editing. Deleted files display missing-source placeholders. Moved files currently need a new reference. See the [client guide](chalkboard/AGENTS.md#snapshots-and-a-viewer-for-the-user) for preview and snapshot details.
+Use **Add graph** to plot a table, workspace CSV or function. Double-click a graph to edit it. Double-click a workspace Markdown preview to edit its source. Click outside or press Escape to save and return to reading. Cmd/Ctrl-S saves while editing. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. See the client guide for [previews](chalkboard/AGENTS.md#open-a-viewer-for-the-user) and [snapshots](chalkboard/AGENTS.md#export-a-snapshot).
 
-Board state and history live in `.chalkboard/state.sqlite3`. Per-board `metadata.json` files are derived exports regenerated from committed state; use the CLI/API to change descriptions. The development version loads program assets from this repository or installed package. Copying only `.chalkboard/` is not yet a standalone application distribution.
+Unsupported files appear as collapsed reference cards. Deleted files display missing-source placeholders. Moving an individual file currently requires a new reference. Office editing, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture and permanent remote deployment remain [future work](docs/OPEN_QUESTIONS.md).
+
+Board state and history live in `.chalkboard/state.sqlite3`. Per-board `metadata.json` files are derived exports regenerated from committed state. Use the CLI/API to change descriptions. The checkout or installed package supplies the program and web assets.
 
 ## Development and checks
 

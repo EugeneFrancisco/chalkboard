@@ -2,7 +2,7 @@
 
 ## Repository and product boundary
 
-This directory is the broad **Chalkboard development repository**. Product source, development tooling, documentation, and tests belong here. The installed product creates a **`.chalkboard/` directory inside a user's working directory**. That directory bundles the local program components and presentation state needed for that directory's chalkboards. Do not confuse it with this repository or put this repository inside a generated `.chalkboard/` directory. Exact packaging remains an open design decision.
+This directory is the broad **Chalkboard development repository**. Product source, development tooling, documentation, and tests belong here. The installation supplies executable code and web assets. Each **`.chalkboard/` directory inside a user's working directory** holds local workspace state and generated guides. Never put this repository inside a generated workspace. Read [the update strategy and release checklist](docs/UPDATES.md) before changing packaging, initialization, storage compatibility, or file recognition.
 
 A working Python/browser prototype now exists. Read [README.md](README.md) for setup and remote viewing and [docs/PROTOTYPE.md](docs/PROTOTYPE.md) for implemented scope and decisions. The remaining design documents describe the broader product target; do not assume all specified features are implemented.
 

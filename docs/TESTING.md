@@ -78,7 +78,9 @@ Both toolbar-opened and folder-node-opened picker windows share the drag behavio
 
 ## Lifecycle, recovery, and agent parity
 
-- Initialization creates the intended bundle without importing source content. Cover repeated initialization once its semantics are decided.
+- In a disposable Git repository, run `init` twice and launch `view`. Confirm generated guides refresh, existing ignore rules and project instructions survive, and default local state stays out of Git. Check that board revisions, layout and history survive maintenance.
+- Follow the [upgrade checklist](UPDATES.md#first-packaged-release-checklist). Test a prior workspace in its original location, then move the whole project. Check internal, external and missing references, source IDs, undo/redo, backup readability and interruption recovery.
+- Introduce support for a formerly unsupported file in a test. Confirm the same card becomes expandable through the CLI and viewer without a layout change. Expand it, undo and redo.
 - Named boards list/open correctly and keep layouts and descriptions isolated within one `.chalkboard/` directory.
 - New board metadata is valid JSON with creation date/time and a blank description. API updates survive reopening.
 - Session reopen restores committed state. Inject failures around commit boundaries to confirm recovery to the last successful layout rather than a partial transaction.
@@ -89,7 +91,7 @@ Both toolbar-opened and folder-node-opened picker windows share the drag behavio
 
 ## Performance and platform checks
 
-Measure frontend response independently of backend commit time. Inject at least 750 ms delay into node creation and deletion requests and verify the local node frame or removal before the response; queued edits must retain their stable ID, and rejected commands must reconcile without discarding acknowledged changes. Simulated slow storage or remote data loading must not block basic board dragging, resizing, pan, or zoom. Once remote viewing is implemented, test blank-region lazy loading and reconciliation with injected network delay.
+Measure frontend response independently of backend commit time. Inject at least 750 ms delay into node creation and deletion requests and verify the local node frame or removal before the response. Queued edits must retain their stable ID, and rejected commands must reconcile without discarding acknowledged changes. Simulated slow storage or remote data loading must not block basic board dragging, resizing, pan, or zoom. Test remote preview reconciliation with injected network delay and cover blank-region loading when available.
 
 Define representative board sizes, source sizes, refresh latency, input latency, and memory budgets before claiming performance targets. Use automated platform checks where feasible and manual macOS trackpad/native picker validation with the owner. Development on Linux must remain supported.
 

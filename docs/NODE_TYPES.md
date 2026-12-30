@@ -56,6 +56,10 @@ The installed preview rules determine expandability for new and saved cards, inc
 
 When a referenced file is deleted or cannot be found, display a light gray square with the message `{Filename} can’t be found.` Keep the node's identity and reference state so tracking or future relinking can recover it. Exact relinking and restoration UX are open.
 
+## Other implemented previews and graphs
+
+Supported text and code files have read-only previews. Markdown supports [source editing](PROTOTYPE.md#markdown-prototype). The [graph builder](PROTOTYPE.md#graphs) supports inline data, workspace CSV references and functions. Videos start paused. Click toggles playback, hover reveals play/pause and seeking, and dragging moves the window.
+
 ## Deferred adapters
 
 | Type | Current intent |
@@ -64,8 +68,4 @@ When a referenced file is deleted or cannot be found, display a light gray squar
 | Weights & Biases (W&B) | Future integration; details TBD |
 | PyTorch / `.pt` | Intended as read-only file content; board presentation operations remain available |
 | NumPy | Future tensor/array visualization; editing policy TBD |
-| Text / Python / other code files | Mentioned as future file types; rendering and editing details TBD |
-| Graphs | Graph toolbar tool should open a floating manual plot builder; schema and interactions TBD |
-| Videos | Prototype starts paused. Click toggles playback, hover reveals play/pause and seeking. Drag moves the window. |
-
-The initial description mentions Python files as an example of the broader vision; it does not define a code editor requirement yet.
+| General code editing | Editing scope and source safety requirements remain open |

@@ -4,7 +4,7 @@
 
 The first prototype delivers the real CLI and a local browser canvas. It uses Python 3.10+ standard-library modules (`argparse`, `sqlite3`, `http.server`) and plain browser JavaScript/CSS. There are no runtime dependencies, no frontend build, and no platform-specific file APIs. Linux execution is validated; macOS and Windows validation remains pending.
 
-The globally installed package or this repository's development launcher supplies the executable code and web assets. The per-directory `.chalkboard/` folder currently holds state, metadata, and the installed client guide at `.chalkboard/AGENTS.md`. Initialization creates or refreshes that guide from the packaged [source](../chalkboard/AGENTS.md). A self-contained program bundle inside `.chalkboard/` remains a packaging task. See the root [README](../README.md) for running through SSH from a Mac.
+The installed package or development checkout supplies the executable code and web assets. Each `.chalkboard/` holds local state, metadata, runtime records and generated guides. Initialization refreshes `.chalkboard/AGENTS.md` from the packaged [source](../chalkboard/AGENTS.md). See [Updates and releases](UPDATES.md) for the upgrade workflow and release checklist, and the [README](../README.md) for running through SSH from a Mac.
 
 `chalkboard init` creates `.chalkboard/.gitignore` with `*` if missing, even outside a Git repository. The rule covers the ignore file itself and all untracked workspace state. Chalkboard preserves existing ignore files and never modifies the Git index. In initialized workspaces, `view` and `new` run the same maintenance, including guide refresh, before opening or creating the board.
 

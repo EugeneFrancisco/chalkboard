@@ -1,0 +1,58 @@
+# Updating Chalkboard and preparing a release
+
+Update the application once per installation. Bring each workspace up to date when someone uses it. An installer should never search the user's disk for projects. A repository owner does not need to commit a runtime or coordinate a Git change to deliver a new renderer.
+
+## Current development workflow
+
+The editable installation loads Python and web assets from the checkout. The installed command is `chalkboard`. A developer can name a local symlink to that executable `chalkboard-dev` to reserve `chalkboard` for a future release. This changes only how the shell finds the executable.
+
+Save edits and stop old viewers before pulling code or switching branches. Use Ctrl+C in the foreground, or run `chalkboard-dev preview stop --board research` for a managed viewer. A background launch can reuse an existing process. Reloading the browser alone leaves the old Python process running.
+
+For an editable checkout at `~/chalkboard` with that symlink, run these commands from an existing project that has a board named `research`. Substitute `chalkboard` if using the standard entry point.
+
+```sh
+git -C ~/chalkboard pull --ff-only
+chalkboard-dev view research
+```
+
+If dependencies, entry points, or packaging changed, rerun `~/chalkboard/.venv/bin/python -m pip install -e ~/chalkboard` after pulling and before launching. Pull updates the checked-out branch. Confirm the branch and commit when reproducing a development issue because several commits can report the same application version.
+
+## Workspace behavior today
+
+| Operation | Effect |
+| --- | --- |
+| First `init` | Creates the workspace, with no default board. |
+| Repeated `init`, or `view` and `new` in an initialized workspace | Runs the same maintenance before opening or creating a board. No second `init` is needed for normal viewer use. |
+| Agent or CLI use without a viewer | Run `chalkboard init --json` after updating to refresh the guides and upgrade storage. Version 1 is readable, but edits require an upgrade. |
+| Reopening after a new preview ships | Eligible existing cards gain **Expand**. They stay collapsed and keep their layout until the user expands them. |
+
+Maintenance refreshes the packaged [client guide](../chalkboard/AGENTS.md) and the Claude, Gemini and Copilot entry files under `.chalkboard/`. It creates `.chalkboard/.gitignore` containing `*` if absent. Existing ignore rules and tracked files stay as they are. Keep the SQLite database, history, backups and runtime credentials local. Git ignore rules do not protect already tracked files or prevent forced adds.
+
+**Upgrade a version 1 workspace in its original location before moving it.** The upgrade saves a SQLite backup at `.chalkboard/state-v1-*.sqlite3` and converts internal file and folder references in every board, undo stack and redo stack. Version 2 resolves these paths against the current workspace and keeps external targets absolute. Clients still receive absolute paths. Moving the whole project, including its hidden workspace, preserves these references. Individual renames still need relinking or a new reference. A database backup cannot restore edits to source files.
+
+**Older installations cannot open version 2.** Today both command names use the same `.chalkboard/` in a given directory. A different port only separates listeners. Until workspace isolation exists, test incompatible builds in disposable project copies. Include the files needed for the test and check for external references before editing sources.
+
+## Rules for implementing updates
+
+| Change | Implementation and verification |
+| --- | --- |
+| UI, rendering or backward-compatible settings | Ship code and assets with the application. Supply defaults for absent fields in saved nodes and history. Verify opening an old board leaves its revision and layout intact. |
+| New file support | Extend `preview_kind` and the associated preview and rendering code. Keep new cards, old cards, the picker, HTTP metadata and the CLI consistent. Use `expandable` from current capabilities. Test a formerly unsupported card, expansion, undo and redo without re-adding it. Recognition alone does not implement a renderer. |
+| CLI, HTTP or agent behavior | Update the packaged client guide with runnable calls and errors. Verify refresh through both `init` and viewer launch. Keep development plans in repository docs. |
+| Incompatible persisted data | Advance the storage version independently of the application version. Add an explicit upgrade for each supported predecessor. Back up under a write lock, convert state and both history stacks transactionally, preserve IDs and revisions, and reject unknown versions. Test interruption, retry, missing sources and reopening. |
+
+The current upgrade handles **1 → 2**. A future version must extend the version checks and migration logic in [store.py](../chalkboard/store.py). Simply incrementing `SCHEMA_VERSION` would reject existing version 2 workspaces. Check [CLI startup](../chalkboard/cli.py), [managed previews](../chalkboard/preview.py) and [acceptance criteria](TESTING.md#lifecycle-recovery-and-agent-parity) together.
+
+## First packaged release checklist
+
+These are outstanding tasks for a stable distribution. The editable development install works independently of them.
+
+- [ ] **Choose distribution and versioning.** Build a tested, tagged package with the `chalkboard` command. Keep `pyproject.toml`, `chalkboard.__version__` and `chalkboard --version` in sync. Select a package manager and publish verified install, upgrade, uninstall and recovery instructions. A Python wheel installed with pipx is a candidate. Users should be able to upgrade without a Git checkout.
+- [ ] **Resolve development and release coexistence.** Decide how to select independent workspace storage before recommending both builds in one project. The proposed `chalkboard-dev` launcher would use `.chalkboard-dev/` and the release would use `.chalkboard/`. Test independent guides, ignore rules, board history, backups, preview credentials, ports and shutdown. Exclude both private directories from browsing and source editing. Verify opening a dev board cannot migrate release state. Source edits still affect shared files.
+- [ ] **Test the package outside the checkout.** On clean macOS and Linux installations, exercise the installed CLI, guide exports, browser startup, bundled icons, fonts, scripts, workers and vendor assets. Check third-party notices. Exercise optional tunnel setup separately. Current [CI](../.github/workflows/tests.yml) installs the package and checks its version. Add an installed viewer smoke test and validate Safari and trackpad behavior on a Mac.
+- [ ] **Prove safe upgrades and recovery.** Test an upgrade from a prior installation on disposable multi-board projects. Cover an already running older viewer, unavailable backup space, interrupted migration, a newer unsupported schema and restoration from a known good backup. Document how to stop all writers, preserve current state and restore with a compatible application. Reinstalling an older executable alone cannot undo a storage upgrade.
+- [ ] **Publish release notes.** State supported platforms, application and storage versions, required upgrade sequence, compatibility limits, data location and known issues. Verify the documented commands from a fresh terminal.
+
+## Later options
+
+A dedicated `chalkboard update` wrapper, migration inspection commands and a portable board exchange format are proposals. Prefer the package manager for application updates first. If portable sharing is added, export selected board content with relative references and a format version. Omit local history, credentials, external machine paths and referenced file contents. Current [preview links](REMOTE_PREVIEWS.md#access-boundaries) grant live workspace access including edits. Read-only access and per-user roles remain future work.

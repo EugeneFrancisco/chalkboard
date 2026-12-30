@@ -4,11 +4,11 @@
 
 The product should be lightweight, broadly compatible, and quick to use, with initial support for macOS and Linux. A terminal-installed `chalkboard` program initializes a directory, starts a localhost viewer, and manages one or more named boards in that directory's single `.chalkboard/` folder.
 
-See the [client guide](../chalkboard/AGENTS.md#discover-and-create-boards) for initialization and named board commands.
+See the [client guide](../chalkboard/AGENTS.md#find-a-board-or-create-one) for initialization and named board commands. Follow [Updates and releases](UPDATES.md) for the installation boundary, workspace upgrades and compatibility tests.
 
-## Proposed component boundaries
+## Component boundaries
 
-This is a starting architecture, not a selected stack:
+The [prototype](PROTOTYPE.md) uses Python, SQLite and a browser frontend. The intended responsibilities are as follows.
 
 1. A local CLI handles initialization, board lifecycle, and machine-readable commands.
 2. A localhost service owns board commands, source resolution, persistence, filesystem observation, and editor writes.
@@ -20,12 +20,12 @@ The source of truth for file content is the actual file. The source of truth for
 
 ## State model
 
-Required concepts, with exact schemas and storage format still open:
+The following concepts cover current behavior and longer-term requirements.
 
 | Entity | Information |
 | --- | --- |
-| Directory bundle | Program assets as appropriate, schema version, board inventory, source tracking |
-| Board metadata | Board identity/name, creation date and time, general metadata, editable `description` defaulting to an empty string; stored as JSON |
+| Workspace | Storage version, board inventory, source tracking, exported guides and private runtime records |
+| Board metadata | Board identity/name, timestamps and editable `description` defaulting to an empty string. SQLite is authoritative. JSON exports are derived. |
 | Board state | Nodes, positions, dimensions, presentation, board-owned content, group relationships, sufficient state to restore the committed layout |
 | Node instance | Stable node ID, type, geometry, resize behavior, collapse state, prior expanded presentation, optional source reference |
 | Source reference | Current path, stable application identity, available filesystem identity, loaded source version, availability |
@@ -39,7 +39,7 @@ Do not store or copy referenced file contents inside `.chalkboard/`. Board-owned
 
 Render board interactions immediately in the frontend. Persist them asynchronously with acknowledgments, so dragging and resizing do not wait on disk or a future remote connection. Recover the last successfully committed layout after a crash. Pending changes must never be reported as durably committed before persistence succeeds.
 
-**Proposed approach:** use a single command service, board revisions, and atomic state replacement or transactional storage. Define command coalescing and batch boundaries so a completed layout transaction can be recovered as a whole. Storage engine, flush frequency, and durable history policy are open.
+The prototype uses a shared command path, board revisions and one SQLite transaction per command or batch. It retains up to 100 undo/redo states. Future changes to history size or representation must preserve atomic recovery and account for old history during upgrades.
 
 For file editors, optimistically display edits and translate them into safe file writes over time. The exact debounce and commit policy should balance latency, fidelity, and corruption risk. Save failures and version conflicts must reconcile optimistic state rather than silently replacing newer source content.
 
@@ -67,8 +67,8 @@ A missing source leaves a persistent node showing `{Filename} can’t be found.`
 
 Explicitly added external files remain references. “Upload” in the initial brief is interpreted as adding such a reference, because the data-copying prohibition applies equally to external files.
 
-## Future remote viewing
+## Remote viewing
 
-Remote viewing is a TODO. The intended experience is an authenticated public endpoint representing a board on a remote machine. Stanford authentication and a locally displayed login code are alternatives to evaluate, not selected requirements.
+Temporary authenticated [remote previews](REMOTE_PREVIEWS.md) are available. Persistent deployment, identity and permission models remain open. Stanford authentication and a locally displayed login code are options to evaluate.
 
 Keep board interactions local to the frontend and synchronize to the backend asynchronously. Fetch additional source data lazily; newly revealed regions may be blank until loaded. A raw tunnel alone is unlikely to supply the desired experience. Authentication, transport, deployment, collaboration, and security details need a separate design.

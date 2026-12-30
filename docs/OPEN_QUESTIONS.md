@@ -12,17 +12,19 @@ These interpretations make the supplied brief usable without hiding inconsistenc
 | Infinite lattice size | Describe viewport/snapshot bounds and units rather than a total point count | An infinite canvas has no finite total lattice count |
 | Pre-collapse restoration | Preserve the last valid expanded presentation | Restoring the final sub-threshold rectangle would immediately conflict with auto-collapse; exact capture timing remains open |
 
-## Prototype decisions
+## Release planning
 
-[PROTOTYPE.md](PROTOTYPE.md) records the decisions implemented for version 0.1, including stack, storage, CLI lifecycle, coordinates, flat groups, and snapshots. The table below remains a checklist for the complete product; some items now have an initial implementation while others remain deferred.
+Start with the [first packaged release checklist](UPDATES.md#first-packaged-release-checklist). Remaining release work includes selecting distribution, making development and release installs safe to use together, validating clean installs and upgrades, and documenting recovery. The broader product questions below can be scheduled independently.
+
+[PROTOTYPE.md](PROTOTYPE.md) describes what works today. [UPDATES.md](UPDATES.md) records the update strategy, including automatic guide refresh, local Git ignores, version 1 to 2 migration with backups, workspace-relative paths and recognition of newly supported file cards.
 
 ## Full-product decision checklist
 
 | Area | Decision needed |
 | --- | --- |
-| Stack and packaging | CLI/server/frontend technologies, installation, and global CLI versus locally bundled assets |
-| Storage | JSON metadata schema, board-state format, revisions, migrations, atomic commits, flush cadence |
-| Lifecycle | Initial/default board, repeated init, naming rules, opening a browser, server reuse and shutdown |
+| Distribution | Choose a package manager, release cadence and version policy for the installed CLI, server and web assets |
+| Storage | Future schema upgrade paths, backup retention and recovery, history size on large boards |
+| Lifecycle | Detect stale background servers after an upgrade and decide how to isolate development workspaces |
 | Coordinate contract | Position anchor, base pixels per lattice unit, initial viewport scale, numeric constraints |
 | Input | Linux shortcuts, mouse-only navigation, selection modifiers, boundary inclusion, empty-canvas click behavior |
 | Focus/history | Undo routing and persistence across focus transitions, gesture coalescing, text/shape editor history, redo shortcuts |
@@ -30,23 +32,23 @@ These interpretations make the supplied brief usable without hiding inconsistenc
 | Resize | Minimum viewport dimensions and collapse during group transforms |
 | Collapse | Common dimensions, resizable collapsed cases, restoration capture point, supported image auto-collapse behavior |
 | Context menus | Selection behavior when right-clicking outside an existing selection |
-| Sources | Version tokens, final write concurrency protection, watcher scope/fallbacks, cross-volume moves, relinking, path/symlink handling |
+| Sources | Stronger concurrent write protection, watcher scope, tracking individual renames and cross-volume moves, manual relinking |
 | Failures | Persistence failure UI, source conflict window details, optimistic-state reconciliation, missing-source restoration |
 | Word/Excel | Open source engine candidates, licenses/footprint, supported extensions/features, fidelity criteria, edit/save granularity |
 | Node UI | Image format support, crop UI, folder window interactions, shape text fit/padding/limits and Enter behavior |
 | Fonts/colors | Excalifont acquisition/distribution if a handwriting option is needed. See [visual design](VISUAL_DESIGN.md) for current fonts and palette. |
 | API | Compatibility and schema evolution for the [current interface](../chalkboard/AGENTS.md) |
 | Snapshots | Additional formats, dimensions, loading policy, revision consistency, and whether to expose viewer bounds, zoom, selection, and focus |
-| Agent docs | Supported agent environments and integration protocols; the client guide ships at `.chalkboard/AGENTS.md` |
+| Agent docs | Validate guide discovery in additional agent environments and decide which integration protocols to support |
 | Performance | Measurable input/refresh latency, memory, board size and source size budgets |
 | Delivery | Milestones and feature order; the brief does not establish a minimal first release |
 
 ## Explicit future work
 
-- TensorBoard, W&B, PyTorch, NumPy, text/code, graph, and video adapters; determine capabilities per type.
-- Graph creation through a floating manual plot builder.
-- Remote viewing: authenticated public access, transport, frontend-local optimistic interactions, lazy data loading, and sync/error behavior.
-- Evaluate Stanford authentication versus a locally displayed login code for remote access. Neither is selected.
+- Add TensorBoard, W&B, PyTorch and NumPy adapters. Define preview, editing and agent operations per type. File recognition alone does not render an array.
+- Extend the existing text/code previews if a general code editor is needed. Markdown already supports source edits. Graph creation and editing, CSV links and video playback are implemented.
+- Decide whether to support portable board export/import for Git-based sharing. Keep personal history, absolute machine paths and credentials out of any exchange format.
+- Design durable remote access and permission levels. Current [temporary previews](REMOTE_PREVIEWS.md#access-boundaries) allow board edits and eligible Markdown writes. Read-only links, per-user roles and permanent hosting remain open.
 
 Example workflows include arranging Word and Excel files by client, placing checkpoints and videos above evaluation plots, and collecting TensorBoard runs alongside training curves.
 

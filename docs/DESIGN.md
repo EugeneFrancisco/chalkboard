@@ -8,7 +8,7 @@ Chalkboard adds a local, infinite whiteboard interface to a directory. Users cho
 
 ## Development repository versus installed chalkboard
 
-This repository is the broad development workspace. The delivered program is small and locally installed, with a directory-specific bundle at `<user-directory>/.chalkboard/`. The bundle holds program components and presentation state for one or more named boards. It references underlying files without importing or duplicating their data. The precise split between globally installed CLI components and locally bundled program components is undecided.
+The installation supplies the CLI, server and web assets. Each `<user-directory>/.chalkboard/` holds local board state, history, metadata, generated guides and runtime records. File nodes reference underlying files without importing their contents. Update the application once, then maintain each workspace as it opens. See [Updates and releases](UPDATES.md) before changing compatibility or packaging.
 
 There is one `.chalkboard/` directory per initialized directory, potentially containing multiple named chalkboards. Each board has its own layout and metadata. Closing and reopening a session preserves committed progress.
 
@@ -17,7 +17,7 @@ There is one `.chalkboard/` directory per initialized directory, potentially con
 | Term | Meaning |
 | --- | --- |
 | File | The actual source file or folder on the host computer |
-| File reference | An application record used to resolve and track a source independently of any one node; concrete representation is proposed, not selected |
+| File reference | A stable source ID and path shared across instances. Workspace targets use relative storage and external targets keep absolute paths. |
 | Node | A positioned object on a board with presentation state |
 | File-node | A node referring to a source file or folder; several nodes may refer to the same source |
 | Chalkboard-node | Board-owned content, such as a text label or shape, without a user-directory source file |
@@ -53,7 +53,8 @@ There is one `.chalkboard/` directory per initialized directory, potentially con
 | Board-owned content | Text and square, circle, and diamond shapes with editable text |
 | Unknown file types | Collapsed filename/icon nodes with no expand action |
 | CLI and agents | Initialization, named boards, metadata, node operations, batches, snapshots, structured results |
-| Deferred | Graphs, video, TensorBoard, W&B, PyTorch, NumPy, text/code file adapters, remote viewing |
+| Additional prototype features | Graphs, video playback, text/code previews, Markdown editing and temporary authenticated remote previews |
+| Deferred | TensorBoard, W&B, PyTorch, NumPy, general code editing and persistent remote deployment |
 
 The product should support many file types eventually. The initial feature list is a product target, not a claim that all features should be delivered in one milestone. Implementation sequencing remains open.
 
@@ -63,6 +64,7 @@ The product should support many file types eventually. The initial feature list 
 | --- | --- |
 | [REMOTE_PREVIEWS.md](REMOTE_PREVIEWS.md) | Reusable Cloudflare development previews and access rules |
 | [PROTOTYPE.md](PROTOTYPE.md) | Current implementation, decisions, and limitations |
+| [UPDATES.md](UPDATES.md) | Application updates, workspace upgrades, compatibility rules and the first packaged release checklist |
 | [INTERACTIONS.md](INTERACTIONS.md) | Focus, selection, gestures, transforms, collapse, undo |
 | [NODE_TYPES.md](NODE_TYPES.md) | Type-specific rendering and editing contracts |
 | [VISUAL_DESIGN.md](VISUAL_DESIGN.md) | Canvas appearance, toolbar, typography, colors |
