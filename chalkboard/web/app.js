@@ -300,10 +300,10 @@
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M6.25 4.25L19.75 12L6.25 19.75Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M6.75 4.75L19.25 12L6.75 19.25Z" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/>
       <g>
-        <rect x="5" y="3" width="5" height="18" rx="1.25"/>
-        <rect x="14" y="3" width="5" height="18" rx="1.25"/>
+        <rect x="5" y="3" width="5" height="18" rx="1.75"/>
+        <rect x="14" y="3" width="5" height="18" rx="1.75"/>
       </g>
     </svg>`;
     const icon = toggle.firstElementChild;
