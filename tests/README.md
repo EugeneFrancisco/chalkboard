@@ -94,6 +94,13 @@ For focused wheel/crop refinements, run:
 
 This checks preview overflow versus board panning, fixed content thresholds during edge and corner resizing, pinch zoom, the dot-free canvas, crop reentry at several zooms and aspect ratios, crop gestures in exposed image margins, panning and zooming during crop, Apply, Cancel, Reset, undo, single-image right-click eligibility, and the plain close button and its hover state. All source fixtures and boards are disposable.
 
-Automated Linux Chromium checks do not establish macOS Safari behavior or native Mac trackpad support. Those still need manual testing on the target Mac.
+For shape label editing in WebKit and Chromium, run
+
+```sh
+/tmp/chalkboard-browser-venv/bin/python -m playwright install webkit chromium
+/tmp/chalkboard-browser-venv/bin/python tests/browser_shape_text.py
+```
+
+This checks the rendered line after every letter in a diamond, circle and rectangle, then exercises Backspace, Enter and reload. Pass engine names such as `webkit` or `firefox` to run specific installed browsers. Linux WebKit can catch layout regressions shared with Safari. Native macOS Safari and trackpad checks still need a Mac.
 
 Run the Office browser check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_office.py`. It uses the bundled Word and Excel documents to check inline rendering, mouse and keyboard sheet switching, collapsing and reopening the workbook, and source-file integrity.

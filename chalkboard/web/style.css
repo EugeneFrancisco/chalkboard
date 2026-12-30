@@ -135,11 +135,12 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 .node.text.editing .node-content { overflow: visible; }
 .node-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.28; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; position: relative; z-index: 1; }
 .node-text-value { min-width: 1px; max-width: 100%; outline: 0; }
-.node.shape .node-content { container-type: size; }
 .shape-background { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-/* Percentage padding would also take the vertical inset from the width. */
-.node.shape.diamond .node-text { padding: 25cqh 25cqw; }
-.node.shape.ellipse .node-text { padding: 16cqh 16cqw; }
+/* Percentage insets follow each axis without applying the world's CSS zoom
+   a second time in WebKit. The resulting box is the label's usable area. */
+.node.shape .node-text { position: absolute; inset: 0; width: auto; height: auto; }
+.node.shape.diamond .node-text { inset: 25%; }
+.node.shape.ellipse .node-text { inset: 16%; }
 .node.image .node-content { background: #f8f9f6; border-radius: 2px; box-shadow: 0 1px 4px #27352612; }
 .node.image img { width: 100%; height: 100%; display: block; object-fit: contain; pointer-events: none; }
 .node.file .node-content, .node.folder .node-content, .node.collapsed .node-content { border: 1px solid #e4e8df; background: #fff; border-radius: 7px; box-shadow: 0 2px 6px #29382406; }

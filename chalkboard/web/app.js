@@ -246,15 +246,13 @@
     wrapper.style.display='flex'; wrapper.style.textAlign=node.horizontal_align || (node.type==='shape'?'center':'left');
     wrapper.style.justifyContent=({left:'flex-start',center:'center',right:'flex-end'})[node.horizontal_align || (node.type==='shape'?'center':'left')];
     wrapper.style.alignItems=({top:'flex-start',middle:'center',bottom:'flex-end'})[node.vertical_align || (node.type==='shape'?'middle':'top')];
-    if(node.shape==='rectangle')wrapper.style.padding=`${(node.stroke_width ?? 2)+3}px`;
+    if(node.shape==='rectangle')wrapper.style.inset=`${(node.stroke_width ?? 2)+3}px`;
   }
   function fitShapeText(wrapper,node) {
     if(!wrapper?.isConnected)return;
     const value=wrapper.querySelector('.node-text-value');if(!value)return;
     let size=node.font_size || 24;value.style.fontSize=`${size}px`;
-    const style = getComputedStyle(wrapper);
-    const height = wrapper.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-    const width = wrapper.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const height = wrapper.clientHeight, width = wrapper.clientWidth;
     while (size>8 && (value.scrollHeight>height+1 || value.scrollWidth>width+1)) {
       value.style.fontSize = `${--size}px`;
     }
