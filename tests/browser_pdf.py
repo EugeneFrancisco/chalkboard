@@ -11,12 +11,12 @@ from viewer_helpers import record_page_errors, running_viewer
 def two_pages():
     objects = [
         '<< /Type /Catalog /Pages 2 0 R >>',
-        '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 300 400] /Resources << >> >>',
+        '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 595 842] /Resources << >> >>',
         '<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>',
         '<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>',
     ]
     for color in ('1 0 0', '0 0 1'):
-        stream = f'{color} rg 0 0 300 400 re f\n'
+        stream = f'{color} rg 0 0 595 842 re f\n'
         objects.append(f'<< /Length {len(stream)} >>\nstream\n{stream}endstream')
     pdf = '%PDF-1.4\n'
     offsets = []
@@ -73,16 +73,17 @@ def run():
                 # Include the header and borders. Measure the gutter as well as
                 # overflow, since a scrollbar can make a fitted page narrower.
                 metrics = preview.evaluate('''(el, height) => {
-                    el.closest('.node').style.height = height;
+                    if (height) el.closest('.node').style.height = height;
                     return [el.scrollHeight > el.clientHeight, el.offsetWidth > el.clientWidth,
                             el.scrollWidth > el.clientWidth, el.offsetHeight > el.clientHeight];
                 }''', height)
                 assert metrics == [overflow, overflow, False, False], metrics
 
+            check_scrollbars(None, False)  # A4 at the default size
             check_scrollbars('576px', True)
-            check_scrollbars('592px', False)
+            check_scrollbars('628px', False)
             switch('scroll')
-            check_scrollbars('1152px', False)
+            check_scrollbars('1220px', False)
             check_scrollbars('576px', True)
             preview.hover()
             page.mouse.wheel(0, 3200)
