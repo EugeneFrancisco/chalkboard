@@ -9,9 +9,8 @@ from chalkboard.store import Store, ChalkboardError
 
 def populate(root):
     root = Path(root).expanduser().resolve()
-    root.mkdir(parents=True, exist_ok=True)
     sources = root / 'sample-files'
-    sources.mkdir(exist_ok=True)
+    sources.mkdir(parents=True, exist_ok=True)
     fixtures = Path(__file__).resolve().parents[1] / 'tests' / 'fixtures' / 'demo' / 'sample-files'
     for fixture in fixtures.iterdir():
         target = sources / fixture.name
@@ -22,25 +21,23 @@ def populate(root):
     image = sources / 'experiment.png'
     store = Store(root)
     store.init()
-    created = False
     try:
         store.create_board('demo')
-        created = True
     except ChalkboardError as exc:
         if exc.code != 'BOARD_EXISTS':
             raise
-    if created:
-        store.command('demo', {'op': 'batch', 'commands': [
-        {'op': 'describe', 'description': 'A first workspace for trying Chalkboard.'},
-        {'op': 'add', 'node': {'type': 'text', 'text': 'A little space to think.', 'x': -20, 'y': -12, 'width': 35, 'height': 3, 'font_size': 38}},
-        {'op': 'add', 'node': {'file': str(image), 'x': -20, 'y': -6, 'width': 22, 'height': 13.2}},
-        {'op': 'add', 'node': {'type': 'text', 'text': 'Experiment 01', 'x': -20, 'y': 8, 'width': 18, 'height': 2, 'font_size': 20, 'color': '#ad5334'}},
-        {'op': 'add', 'node': {'type': 'shape', 'shape': 'rectangle', 'text': 'What should we explore next?', 'x': 6, 'y': -6, 'width': 12, 'height': 7, 'font_size': 25, 'fill': '#fbf2ce'}},
-        {'op': 'add', 'node': {'file': str(readme), 'x': 6, 'y': 3, 'width': 16, 'height': 11}},
-        {'op': 'add', 'node': {'file': str(data), 'x': -20, 'y': 13, 'width': 20, 'height': 7}},
+        board = store.get_board('demo')
+    else:
+        board = store.command('demo', {'op': 'batch', 'commands': [
+            {'op': 'describe', 'description': 'A first workspace for trying Chalkboard.'},
+            {'op': 'add', 'node': {'type': 'text', 'text': 'A little space to think.', 'x': -20, 'y': -12, 'width': 35, 'height': 3, 'font_size': 38}},
+            {'op': 'add', 'node': {'file': str(image), 'x': -20, 'y': -6, 'width': 22, 'height': 13.2}},
+            {'op': 'add', 'node': {'type': 'text', 'text': 'Experiment 01', 'x': -20, 'y': 8, 'width': 18, 'height': 2, 'font_size': 20, 'color': '#ad5334'}},
+            {'op': 'add', 'node': {'type': 'shape', 'shape': 'rectangle', 'text': 'What should we explore next?', 'x': 6, 'y': -6, 'width': 12, 'height': 7, 'font_size': 25, 'fill': '#fbf2ce'}},
+            {'op': 'add', 'node': {'file': str(readme), 'x': 6, 'y': 3, 'width': 16, 'height': 11}},
+            {'op': 'add', 'node': {'file': str(data), 'x': -20, 'y': 13, 'width': 20, 'height': 7}},
         ]})
     # Append missing fixture references beside, never over, the user's saved layout.
-    board = store.get_board('demo')
     referenced = {Path(n['source']['path']).resolve() for n in board['nodes'] if n.get('source')}
     x = max((n['x'] + n['width'] for n in board['nodes']), default=-20) + 4
     y = min((n['y'] for n in board['nodes']), default=-12)

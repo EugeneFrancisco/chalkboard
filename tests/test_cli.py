@@ -100,6 +100,12 @@ class CliTests(unittest.TestCase):
         self.assertEqual(error['code'], 'INVALID_PORT')
         self.assertEqual(self.run_cli('ls'), [])
 
+    def test_missing_board_cannot_start_a_viewer(self):
+        self.run_cli('init')
+        error = self.run_cli('view', 'missing', '--background', '--port', '0', expected=1)
+        self.assertEqual(error['code'], 'BOARD_NOT_FOUND')
+        self.assertFalse((self.root / '.chalkboard' / 'runtime').exists())
+
     def test_node_commands_and_file_source_preservation(self):
         self.initialize()
         source = self.root / 'data.txt'
