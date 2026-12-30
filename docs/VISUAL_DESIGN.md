@@ -99,10 +99,11 @@ its keyboard focus ring. Keep titles out of the tab order.
 - **Dropdowns.** Use the same custom listbox in the toolbar, graph editor and
   CSV suggestions. Show the value and a small chevron for fixed choices.
   Keep the workspace path editable. Open a white 9 px rounded panel near the
-  trigger with 32 px rows, a blue checkmark on the current value, light blue
-  keyboard highlight and gray hover. Flip upward for space and scroll long
-  lists. Support arrow keys, Enter, Escape and Tab. Use named comboboxes and
-  expose selection state to assistive technology.
+  trigger with 32 px rows. Show the current value with a pale blue background
+  that stays blue on hover. Use gray hover only for unselected rows. When
+  keyboard focus moves to another row, outline it in blue. Flip upward for
+  space and scroll long lists. Support arrow keys, Enter, Escape and Tab.
+  Use named comboboxes and expose selection state to assistive technology.
 - **Graph editor.** Keep plot data and settings on the left, the live preview on
   the right and the save action in the footer. Stack the preview below the
   controls on small screens. Use the same type, colors and rendering in both
