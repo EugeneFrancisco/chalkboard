@@ -21,6 +21,13 @@
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
     return url;
   };
+  function sourceURL(node, sheet) {
+    // New nodes use the workspace path until their add command is acknowledged.
+    const params = sheet === undefined ? {} : {sheet};
+    if (node.source?.pending) return apiURL('/api/file-preview', {path:node.source.path, ...params});
+    if (sheet === undefined) params.revision = node.source?.version || revision;
+    return apiURL('/api/source', {id:node.id, ...params});
+  }
   async function api(path, options = {}) {
     const response = await fetch(apiURL(path), {credentials: 'same-origin', ...options});
     let result;
@@ -65,7 +72,8 @@
   function optimisticNode(spec) {
     if(spec.file || spec.source){
       const path=spec.file || spec.source.path,entry=spec._entry || {path,name:String(path).split(/[\\/]/).pop(),directory:spec.type==='folder'};
-      return {...fileSpec(entry,{x:spec.x||0,y:spec.y||0}),...spec,source:{...fileSpec(entry,{x:0,y:0}).source,...spec.source,pending:true}};
+      const defaults = fileSpec(entry, {x:spec.x||0, y:spec.y||0});
+      return {...defaults, ...spec, source:{...defaults.source, ...spec.source, pending:true}};
     }
     const type=spec.type || 'text';
     return {type,x:0,y:0,width:type==='shape'?6:1,height:type==='shape'?5:1.4,text:'',font_size:24,
@@ -112,7 +120,7 @@
     for(const live of liveNodes){const node=nodeById(live.id);if(node)Object.assign(node,live);}
     if(editing&&nodeById(editing.id))Object.assign(nodeById(editing.id),editing.styles,{text});
     board.revision=revision;selection=new Set([...selection].filter(id=>nodeById(id)));
-    if(gesture)renderGeometry();else render();updateToolbar();
+    renderChange();
   }
   function command(raw, options = {}) {
     const change=prepare(raw),entry={change,epoch:mutationEpoch};journal.push(entry);pending++;
@@ -120,7 +128,7 @@
     if(options.selectAdded){const additions=change.op==='batch'?change.commands.filter(c=>c.op==='add').map(c=>c.node.id):change.op==='add'?[change.node.id]:[];selection=new Set(additions);}
     if(editing&&!nodeById(editing.id)){editing=null;window.getSelection()?.removeAllRanges();}
     if(gesture?.nodes?.some(node=>!nodeById(node.id)))gesture=null;
-    if(gesture)renderGeometry();else render();updateToolbar();
+    renderChange();
     const task=queue.then(async()=>{
       await initialLoad;
       if(entry.epoch!==mutationEpoch)return null;
@@ -225,6 +233,9 @@
   function isTextPreview(node) {
     return node.type==='file'&&!node.collapsed&&!sourceMissing(node)&&isPreview(node);
   }
+  function canCrop(items) {
+    return items.length === 1 && items[0].type === 'image' && !items[0].collapsed && !sourceMissing(items[0]);
+  }
   function canExpand(node) { return node.collapsed && node.expandable === true; }
   function styleNode(element, node) {
     element.style.left = `${node.x * UNIT}px`; element.style.top = `${node.y * UNIT}px`;
@@ -243,8 +254,9 @@
     element.style.textDecorationLine = [node.underline && 'underline', node.strikethrough && 'line-through'].filter(Boolean).join(' ') || 'none';
   }
   function alignText(wrapper,node) {
-    wrapper.style.display='flex'; wrapper.style.textAlign=node.horizontal_align || (node.type==='shape'?'center':'left');
-    wrapper.style.justifyContent=({left:'flex-start',center:'center',right:'flex-end'})[node.horizontal_align || (node.type==='shape'?'center':'left')];
+    const horizontal = node.horizontal_align || (node.type==='shape'?'center':'left');
+    wrapper.style.display='flex'; wrapper.style.textAlign=horizontal;
+    wrapper.style.justifyContent=({left:'flex-start',center:'center',right:'flex-end'})[horizontal];
     wrapper.style.alignItems=({top:'flex-start',middle:'center',bottom:'flex-end'})[node.vertical_align || (node.type==='shape'?'middle':'top')];
     if(node.shape==='rectangle')wrapper.style.inset=`${(node.stroke_width ?? 2)+3}px`;
   }
@@ -299,8 +311,7 @@
     const video = document.createElement('video');
     video.playsInline = true;
     video.preload = 'auto';
-    video.src = node.source.pending ? apiURL('/api/file-preview', {path:node.source.path})
-                                    : apiURL('/api/source', {id:node.id, revision:node.source.version});
+    video.src = sourceURL(node);
     const controls = document.createElement('div');
     controls.className = 'video-controls';
     const toggle = document.createElement('button');
@@ -357,6 +368,32 @@
     return [video, controls];
   }
 
+  function fileIcon(name='', type='file') {
+    let kind = 'generic';
+    if (type === 'folder') kind = 'folder';
+    else if (type === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg|tiff?|heic|avif)$/i.test(name)) kind = 'image';
+    else if (/\.(docx?|odt|rtf)$/i.test(name)) kind = 'word';
+    else if (/\.(xlsx?|ods|csv|tsv)$/i.test(name)) kind = 'excel';
+    else if (/\.(py|ipynb|[cm]?js|tsx?|jsx|rs|go|java|[ch]|cpp|cs|rb|php|swift|sh|sql|html?|css|json|ya?ml|toml|xml|r)$/i.test(name)) kind = 'code';
+    else if (/\.(txt|md|rst|log|ini|cfg)$/i.test(name) || /^(readme|license|makefile|dockerfile)(\..*)?$/i.test(name)) kind = 'text';
+    return `/icons/${kind}.png`;
+  }
+
+  function appendFileHeader(content, node) {
+    const header = document.createElement('div');
+    header.className = 'file-header';
+    const glyph = document.createElement('img');
+    glyph.className = 'file-icon';
+    glyph.alt = '';
+    glyph.draggable = false;
+    glyph.src = fileIcon(node.source?.name || '', node.type);
+    const label = document.createElement('span');
+    label.textContent = node.source?.name || 'File';
+    header.append(glyph, label);
+    content.append(header);
+    return header;
+  }
+
   function createNode(node) {
     const element = document.createElement('div'); element.className = `node ${node.type}${node.collapsed ? ' collapsed' : ''}${node.shape ? ' ' + node.shape : ''}${sourceMissing(node) ? ' missing' : ''}`; element.dataset.id = node.id;
     element.classList.toggle('preview-fit', isTextPreview(node));
@@ -365,9 +402,7 @@
     const content = document.createElement('div'); content.className = 'node-content'; element.append(content);
     if (sourceMissing(node)) { content.textContent = `${node.source.name} can’t be found.`; }
     else if (node.collapsed || node.type === 'folder') {
-      const header = document.createElement('div'); header.className = 'file-header';
-      const glyph=document.createElement('img');glyph.className='file-icon';glyph.alt='';glyph.draggable=false;const kind=node.type==='folder'?'folder':node.type==='image'?'image':/\.docx?$/i.test(node.source?.name || '')?'word':/\.xlsx?$/i.test(node.source?.name || '')?'excel':isPreview(node)?'text':'generic';glyph.src=window.Chalkboard?.fileIcon?window.Chalkboard.fileIcon(node.source?.name || '',node.type):`/icons/${kind}.png`;
-      const label=document.createElement('span'); label.textContent=node.source?.name || 'File'; header.append(glyph,label); content.append(header);
+      appendFileHeader(content, node);
     } else if (node.type === 'text') {
       content.style.background=node.fill || 'transparent';content.style.border=`${node.stroke_width || 0}px ${node.border_style || 'solid'} ${node.border_color || 'transparent'}`;textContent(node,content);
     } else if (node.type === 'graph') {
@@ -381,20 +416,16 @@
       content.append(...videoPlayer(node));
     } else if (node.type === 'image') {
       const image = document.createElement('img'); image.alt = node.source?.name || ''; image.draggable = false;
-      image.src = node.source?.pending?apiURL('/api/file-preview',{path:node.source.path}):apiURL('/api/source', {id: node.id, revision: node.source?.version || revision});
+      image.src = sourceURL(node);
       image.onload=()=>layoutCroppedImage(image,nodeById(node.id)||node);
       content.append(image);
       if(image.complete)layoutCroppedImage(image,node);
       image.onerror = () => { if (image.isConnected) { content.textContent = 'Image unavailable'; content.classList.add('node-placeholder'); } };
     } else {
-      const header = document.createElement('div'); header.className = 'file-header';
-      const glyph=document.createElement('img');glyph.className='file-icon';glyph.alt='';glyph.draggable=false;const kind=node.type==='folder'?'folder':node.type==='image'?'image':/\.docx?$/i.test(node.source?.name || '')?'word':/\.xlsx?$/i.test(node.source?.name || '')?'excel':isPreview(node)?'text':'generic';glyph.src=window.Chalkboard?.fileIcon?window.Chalkboard.fileIcon(node.source?.name || '',node.type):`/icons/${kind}.png`;
-      const label=document.createElement('span'); label.textContent=node.source?.name || 'File'; header.append(glyph,label); content.append(header);
+      const header = appendFileHeader(content, node);
       if(node.type==='pdf'){
         element.classList.add('file');
-        const url=node.source.pending ? apiURL('/api/file-preview',{path:node.source.path})
-                                      : apiURL('/api/source',{id:node.id,revision:node.source.version});
-        element.pdf=window.ChalkboardPDF.mount(content,header,url,page=>
+        element.pdf=window.ChalkboardPDF.mount(content,header,sourceURL(node),page=>
           command({op:'update',id:node.id,changes:{page}}));
       }else{
         const office=officeKind(node.source?.name),preview=document.createElement(office||isMarkdown(node)?'div':'pre');
@@ -404,11 +435,7 @@
           content.classList.add('office-content');
           window.ChalkboardOffice.mount(content,preview,office,{
             activeSheet:activeWorksheets.get(node.id)||0,
-            fetchSheet:sheet=>{
-              const params=node.source?.pending?{path:node.source.path,sheet}:{id:node.id,sheet};
-              const route=node.source?.pending?'/api/file-preview':'/api/source';
-              return api(apiURL(route,params));
-            },
+            fetchSheet:sheet=>api(sourceURL(node, sheet)),
             onSheet:(sheet,initial)=>{
               if(!initial||(activeWorksheets.get(node.id)||0)!==sheet)previewOffsets.delete(node.id);
               activeWorksheets.set(node.id,sheet);
@@ -548,7 +575,7 @@
     if (previewCache.has(key)) { pre.textContent = previewCache.get(key);pre.dataset.loading='false';return; }
     pre.textContent = 'Loading…';
     try {
-      const response = await fetch(node.source?.pending?apiURL('/api/file-preview',{path:node.source.path}):apiURL('/api/source', {id:node.id, revision:node.source?.version || revision}), {credentials:'same-origin'});
+      const response = await fetch(sourceURL(node), {credentials:'same-origin'});
       if (!response.ok) throw new Error();
       const text = await response.text(); const data = isMarkdown(node) ? {text, version:response.headers.get('X-Markdown-Version')} : text;
       previewCache.set(key, data); if (previewCache.size > 100) previewCache.delete(previewCache.keys().next().value);
@@ -557,10 +584,18 @@
     } catch (_) { if(pre.isConnected){pre.textContent='Preview unavailable';pre.dataset.loading='false';} }
   }
   function restorePreviewScroll(pre){const offset=previewOffsets.get(pre.dataset.nodeId);if(offset){pre.scrollLeft=offset.left;pre.scrollTop=offset.top;}}
+  function renderChange() {
+    if (gesture) renderGeometry();
+    else if (!editing && !markdownEdit) return render();
+    updateToolbar();
+  }
+  function renderedNodes() {
+    return new Map(Array.from(nodesElement.children, element => [element.dataset.id, element]));
+  }
   function render() {
     if (editing || markdownEdit) return;
     for(const pre of nodesElement.querySelectorAll('.file-preview[data-node-id]'))if(pre.dataset.loading!=='true')previewOffsets.set(pre.dataset.nodeId,{left:pre.scrollLeft,top:pre.scrollTop});
-    const existing=new Map([...nodesElement.children].map(element=>[element.dataset.id,element]));
+    const existing = renderedNodes();
     const wanted=new Set(board.nodes.map(node=>node.id));
     for(const [id,element] of existing)if(!wanted.has(id)){element.pdf?.destroy();element.remove();}
     let cursor=nodesElement.firstChild;
@@ -581,11 +616,11 @@
       else nodesElement.insertBefore(element,cursor);
     }
     nodesElement.querySelectorAll('.file-preview[data-node-id]').forEach(restorePreviewScroll);renderSelection();updateToolbar();
-    $('help').hidden = true;
   }
   function renderGeometry() {
+    const existing = renderedNodes();
     for (const node of board.nodes) {
-      const element = [...nodesElement.children].find(el => el.dataset.id === node.id);
+      const element = existing.get(node.id);
       if (element) { styleNode(element,node); if (node.type === 'shape') fitShapeText(element.querySelector('.node-text'),node);if(node.type==='image'){const image=element.querySelector('img');if(image)layoutCroppedImage(image,node);} }
     }
     renderSelection();
@@ -639,7 +674,7 @@
   function updateToolbar() { document.dispatchEvent(new CustomEvent('chalkboard:state')); }
   function setTool(kind) {
     finishEdit();activeTool=['text','rectangle','ellipse','diamond'].includes(kind)?kind:null;
-    setSelection([]);canvas.style.cursor=activeTool?'crosshair':'';hideMenu();updateToolbar();
+    setSelection([]);canvas.style.cursor=activeTool?'crosshair':'';hideMenu();
   }
   function add(kind,point,dimensions) {
     const node={id:makeID('node_'),type:kind==='text'?'text':'shape',...(kind==='text'?{}:{shape:kind}),text:'',x:point.x,y:point.y,width:dimensions?.width || (kind==='text'?1:8),height:dimensions?.height || (kind==='text'?1.4:5),font_size:24};
@@ -794,11 +829,7 @@
     })});
     if(g.moved)render();else renderSelection();
   }
-  canvas.addEventListener('selectstart',event=>{
-    if(markdownEdit)return;
-    if(!editing || !event.target.closest('[contenteditable="true"]'))event.preventDefault();
-  });
-  canvas.addEventListener('dragstart',event=>{
+  for (const type of ['selectstart', 'dragstart']) canvas.addEventListener(type,event=>{
     if(markdownEdit)return;
     if(!editing || !event.target.closest('[contenteditable="true"]'))event.preventDefault();
   });
@@ -832,7 +863,7 @@
     const items=selected(),collapse=items.filter(n=>n.source&&!n.collapsed),expand=items.filter(canExpand);
     if(collapse.length)menuAction(countLabel('Collapse',collapse),()=>command({op:'collapse',ids:collapse.map(n=>n.id)}));
     if(expand.length)menuAction(countLabel('Expand',expand),()=>command({op:'expand',ids:expand.map(n=>n.id)}));
-    if(items.length===1&&items[0].type==='image'&&!items[0].collapsed&&items[0].source?.exists!==false)menuAction('Crop image',()=>window.Chalkboard.openCrop?.());
+    if(canCrop(items))menuAction('Crop image',()=>window.Chalkboard.openCrop?.());
     if(items.length===1&&items[0].type==='pdf'&&!items[0].collapsed&&!sourceMissing(items[0])){
       const node=items[0], pdf_view=node.pdf_view==='scroll'?'page':'scroll';
       menuAction(`View PDF in ${pdf_view} view`,()=>{
@@ -856,8 +887,8 @@
     const center=point||worldPoint({clientX:innerWidth/2,clientY:innerHeight/2});
     const commands=paths.map((entry,i)=>{
       entry=typeof entry==='string'?{path:entry}:entry;
-      const node=fileSpec(entry,{x:center.x+(i%3)*2,y:center.y+Math.floor(i/3)*2});
-      return {op:'add',node:{id:node.id,file:entry.path,x:node.x,y:node.y,_entry:entry}};
+      const x = center.x + (i%3)*2, y = center.y + Math.floor(i/3)*2;
+      return {op:'add', node:{file:entry.path, x, y, _entry:entry}};
     });
     return command({op:'batch',commands},{selectAdded:true});
   }
@@ -918,7 +949,7 @@
       }
     }catch(_){saveState('Disconnected',true);}finally{polling=false;}
   },2000);
-  window.Chalkboard={getState:()=>({board,selection:[...selection],editing:editing?.id || markdownEdit?.node.id,activeTool,pending}),selected,formatTargets,toggleTextStyle,setTool,updateSelected,command,finishEdit,api,apiURL,toast,addPaths,beginFileDrag,setSelection,openMenu,toggleMenu,zoomAt,resetZoom:()=>zoomAt(1/camera.zoom),fit};
+  window.Chalkboard={getState:()=>({board,selection:[...selection],editing:editing?.id || markdownEdit?.node.id,activeTool,pending}),selected,formatTargets,toggleTextStyle,setTool,updateSelected,command,finishEdit,api,apiURL,sourceURL,fileIcon,canCrop,toast,addPaths,beginFileDrag,setSelection,openMenu,toggleMenu,zoomAt,resetZoom:()=>zoomAt(1/camera.zoom),fit};
   $('graph-tool').onclick=()=>Graphs.edit(null,worldPoint({clientX:innerWidth/2,clientY:innerHeight/2}));
   view();initialLoad=loadBoard();
 })();

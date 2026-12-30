@@ -7,18 +7,6 @@
   let picker = null, pickerRequest = 0, crop = null, pickerDrag = null, suspendedCloses = 0, suppressPickerClick = false, pickerClickTimer = null;
   const clamp = (number, lower, upper) => Math.max(lower, Math.min(upper, number));
 
-  function fileIcon(name='', type='file') {
-    let kind = 'generic';
-    if (type === 'folder') kind = 'folder';
-    else if (type === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg|tiff?|heic|avif)$/i.test(name)) kind = 'image';
-    else if (/\.(docx?|odt|rtf)$/i.test(name)) kind = 'word';
-    else if (/\.(xlsx?|ods|csv|tsv)$/i.test(name)) kind = 'excel';
-    else if (/\.(py|ipynb|[cm]?js|tsx?|jsx|rs|go|java|[ch]|cpp|cs|rb|php|swift|sh|sql|html?|css|json|ya?ml|toml|xml|r)$/i.test(name)) kind = 'code';
-    else if (/\.(txt|md|rst|log|ini|cfg)$/i.test(name) || /^(readme|license|makefile|dockerfile)(\..*)?$/i.test(name)) kind = 'text';
-    return `/icons/${kind}.png`;
-  }
-  board.fileIcon = fileIcon;
-
   function closeStyles() {
     if (!stylePanel) return;
     stylePanel.hidden = true;
@@ -125,7 +113,7 @@
     $('more').hidden = !items.length;
     $('collapse').hidden = !items.some(node => node.source && !node.collapsed);
     $('text-controls').hidden = !texts.length;
-    $('image-controls').hidden = !(items.length === 1 && items[0].type === 'image' && !items[0].collapsed && items[0].source?.exists !== false);
+    $('image-controls').hidden = !board.canCrop(items);
     $('crop-actions').hidden=!crop;
     $('crop-image').hidden=!!crop;
     for(const id of ['fit','file-tool','more','collapse'])$(id).disabled=!!crop;
@@ -151,7 +139,7 @@
   }
   document.addEventListener('chalkboard:state',refresh);
   document.querySelectorAll('[data-add]').forEach(button => {
-    button.onclick = () => { closeStyles(); const tool = button.dataset.add; board.setTool(board.getState().activeTool === tool ? null : tool); refresh(); };
+    button.onclick = () => { closeStyles(); const tool = button.dataset.add; board.setTool(board.getState().activeTool === tool ? null : tool); };
   });
   $('undo').onclick = () => { board.finishEdit(); board.command({op:'undo'}); };
   $('redo').onclick = () => { board.finishEdit(); board.command({op:'redo'}); };
@@ -170,7 +158,6 @@
   $('zoom-out').onclick = () => board.zoomAt(1/1.2);
   $('zoom-level').onclick = () => board.resetZoom();
   $('fit').onclick = () => board.fit();
-  $('dismiss-help').onclick = () => { $('help').hidden=true; };
   $('board-name').onclick = () => {
     board.finishEdit(); closeStyles();
     const current=board.getState().board;
@@ -205,7 +192,7 @@
     for(const [index,entry] of data.entries.entries()){
       const row=document.createElement('div');row.className='file-row';row.dataset.path=entry.path;row.dataset.directory=String(entry.directory);row.tabIndex=0;
       row.setAttribute('role','option');row.setAttribute('aria-selected','false');
-      const image=document.createElement('img');image.className='file-row-icon';image.src=fileIcon(entry.name,entry.directory?'folder':'file');image.alt='';image.draggable=false;
+      const image=document.createElement('img');image.className='file-row-icon';image.src=board.fileIcon(entry.name,entry.directory?'folder':'file');image.alt='';image.draggable=false;
       const label=document.createElement('span');label.className='file-row-name';label.textContent=entry.name;row.append(image,label);
       const select=event=>{
         if(event.shiftKey&&picker.lastIndex!==null){const lower=Math.min(index,picker.lastIndex),upper=Math.max(index,picker.lastIndex);if(!event.metaKey&&!event.ctrlKey)picker.selected.clear();for(const item of data.entries.slice(lower,upper+1))picker.selected.add(item.path);}
@@ -334,7 +321,7 @@
   }
   function openCrop(){
     if(crop)return;
-    const items=board.selected();if(items.length!==1||items[0].type!=='image'||items[0].collapsed||items[0].source?.exists===false)return;
+    const items=board.selected();if(!board.canCrop(items))return;
     board.finishEdit();closeStyles();
     const node=items[0],overlay=document.createElement('div');overlay.id='crop-overlay';overlay.setAttribute('aria-label','Crop image on board');
     const image=document.createElement('img');image.id='crop-source';image.alt=node.source?.name||'';image.draggable=false;
@@ -347,7 +334,7 @@
     crop={id:node.id,entry:{x:node.x,y:node.y,width:node.width,height:node.height},initialCrop,value:{...initialCrop},mapping:null,gesture:null,shade};
     $('apply-crop').disabled=true;$('canvas').classList.add('crop-active');board.interactionLocked=true;
     image.onload=()=>requestAnimationFrame(drawCrop);image.onerror=()=>{board.toast('The image could not be loaded.');endCrop();};
-    image.src=node.source?.pending?board.apiURL('/api/file-preview',{path:node.source.path}):board.apiURL('/api/source',{id:node.id,revision:node.source?.version||''});
+    image.src=board.sourceURL(node);
     overlay.addEventListener('pointerdown',event=>{
       if(!crop||event.button!==0||!image.naturalWidth)return;
       event.preventDefault();event.stopPropagation();

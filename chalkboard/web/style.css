@@ -122,7 +122,6 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 #board-name { font-size: 12px; color: var(--muted); min-height: 24px; height: auto; padding: 3px 5px; margin-left: -5px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 #save-state:before { content: '·'; margin-right: 8px; color: #b9c0b6; }
 #save-state.error { color: var(--red); }
-#help { left: 50%; bottom: 24px; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; padding: 3px 6px 3px 14px; background: #fff; box-shadow: none; }
 
 #zoom-controls { bottom: 20px; right: 22px; font-size: 12px; }
 #zoom-controls button { height: 29px; min-width: 29px; }
@@ -268,7 +267,6 @@ dialog::backdrop { background: #25362022; -webkit-backdrop-filter: blur(3px); ba
 #crop-region i[data-crop-corner=sw] { left: 0; top: 100%; cursor: nesw-resize; }
 #crop-region i[data-crop-corner=se] { left: 100%; top: 100%; cursor: nwse-resize; }
 .picker-fade-out { display: block; position: fixed; z-index: 100; margin: 0; pointer-events: none; transition: opacity 140ms ease, transform 140ms ease; opacity: 0; transform: scale(.985); background: white; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 24px 100px #23391b26; }
-#files-dialog.drag-suspended { pointer-events: none; }
 @media (max-width: 1200px) {
   #toolbar { max-width: calc(100vw - 150px); left: calc(50% + 45px); }
 }
@@ -279,7 +277,6 @@ dialog::backdrop { background: #25362022; -webkit-backdrop-filter: blur(3px); ba
   #toolbar .divider { margin: 0 2px; }
   .toolbar-context { gap: 2px; }
   #toolbar button.dropdown { width: 80px; }
-  #help { display: none !important; }
   #board-meta { bottom: 24px; left: 15px; }
   #zoom-controls { right: 12px; }
 }
