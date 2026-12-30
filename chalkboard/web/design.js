@@ -13,7 +13,7 @@ const Design = (() => {
     document.documentElement.style.setProperty('--'+name, value);
   }
 
-  // Use the same geometry and stroke patterns on the board and in the toolbar.
+  // Share shape geometry while keeping small toolbar outlines legible.
   function drawShape(svg, node, width, height, iconSize = 0) {
     const stroke = iconSize && node.stroke_width !== 0 ? 2 : node.stroke_width ?? 2;
     // Leave a drawable path even when a side is thinner than the stroke.
@@ -42,7 +42,9 @@ const Design = (() => {
     shape.setAttribute('stroke-width', stroke);
     shape.removeAttribute('stroke-linecap');
     shape.removeAttribute('stroke-dasharray');
-    if (node.border_style === 'dashed') shape.setAttribute('stroke-dasharray', `${4*stroke} ${3*stroke}`);
+    if (node.border_style === 'dashed') {
+      shape.setAttribute('stroke-dasharray', iconSize ? '4 3' : `${4*stroke} ${3*stroke}`);
+    }
     if (node.border_style === 'dotted') {
       shape.setAttribute('stroke-dasharray', `0 ${3*stroke}`);
       shape.setAttribute('stroke-linecap','round');

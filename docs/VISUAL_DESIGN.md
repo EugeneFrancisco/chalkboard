@@ -32,7 +32,7 @@ The folder action opens a floating Finder-style picker scoped to the working dir
 
 Append all contextual node actions to the existing top toolbar so it expands as needed. Do not create a second floating node toolbar. Text and shape selections expose font family, size, two style menus and horizontal/vertical alignment. The colored A opens font colors and independent bold, italic, underline and strikethrough toggles.
 
-The rectangle creation tool is a fixed square. The shape style button shows a live miniature of the selection with the current fill, border pattern, color and corners. Keep a fixed 20 px square viewport and a 2 px outline for visible borders. Fit the miniature to whole pixels inside it and cap the aspect ratio at 3:1 in either direction to keep thin shapes legible. The same control styles the frame of a text node.
+The rectangle creation tool is a fixed square. The shape style button shows a live miniature of the selection with the current fill, border pattern, color and corners. Keep a fixed 20 px square viewport and a 2 px outline for visible borders. Use 4 px dashes with 3 px gaps in the miniature so several dashes fit around its perimeter. Fit the miniature to whole pixels inside it and cap the aspect ratio at 3:1 in either direction to keep thin shapes legible. The same control styles the frame of a text node.
 
 Show six tinted fill swatches and transparent as rounded squares, then six border colors as lines and a no-border control. Offer solid, dashed and dotted lines. Show square and rounded corner options only for selections containing rectangles. Keep the panel open for successive choices. Escape closes it without clearing the selection.
 

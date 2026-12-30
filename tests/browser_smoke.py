@@ -225,6 +225,7 @@ def run(headed=False, screenshot=None):
                 panel.get_by_role('button',name='Dashed').click()
                 rect = locator(shape_id).locator('.shape-background rect')
                 expect(rect).to_have_attribute('stroke-dasharray','8 6')
+                expect(icon.locator('rect')).to_have_attribute('stroke-dasharray','4 3')
                 panel.get_by_role('button',name='Dotted').click()
                 for element in (rect, icon.locator('rect')):
                     assert float(element.get_attribute('rx'))>0
@@ -584,6 +585,7 @@ def run(headed=False, screenshot=None):
                     expect(panel.locator('[data-field=rounded]')).to_be_hidden()
                     panel.get_by_role('button',name='Dashed').click()
                     expect(page.locator('.node.'+kind+' svg '+tag)).to_have_attribute('stroke-dasharray','8 6')
+                    expect(icon.locator(tag)).to_have_attribute('stroke-dasharray','4 3')
                 page.locator('.node.rectangle').click(modifiers=['Shift'])
                 page.locator('#shape-style-button').click()
                 panel.get_by_role('button',name='Rounded corners').click()
