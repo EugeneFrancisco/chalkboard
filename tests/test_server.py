@@ -1,13 +1,14 @@
 """HTTP integration checks against a real isolated localhost service."""
 
 import http.client
+from io import BytesIO
 import json
 import os
 from pathlib import Path
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import quote, urlsplit
 
 from chalkboard.server import ViewerServer
@@ -118,6 +119,32 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.request(path=path)[0], 413)
         source.unlink()
         self.assertEqual(self.request(path=path)[0], 404)
+
+    def test_cancelled_preview_does_not_write_a_second_response(self):
+        for name, writes in [
+            ('report.pdf', [None, ConnectionResetError()]),
+            ('report.pdf', [BrokenPipeError()]),
+            ('clip.mp4', [BrokenPipeError()]),
+            ('clip.mp4', [None, ConnectionResetError()]),
+        ]:
+            with self.subTest(name=name, writes=writes):
+                (self.root / name).write_bytes(b'preview')
+                request = Mock()
+                request.makefile.return_value = BytesIO((
+                    f'GET /api/file-preview?path={name} HTTP/1.1\r\n'
+                    f'Host: localhost\r\nAuthorization: Bearer {self.server.token}\r\n\r\n'
+                ).encode())
+                # Fail on the headers or the body. Any retry would exhaust the list.
+                request.sendall.side_effect = writes
+                self.server.finish_request(request, ('127.0.0.1', 12345))
+                self.assertEqual(request.sendall.call_count, len(writes))
+
+    def test_preview_read_error_still_returns_io_error(self):
+        (self.root / 'report.pdf').write_bytes(b'%PDF-1.7')
+        with patch('chalkboard.server.preview_bytes', side_effect=OSError('read failed')):
+            status, _, body = self.request(path='/api/file-preview?path=report.pdf')
+        self.assertEqual(status, 400)
+        self.assertEqual(body['error']['code'], 'IO_ERROR')
 
     def test_office_previews_use_authenticated_source_routes_without_writes(self):
         fixtures = Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files'

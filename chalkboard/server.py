@@ -25,6 +25,7 @@ WEB = Path(__file__).parent / 'web'
 MARKDOWN_LIMIT = 1024 * 1024
 MARKDOWN_LOCK = threading.Lock()
 MAX_BODY = 2 * 1024 * 1024
+CLIENT_DISCONNECT = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
 
 
 def source_info(node):
@@ -168,8 +169,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
             body = json.dumps(body, ensure_ascii=False, allow_nan=False).encode('utf-8')
         elif isinstance(body, str):
             body = body.encode('utf-8')
-        self.send_headers(status, content_type, len(body), headers)
-        self.wfile.write(body)
+        try:
+            self.send_headers(status, content_type, len(body), headers)
+            self.wfile.write(body)
+        except CLIENT_DISCONNECT:
+            # A cancelled fetch has no client left to receive an IO_ERROR response.
+            self.close_connection = True
 
     def send_headers(self, status, content_type, length, headers):
         self.send_response(status)
@@ -243,18 +248,18 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 headers['Content-Range'] = f'bytes {start}-{end}/{size}'
             remaining = end - start + 1
             stream.seek(start)
-            self.send_headers(206 if 'Content-Range' in headers else 200,
-                              VIDEO_TYPES[source.suffix.lower()], remaining, headers)
             try:
+                self.send_headers(206 if 'Content-Range' in headers else 200,
+                                  VIDEO_TYPES[source.suffix.lower()], remaining, headers)
                 while remaining:
                     chunk = stream.read(min(remaining, 256 * 1024))
                     if not chunk:
                         break
                     self.wfile.write(chunk)
                     remaining -= len(chunk)
-            except (BrokenPipeError, ConnectionResetError):
+            except CLIENT_DISCONNECT:
                 # Seeking or closing a player cancels the previous request.
-                return
+                self.close_connection = True
 
     def send_preview(self, source, info, query):
         if not info['exists']:
