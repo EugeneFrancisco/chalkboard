@@ -70,7 +70,8 @@
     const type=spec.type || 'text';
     return {type,x:0,y:0,width:type==='shape'?6:1,height:type==='shape'?5:1.4,text:'',font_size:24,
       font_family:'Helvetica',color:Design.colors.ink,font_color:spec.color || Design.colors.ink,border_color:spec.color || (type==='shape'?Design.colors.ink:'transparent'),
-      fill:'transparent',stroke_width:2,collapsed:false,
+      ...(type==='shape'?{shape:'rectangle'}:{}),
+      fill:type==='shape' && (!spec.shape || spec.shape==='rectangle') ? Design.colors.white : 'transparent',stroke_width:2,collapsed:false,
       horizontal_align:type==='shape'?'center':'left',vertical_align:type==='shape'?'middle':'top',...spec};
   }
   function prepare(change) {
@@ -109,7 +110,7 @@
     const text=editing?editing.target.innerText:null;
     board=structuredClone(confirmedBoard);journal.forEach(entry=>applyLocal(board,entry.change));
     for(const live of liveNodes){const node=nodeById(live.id);if(node)Object.assign(node,live);}
-    if(editing&&nodeById(editing.id)&&text!==null)nodeById(editing.id).text=text;
+    if(editing&&nodeById(editing.id))Object.assign(nodeById(editing.id),editing.styles,{text});
     board.revision=revision;selection=new Set([...selection].filter(id=>nodeById(id)));
     if(gesture)renderGeometry();else render();updateToolbar();
   }
@@ -230,14 +231,16 @@
     element.style.width = `${node.width * UNIT}px`; element.style.height = `${node.height * UNIT}px`;
     element.style.fontFamily = fontStack(node.font_family);
     element.style.fontSize = `${node.font_size || 24}px`; element.style.color = node.font_color || node.color || Design.colors.ink;
+    if (node.type === 'shape') {
+      const svg = element.querySelector('.shape-background');
+      const width = node.width * UNIT, height = node.height * UNIT;
+      if (svg && svg.getAttribute('viewBox') !== `0 0 ${width} ${height}`) Design.drawShape(svg,node,width,height);
+    }
   }
-  function shapeBackground(node) {
-    const svg = document.createElementNS(svgNS, 'svg'); svg.setAttribute('class', 'shape-background'); svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('preserveAspectRatio', 'none');
-    let shape;
-    if (node.shape === 'ellipse') { shape = document.createElementNS(svgNS, 'ellipse'); for (const [k,v] of Object.entries({cx:50,cy:50,rx:49,ry:49})) shape.setAttribute(k,v); }
-    else if (node.shape === 'diamond') { shape = document.createElementNS(svgNS, 'polygon'); shape.setAttribute('points', '50,1 99,50 50,99 1,50'); }
-    else { shape = document.createElementNS(svgNS, 'rect'); for (const [k,v] of Object.entries({x:1,y:1,width:98,height:98,rx:1})) shape.setAttribute(k,v); }
-    shape.setAttribute('fill', node.fill || '#ffffff'); shape.setAttribute('stroke', node.border_color || node.color || Design.colors.ink); shape.setAttribute('stroke-width', node.stroke_width ?? 1.5); shape.setAttribute('vector-effect','non-scaling-stroke'); svg.append(shape); return svg;
+  function styleText(element,node) {
+    element.style.fontWeight = node.bold ? 'bold' : 'normal';
+    element.style.fontStyle = node.italic ? 'italic' : 'normal';
+    element.style.textDecorationLine = [node.underline && 'underline', node.strikethrough && 'line-through'].filter(Boolean).join(' ') || 'none';
   }
   function alignText(wrapper,node) {
     wrapper.style.display='flex'; wrapper.style.textAlign=node.horizontal_align || (node.type==='shape'?'center':'left');
@@ -255,6 +258,7 @@
   function textContent(node,content) {
     const wrapper=document.createElement('div');wrapper.className='node-text';alignText(wrapper,node);
     const value=document.createElement('span');value.className='node-text-value';value.textContent=node.text || '';value.style.whiteSpace='pre-wrap';value.style.overflowWrap='anywhere';value.style.maxWidth=node.type==='text'?'none':'100%';value.style.minWidth='1px';value.style.outline='none';if(node.type==='text'){value.style.flex='0 0 auto';value.style.whiteSpace='pre';}
+    styleText(value,node);
     wrapper.append(value);content.append(wrapper);
     if(node.type==='shape')requestAnimationFrame(()=>fitShapeText(wrapper,nodeById(node.id)||node));
   }
@@ -363,11 +367,14 @@
       const glyph=document.createElement('img');glyph.className='file-icon';glyph.alt='';glyph.draggable=false;const kind=node.type==='folder'?'folder':node.type==='image'?'image':/\.docx?$/i.test(node.source?.name || '')?'word':/\.xlsx?$/i.test(node.source?.name || '')?'excel':isPreview(node)?'text':'generic';glyph.src=window.Chalkboard?.fileIcon?window.Chalkboard.fileIcon(node.source?.name || '',node.type):`/icons/${kind}.png`;
       const label=document.createElement('span'); label.textContent=node.source?.name || 'File'; header.append(glyph,label); content.append(header);
     } else if (node.type === 'text') {
-      content.style.background=node.fill || 'transparent';content.style.border=`${node.stroke_width || 0}px solid ${node.border_color || 'transparent'}`;textContent(node,content);
+      content.style.background=node.fill || 'transparent';content.style.border=`${node.stroke_width || 0}px ${node.border_style || 'solid'} ${node.border_color || 'transparent'}`;textContent(node,content);
     } else if (node.type === 'graph') {
       Graphs.render(content, node.graph);
     } else if (node.type === 'shape') {
-      content.append(shapeBackground(node));textContent(node,content);
+      const svg = document.createElementNS(svgNS,'svg');
+      svg.setAttribute('class','shape-background');
+      Design.drawShape(svg,node,node.width*UNIT,node.height*UNIT);
+      content.append(svg);textContent(node,content);
     } else if (node.type === 'video') {
       content.append(...videoPlayer(node));
     } else if (node.type === 'image') {
@@ -645,7 +652,7 @@
     finishEdit(); setSelection([id]);
     const element=[...nodesElement.children].find(el=>el.dataset.id===id);
     const target=element.querySelector('.node-text-value');
-    editing={id,original:node.text || '',target}; element.classList.add('editing'); target.contentEditable='true'; target.spellcheck=false;
+    editing={id,original:node.text || '',target,styles:{}}; element.classList.add('editing'); target.contentEditable='true'; target.spellcheck=false;
     // Keyed nodes can enter editing repeatedly; replace handlers per session.
     const session=editing;
     target.oninput=()=>{const current=nodeById(id);if(!current)return;if(current.type==='text'){const size=measureText(target.innerText,current);Object.assign(current,size);styleNode(element,current);target.scrollLeft=0;target.scrollTop=0;element.scrollLeft=0;element.scrollTop=0;}else fitShapeText(element.querySelector('.node-text'),current);};
@@ -656,29 +663,58 @@
   }
   function measureText(text,node) {
     const measure=document.createElement('span'); Object.assign(measure.style,{position:'absolute',visibility:'hidden',whiteSpace:'pre',fontFamily:fontStack(node.font_family),fontSize:`${node.font_size||24}px`,lineHeight:'1.28'});
+    styleText(measure,node);
     measure.textContent=text || ' ';document.body.append(measure);const rect=measure.getBoundingClientRect();measure.remove();
     const inset=2*(node.stroke_width ?? 2)+4;
     return {width:Math.max(.4,(rect.width+inset)/UNIT),height:Math.max(1,(rect.height+inset)/UNIT)};
   }
   function finishEdit() {
     if (!editing) return;
-    const {id,original,target}=editing, node=nodeById(id), text=target.innerText.replace(/\r/g,'').replace(/\n$/,'');
+    const {id,original,target,styles}=editing, node=nodeById(id), text=target.innerText.replace(/\r/g,'').replace(/\n$/,'');
     editing=null;target.contentEditable='false';target.closest('.node')?.classList.remove('editing');window.getSelection()?.removeAllRanges();
     if (!node) return;
-    const changes={text};if(node.type==='text'&&text!==original)Object.assign(changes,measureText(text,node));
+    const changes={text,...styles};
+    if(node.type==='text' && (text!==original || 'bold' in styles || 'italic' in styles))Object.assign(changes,measureText(text,node));
     Object.assign(node,changes);render();
-    if(text!==original)command({op:'update',id,changes});
+    if(text!==original || Object.keys(styles).length)command({op:'update',id,changes});
+  }
+  const textFlags = ['bold','italic','underline','strikethrough'];
+  const textFields = new Set([...textFlags,'font_family','font_size','font_color','border_color','border_style','color','fill','stroke_width','horizontal_align','vertical_align']);
+  function formatTargets() {
+    return editing ? [nodeById(editing.id)] : selected().filter(node=>node.type==='text'||node.type==='shape');
+  }
+  function toggleTextStyle(field) {
+    const items = formatTargets();
+    if (!items.length) return false;
+    updateSelected({[field]:!items.every(node=>node[field])});
+    return true;
   }
   function updateSelected(changes) {
+    // Keep the contenteditable and its selection alive. Commit the styles with
+    // the text so typing and formatting survive pending creation responses.
+    if (editing && Object.keys(changes).every(key=>textFlags.includes(key)||key==='font_color')) {
+      const node = nodeById(editing.id), target = editing.target;
+      Object.assign(editing.styles,changes);
+      Object.assign(node,changes);
+      styleText(target,node);
+      styleNode(target.closest('.node'),node);
+      if ('bold' in changes || 'italic' in changes) target.oninput();
+      updateToolbar();
+      return;
+    }
     finishEdit();
-    const textFields=new Set(['font_family','font_size','font_color','border_color','color','fill','stroke_width','horizontal_align','vertical_align']);
     const commands=selected().map(node=>{
-      const next=Object.fromEntries(Object.entries(changes).filter(([key])=>['text','shape'].includes(node.type)?textFields.has(key):node.type==='image'&&key==='crop'));
+      const next=Object.fromEntries(Object.entries(changes).filter(([key])=>{
+        if (key==='rounded') return node.shape==='rectangle';
+        if (key==='crop') return node.type==='image';
+        return (node.type==='text'||node.type==='shape') && textFields.has(key);
+      }));
       if(!Object.keys(next).length)return null;
-      if(node.type==='text'&&('font_size' in next||'font_family' in next))Object.assign(next,measureText(node.text || '',{...node,...next}));
-      Object.assign(node,next);return {op:'update',id:node.id,changes:next};
+      if(node.type==='text' && ['font_size','font_family','bold','italic'].some(key=>key in next))Object.assign(next,measureText(node.text || '',{...node,...next}));
+      return {op:'update',id:node.id,changes:next};
     }).filter(Boolean);
-    if(commands.length){render();return command({op:'batch',commands});}return Promise.resolve(null);
+    if(commands.length)return command({op:'batch',commands});
+    return Promise.resolve(null);
   }
   // Pointer interactions use the same transforms sent to the CLI/server command path.
   canvas.addEventListener('pointerdown', event => {
@@ -728,7 +764,7 @@
           node.width=Math.max(.05,old.width*sx);node.height=Math.max(.05,old.height*sy);
         }
       }
-      renderGeometry();
+      renderGeometry();updateToolbar();
     }else if(g.type==='marquee'||g.type==='create'){
       const x=Math.min(g.start.x,point.x),y=Math.min(g.start.y,point.y),right=Math.max(g.start.x,point.x),bottom=Math.max(g.start.y,point.y);
       if(g.type==='create'){
@@ -747,7 +783,7 @@
     if(g.type==='pan'){flushCamera();return;}
     if(cancel&&g.type==='create'){setTool(null);return;}
     if(!cancel&&g.type==='create'){const end=worldPoint(event);add(g.tool,g.moved?{x:Math.min(g.start.x,end.x),y:Math.min(g.start.y,end.y)}:g.start,g.moved?{width:Math.max(.2,Math.abs(end.x-g.start.x)),height:Math.max(.2,Math.abs(end.y-g.start.y))}:null);return;}
-    if(cancel&&g.nodes){for(const old of g.nodes)Object.assign(nodeById(old.id),old);renderGeometry();return;}
+    if(cancel&&g.nodes){for(const old of g.nodes)Object.assign(nodeById(old.id),old);renderGeometry();updateToolbar();return;}
     if(!cancel && !g.moved && g.video)togglePlayback(g.video);
     if(g.moved&&['move','resize'].includes(g.type))command({op:'transform',nodes:g.nodes.map(({id})=>{
       const {x,y,width,height}=nodeById(id);
@@ -842,8 +878,17 @@
   document.addEventListener('keydown',event=>{
     const target=event.target,formTarget=target.matches('input,textarea,select,[role=combobox]')||target.isContentEditable;
     if(event.isComposing||window.Chalkboard?.interactionLocked)return;
+    if ((event.metaKey||event.ctrlKey) && !event.altKey && !event.shiftKey &&
+        (editing || !formTarget) && !markdownEdit && !document.querySelector('dialog[open]')) {
+      const key=event.key.toLowerCase();
+      if ((key==='b'||key==='i') && toggleTextStyle(key==='b'?'bold':'italic')) {
+        event.preventDefault();
+        return;
+      }
+    }
     if(editing){if(event.key==='Escape'||(event.key==='Enter'&&!event.shiftKey&&nodeById(editing.id)?.type==='text')){event.preventDefault();const cancel=event.key==='Escape'&&editing.created&&journal.some(entry=>entry.change.op==='add'&&entry.change.node.id===editing.id),id=editing.id;if(cancel){editing=null;command({op:'remove',ids:[id]});}else finishEdit();canvas.focus();}return;}
     if(formTarget||target.closest('.video-controls,.office-tabs,.pdf-controls')||document.querySelector('dialog[open]'))return;
+    if(target.closest('.style-tool,.style-panel') && (event.key==='Enter'||event.code==='Space'))return;
     if(event.key==='Enter'&&selection.size===1&&selected()[0]?.type==='shape'){event.preventDefault();startEdit(selected()[0].id);return;}
     if(event.key==='Escape'){hideMenu();setTool(null);if(gesture)endGesture(event,true);else setSelection([]);return;}
     if(event.code==='Space'){event.preventDefault();spaceHeld=true;canvas.style.cursor='grab';return;}
@@ -870,7 +915,7 @@
       }
     }catch(_){saveState('Disconnected',true);}finally{polling=false;}
   },2000);
-  window.Chalkboard={getState:()=>({board,selection:[...selection],editing:editing?.id || markdownEdit?.node.id,activeTool,pending}),selected,setTool,updateSelected,command,finishEdit,api,apiURL,toast,addPaths,beginFileDrag,setSelection,openMenu,toggleMenu,zoomAt,resetZoom:()=>zoomAt(1/camera.zoom),fit};
+  window.Chalkboard={getState:()=>({board,selection:[...selection],editing:editing?.id || markdownEdit?.node.id,activeTool,pending}),selected,formatTargets,toggleTextStyle,setTool,updateSelected,command,finishEdit,api,apiURL,toast,addPaths,beginFileDrag,setSelection,openMenu,toggleMenu,zoomAt,resetZoom:()=>zoomAt(1/camera.zoom),fit};
   $('graph-tool').onclick=()=>Graphs.edit(null,worldPoint({clientX:innerWidth/2,clientY:innerHeight/2}));
   view();initialLoad=loadBoard();
 })();

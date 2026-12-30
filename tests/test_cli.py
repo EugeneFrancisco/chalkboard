@@ -196,6 +196,30 @@ class CliTests(unittest.TestCase):
                 self.assertTrue(error['message'])
         self.assertEqual(self.run_cli('nodes', 'list', '--board', 'demo'), [])
 
+    def test_svg_snapshot_preserves_shape_and_text_styles(self):
+        self.initialize()
+        nodes = [
+            {'type':'shape', 'rounded':True, 'border_style':'dashed', 'text':'Label', 'bold':True},
+            {'type':'shape', 'shape':'ellipse', 'border_style':'dotted'},
+            {'type':'shape', 'shape':'diamond', 'border_style':'dashed'},
+            {'type':'text', 'text':'Note', 'italic':True, 'underline':True, 'strikethrough':True},
+        ]
+        batch = {'op':'batch', 'commands':[{'op':'add', 'node':node} for node in nodes]}
+        result = self.run_cli('command', '--board', 'demo', '-', input=json.dumps(batch))
+        self.assertEqual(result['nodes'][0]['fill'], '#ffffff')
+        output = self.root / 'styles.svg'
+        self.run_cli('snapshot', '--board', 'demo', '--output', str(output))
+        svg = ET.parse(output)
+        rect = svg.find('.//{*}rect[@stroke-dasharray]')
+        self.assertGreater(float(rect.get('rx')), 0)
+        self.assertEqual(rect.get('stroke-dasharray'), '8 6')
+        self.assertEqual(svg.find('.//{*}ellipse').get('stroke-linecap'), 'round')
+        self.assertEqual(svg.find('.//{*}polygon').get('stroke-dasharray'), '8 6')
+        label, note = svg.findall('.//{*}text')
+        self.assertEqual(label.get('font-weight'), 'bold')
+        self.assertEqual(note.get('font-style'), 'italic')
+        self.assertEqual(note.get('text-decoration'), 'underline line-through')
+
     def test_svg_snapshot_sanitizes_xml_control_characters(self):
         self.initialize()
         self.run_cli('nodes', 'add', '--board', 'demo', '--text', 'Visible\x01text\x0bnext <&>')

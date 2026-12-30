@@ -577,8 +577,37 @@ class StoreTests(unittest.TestCase):
         self.assertEqual((changed['horizontal_align'], changed['vertical_align']), ('right', 'bottom'))
         self.assertEqual(Store(self.root).get_board('demo')['nodes'][-1], changed)
 
+    def test_node_formatting_history_and_legacy_defaults(self):
+        before = self.command({'op':'add', 'node':{'type':'shape', 'fill':'transparent'}})
+        self.assertEqual(Store(self.root).get_board('demo'), before)
+        rectangle = before['nodes'][0]
+        styles = {'bold':True, 'italic':True, 'underline':True, 'strikethrough':True,
+                  'rounded':True, 'border_style':'dotted'}
+        changed = self.command({'op':'update', 'id':rectangle['id'], 'changes':styles})['nodes'][0]
+        self.assertEqual(changed, {**rectangle, **styles})
+        self.assertEqual(self.command({'op':'undo'})['nodes'], [rectangle])
+        self.assertEqual(self.command({'op':'redo'})['nodes'], [changed])
+        for kind in ('ellipse', 'diamond'):
+            other = self.command({'op':'update', 'id':rectangle['id'], 'changes':{
+                'shape':kind, 'border_style':'dashed'}})['nodes'][0]
+            self.assertNotIn('rounded', other)
+            self.assertEqual(other['border_style'], 'dashed')
+            self.assert_unchanged_after_error({'op':'update', 'id':other['id'], 'changes':{'rounded':True}})
+        restored = self.command({'op':'update', 'id':rectangle['id'], 'changes':{
+            'rounded':True, 'shape':'rectangle'}})['nodes'][0]
+        self.assertTrue(restored['rounded'])
+        self.assertEqual(restored['fill'], 'transparent')
+
     def test_style_validation_and_transparency(self):
         text = self.add_text()
+        for changes in ({'rounded':True}, {'bold':1}, {'italic':'true'}, {'underline':None},
+                        {'strikethrough':[]}, {'border_style':'double'}):
+            self.assert_unchanged_after_error({'op':'update', 'id':text['id'], 'changes':changes})
+        for changes in ({'rounded':'yes'}, {'rounded':True,'shape':'diamond'}):
+            self.assert_unchanged_after_error({'op':'add','node':{'type':'shape', **changes}})
+        image = self.add_image()
+        for changes in ({'bold':True}, {'border_style':'dashed'}, {'rounded':False}):
+            self.assert_unchanged_after_error({'op':'update','id':image['id'],'changes':changes})
         self.assertEqual((text['horizontal_align'], text['vertical_align']), ('left', 'top'))
         updated = self.command({'op': 'update', 'id': text['id'], 'changes': {
             'border_color': 'transparent', 'fill': 'transparent',

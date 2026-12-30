@@ -48,6 +48,12 @@ MIN_DIMENSION = 0.01
 MAX_DIMENSION = 100000
 COLLAPSED_WIDTH = 10
 COLLAPSED_HEIGHT = 2
+TEXT_FLAGS = {"bold", "italic", "underline", "strikethrough"}
+NODE_CHANGES = TEXT_FLAGS | {
+    "pdf_view", "page", "graph", "x", "y", "width", "height", "text", "shape",
+    "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color",
+    "border_color", "border_style", "rounded", "horizontal_align", "vertical_align",
+}
 
 
 def preview_kind(path):
@@ -517,8 +523,7 @@ class Store:
                 node.pop("group_id", None)
 
     def _new_node(self, conn, spec):
-        allowed = {"pdf_view", "page", "graph", "id", "type", "file", "source", "x", "y", "width", "height", "text", "shape", "font_size", "color", "font_family", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
-        _fields(spec, allowed, "node")
+        _fields(spec, NODE_CHANGES | {"id", "type", "file", "source"}, "node")
         spec = deepcopy(spec)
         if "id" in spec:
             node_id = spec.pop("id")
@@ -578,6 +583,8 @@ class Store:
             node.update(width=18, height=12)
         if kind == "shape":
             node["shape"] = "rectangle"
+            if spec.get("shape", "rectangle") == "rectangle":
+                node["fill"] = "#ffffff"
         if source:
             node["source"] = source
         if node["collapsed"]:
@@ -586,8 +593,7 @@ class Store:
         return node
 
     def _update(self, node, changes, creating=False):
-        allowed = {"pdf_view", "page", "graph", "x", "y", "width", "height", "text", "shape", "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color", "border_color", "horizontal_align", "vertical_align"}
-        _fields(changes, allowed, "changes")
+        _fields(changes, NODE_CHANGES, "changes")
         previous = deepcopy(node)
         for key, value in changes.items():
             if key in ("x", "y"):
@@ -615,6 +621,15 @@ class Store:
             elif key == "shape":
                 if node["type"] != "shape" or value not in ("rectangle", "ellipse", "diamond"):
                     _error("INVALID_NODE", "shape must be rectangle, ellipse, or diamond on a shape node.")
+            elif key in TEXT_FLAGS:
+                if node["type"] not in ("text", "shape") or type(value) is not bool:
+                    _error("INVALID_NODE", f"{key} must be a boolean on a text or shape node.")
+            elif key == "border_style":
+                if node["type"] not in ("text", "shape") or value not in ("solid", "dashed", "dotted"):
+                    _error("INVALID_NODE", "border_style must be solid, dashed, or dotted on a text or shape node.")
+            elif key == "rounded":
+                if changes.get("shape", node.get("shape")) != "rectangle" or type(value) is not bool:
+                    _error("INVALID_NODE", "rounded must be a boolean on a rectangle.")
             elif key in ("horizontal_align", "vertical_align"):
                 choices = ("left", "center", "right") if key == "horizontal_align" else ("top", "middle", "bottom")
                 if node["type"] not in ("text", "shape") or value not in choices:
@@ -641,6 +656,8 @@ class Store:
                     node["font_color"] = value
                 if "border_color" not in changes:
                     node["border_color"] = value
+        if "shape" in changes and node["shape"] != "rectangle":
+            node.pop("rounded", None)
         crop_changed = "crop" in changes and changes["crop"] != previous.get("crop", {"x": 0, "y": 0, "width": 1, "height": 1})
         crop_reframe = crop_changed and "width" in changes and "height" in changes
         if not creating and node["type"] in ("image", "video") and not node["collapsed"] and ("width" in changes or "height" in changes):

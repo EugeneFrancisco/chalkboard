@@ -180,6 +180,10 @@ def run():
                 assert entered.wait(2)
                 draft=page.locator('.node.editing').get_attribute('data-id')
                 page.keyboard.insert_text('Latency café 你好')
+                page.keyboard.press('Control+b')
+                page.keyboard.press('Control+i')
+                expect(editor).to_have_css('font-weight','700')
+                expect(editor).to_have_css('font-style','italic')
                 page.keyboard.press('Backspace')
                 page.keyboard.insert_text('好')
                 page.keyboard.type(' typed',delay=5)
@@ -194,6 +198,7 @@ def run():
                 assert len(state()['nodes'])==count+1
                 committed=next(n for n in state()['nodes'] if n['id']==draft)
                 assert committed['text']=='Latency café 你好 typed'
+                assert committed['bold'] and committed['italic']
                 assert [r['op'] for r in requests[request_start:]]==['add','update']
 
                 print('Rejected creation cancels its dependent queued move and restores saved layout')

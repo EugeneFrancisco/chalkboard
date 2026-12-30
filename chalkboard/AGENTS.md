@@ -112,7 +112,7 @@ Add a shape, then substitute its returned `data.node.id` for `NODE_ID` in the ed
 chalkboard nodes add --board research --shape rectangle --label "Review" --x -19 --y 10 --json
 chalkboard nodes move --board research --id NODE_ID --x 1 --y 10 --json
 chalkboard nodes resize --board research --id NODE_ID --width 12 --height 8 --json
-chalkboard nodes update --board research --id NODE_ID --changes '{"text":"Ready for review","font_color":"#171717","fill":"#ffffff"}' --json
+chalkboard nodes update --board research --id NODE_ID --changes '{"text":"Ready for review","font_color":"#171717","fill":"#ffffff","bold":true,"italic":true,"rounded":true,"border_style":"dashed"}' --json
 chalkboard nodes reorder --board research --id NODE_ID --direction front --json
 chalkboard nodes remove --board research --id NODE_ID --json
 ```
@@ -177,6 +177,9 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `text` | Text or shape label, up to 100,000 characters |
 | `shape` | `rectangle`, `ellipse`, `diamond` on shape nodes |
 | `font_size`, `font_family` | 1–10,000 CSS pixels and a family name up to 200 characters |
+| `bold`, `italic`, `underline`, `strikethrough` | Independent booleans for the entire text node or shape label. Missing flags mean `false`. |
+| `border_style` | `solid` (default), `dashed` or `dotted` on shapes and text boxes |
+| `rounded` | Boolean on rectangles only. Defaults to `false`. Changing to an ellipse or diamond clears this field. |
 | `font_color`, `border_color`, `fill` | Use `#RGB`, `#RRGGBB`, or `#RRGGBBAA`. Border and fill also accept `transparent` |
 | `color` | Shorthand for font and border colors when their separate fields are omitted |
 | `stroke_width` | Number from 0 to 20 |
@@ -186,6 +189,13 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `pdf_view` | PDF-only `page` (default) or `scroll`. Other values return `INVALID_NODE`. |
 | `page` | PDF-only integer from 1 to 2147483647, default 1. Invalid values return `INVALID_NODE`. |
 | `crop` | Image-only object with normalized `x`, `y`, `width`, `height`, entirely inside the image |
+
+New rectangles default to a white fill and an ink border. Use `"fill":"transparent"` to show content underneath. Invalid formatting flags, border styles or corner settings return `INVALID_NODE`. To create a styled shape and inspect the resulting fields, run
+
+```sh
+chalkboard command --board research --json '{"op":"add","node":{"type":"shape","shape":"rectangle","text":"Review","rounded":true,"border_style":"dotted","bold":true,"underline":true}}'
+chalkboard snapshot --board research --json
+```
 
 Crop origins range from 0 to 1, and crop dimensions from 0.001 to 1. Use `{"x":0,"y":0,"width":1,"height":1}` to reset the crop. Cropping preserves source bytes. A crop change may include both node dimensions to reframe the cropped region. Boards support up to 10,000 nodes.
 

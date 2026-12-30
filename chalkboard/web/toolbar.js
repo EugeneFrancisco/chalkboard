@@ -3,15 +3,9 @@
   const $ = id => document.getElementById(id);
   const board = window.Chalkboard;
   if (!board) return;
-  const palette = Design.palette;
-  const colorControls = {
-    'font-color-button': {field:'font_color', label:'Font color', fallback:node => node.font_color || node.color || Design.colors.ink},
-    'border-color-button': {field:'border_color', label:'Border color', fallback:node => node.border_color || node.color || Design.colors.ink},
-    'fill-color-button': {field:'fill', label:'Fill color', fallback:node => node.fill || 'transparent'}
-  };
-  let colorButton = null, picker = null, pickerRequest = 0, crop = null, pickerDrag = null, suspendedCloses = 0, suppressPickerClick = false, pickerClickTimer = null;
+  let styleTrigger = null, stylePanel = null;
+  let picker = null, pickerRequest = 0, crop = null, pickerDrag = null, suspendedCloses = 0, suppressPickerClick = false, pickerClickTimer = null;
   const clamp = (number, lower, upper) => Math.max(lower, Math.min(upper, number));
-  const textItems = () => board.selected().filter(node => ['text','shape'].includes(node.type));
 
   function fileIcon(name='', type='file') {
     let kind = 'generic';
@@ -25,45 +19,102 @@
   }
   board.fileIcon = fileIcon;
 
-  function closeColors() {
-    $('color-popover').hidden = true;
-    if (colorButton) $(colorButton).setAttribute('aria-expanded','false');
-    colorButton = null;
+  function closeStyles() {
+    if (!stylePanel) return;
+    stylePanel.hidden = true;
+    styleTrigger.setAttribute('aria-expanded','false');
+    styleTrigger = stylePanel = null;
   }
-  function positionColors() {
-    if (!colorButton) return;
-    const rect = $(colorButton).getBoundingClientRect(), popover = $('color-popover');
-    const width = popover.offsetWidth;
-    popover.style.left = `${clamp(rect.left + rect.width / 2 - width / 2, 8, innerWidth-width-8)}px`;
-    popover.style.top = `${rect.bottom + 12}px`;
+  function positionStyles() {
+    if (!stylePanel) return;
+    const rect = styleTrigger.getBoundingClientRect();
+    const width = stylePanel.offsetWidth;
+    const top = Math.min(innerHeight-60, $('toolbar').getBoundingClientRect().bottom+6);
+    stylePanel.style.left = `${clamp(rect.left + rect.width/2 - width/2,8,innerWidth-width-8)}px`;
+    stylePanel.style.top = `${top}px`;
+    stylePanel.style.maxHeight = `${innerHeight-top-8}px`;
   }
-  function openColors(id) {
-    if (colorButton === id) { closeColors(); return; }
-    closeColors(); colorButton = id;
-    const control = colorControls[id], items = textItems(), first = items[0];
-    if (!first) return closeColors();
-    const colors = palette.map(({name, value, fill}) => ({
-      name, value: control.field === 'fill' ? fill : value
-    }));
-    if (control.field !== 'font_color') colors.push({value:'transparent',name:'Transparent'});
-    const selectedColor = control.fallback(first), holder = $('color-palette');
-    holder.replaceChildren();
-    for (const color of colors) {
-      const button = document.createElement('button');
-      button.type = 'button'; button.dataset.color = color.value;
-      button.title = color.name; button.setAttribute('aria-label',color.name);
-      button.setAttribute('aria-pressed',String(items.every(node => control.fallback(node) === color.value)));
-      button.className = 'palette-swatch' + (color.value === 'transparent' ? ' transparent-swatch' : '');
-      button.style.setProperty('--swatch-color',color.value);
-      button.onclick = () => { closeColors(); board.updateSelected({[control.field]:color.value}); };
-      holder.append(button);
+  const styleValues = {
+    font_color: node => node.font_color || node.color || Design.colors.ink,
+    border_color: node => node.border_color || (node.type==='text' ? 'transparent' : node.color || Design.colors.ink),
+    fill: node => node.fill || (node.type==='text' ? 'transparent' : Design.colors.white),
+    border_style: node => node.border_style || 'solid',
+    rounded: node => !!node.rounded
+  };
+  function refreshStyles(items) {
+    const first = items[0], font = $('font-color-button'), shape = $('shape-style-button');
+    font.style.setProperty('--tool-color',styleValues.font_color(first));
+    font.classList.toggle('is-mixed',items.some(node=>styleValues.font_color(node)!==styleValues.font_color(first)));
+    shape.classList.toggle('is-mixed',items.some(node=>node.shape!==first.shape ||
+      ['border_color','fill','border_style','rounded'].some(field=>styleValues[field](node)!==styleValues[field](first))));
+    const svg = shape.querySelector('svg');
+    // Keep a legible short side for extreme aspect ratios, in either direction.
+    const ratio = clamp(first.width/first.height,1/3,3);
+    const width = 20*Math.min(1,ratio), height = 20*Math.min(1,1/ratio);
+    svg.style.width = `${width}px`;
+    svg.style.height = `${height}px`;
+    Design.drawShape(svg,first,width,height,first.stroke_width===0 ? 0 : 1.5);
+    const borderless = first.stroke_width===0 || styleValues.border_color(first)==='transparent';
+    shape.classList.toggle('empty-frame', borderless && styleValues.fill(first)==='transparent');
+    if (!stylePanel) return;
+    for (const group of stylePanel.querySelectorAll('[data-field]')) {
+      const field = group.dataset.field;
+      const targets = field==='rounded' ? items.filter(node=>node.shape==='rectangle') : items;
+      group.hidden = !targets.length;
+      for (const button of group.children) {
+        const active = targets.every(node=>String(styleValues[field](node))===button.dataset.value);
+        button.setAttribute('aria-pressed',String(active));
+      }
     }
-    $('color-popover').setAttribute('aria-label',control.label);
-    $('color-popover').hidden = false; $(id).setAttribute('aria-expanded','true');
-    positionColors();
+    for (const button of stylePanel.querySelectorAll('[data-format]')) {
+      const count = items.filter(node=>node[button.dataset.format]).length;
+      button.setAttribute('aria-pressed',count===items.length ? 'true' : count ? 'mixed' : 'false');
+    }
+  }
+  for (const group of document.querySelectorAll('.style-panel .palette')) {
+    const field = group.dataset.field;
+    const colors = Design.palette.map(({name,value,fill})=>({name,value:field==='fill'?fill:value}));
+    if (field!=='font_color') colors.push({name:field==='fill'?'Transparent':'No border',value:'transparent'});
+    for (const {name,value} of colors) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.value = value;
+      button.title = name;
+      button.setAttribute('aria-label',name);
+      button.style.setProperty('--swatch-color',value);
+      group.append(button);
+    }
+  }
+  for (const button of document.querySelectorAll('.style-panel [data-value]')) {
+    const field = button.parentElement.dataset.field;
+    button.onclick = ()=>board.updateSelected({[field]:field==='rounded' ? button.dataset.value==='true' : button.dataset.value});
+  }
+  for (const button of document.querySelectorAll('[data-format]')) {
+    button.onclick = ()=>board.toggleTextStyle(button.dataset.format);
+  }
+  // Pointer choices keep keyboard input on the board or in the active label.
+  for (const element of document.querySelectorAll('.style-tool,.style-panel')) {
+    element.onmousedown = event=>{
+      event.preventDefault();
+      if (!stylePanel && !board.getState().editing) $('canvas').focus({preventScroll:true});
+    };
+  }
+  for (const trigger of document.querySelectorAll('.style-tool')) {
+    trigger.onclick = event=>{
+      if (trigger===styleTrigger) return closeStyles();
+      closeStyles();
+      if (trigger===$('shape-style-button') && board.getState().editing) { board.finishEdit(); $('canvas').focus(); }
+      styleTrigger = trigger;
+      stylePanel = $(trigger.getAttribute('aria-controls'));
+      stylePanel.hidden = false;
+      trigger.setAttribute('aria-expanded','true');
+      refreshStyles(board.formatTargets());
+      positionStyles();
+      if (event.detail===0) stylePanel.querySelector('button').focus();
+    };
   }
   function refresh() {
-    const state = board.getState(), items = board.selected(), texts = textItems();
+    const state = board.getState(), items = board.selected(), texts = board.formatTargets();
     $('history').hidden = !!state.editing || !!crop;
     $('undo').disabled = !state.board.can_undo || !!state.pending;
     $('redo').disabled = !state.board.can_redo || !!state.pending;
@@ -81,18 +132,13 @@
     for(const id of ['fit','file-tool','more','collapse'])$(id).disabled=!!crop;
     for(const button of document.querySelectorAll('[data-add]'))button.disabled=!!crop;
     if(crop)drawCrop();
-    if (!texts.length) closeColors();
+    if (!texts.length) closeStyles();
     else {
       const first = texts[0];
       $('font-family').value = first.font_family || 'Helvetica';
       Design.sync($('font-family'));
       if (document.activeElement !== $('font-size')) $('font-size').value = first.font_size || 24;
-      for (const [id,control] of Object.entries(colorControls)) {
-        const value = control.fallback(first), button = $(id);
-        button.style.setProperty('--tool-color', value);
-        button.classList.toggle('is-transparent',value === 'transparent');
-        button.classList.toggle('is-mixed',!texts.every(node => control.fallback(node) === value));
-      }
+      refreshStyles(texts);
       for (const button of document.querySelectorAll('[data-horizontal-align]')) {
         const active = texts.every(node => (node.horizontal_align || (node.type === 'shape' ? 'center' : 'left')) === button.dataset.horizontalAlign);
         button.classList.toggle('active',active); button.setAttribute('aria-pressed',String(active));
@@ -102,11 +148,11 @@
         button.classList.toggle('active',active); button.setAttribute('aria-pressed',String(active));
       }
     }
-    positionColors();
+    positionStyles();
   }
   document.addEventListener('chalkboard:state',refresh);
   document.querySelectorAll('[data-add]').forEach(button => {
-    button.onclick = () => { closeColors(); const tool = button.dataset.add; board.setTool(board.getState().activeTool === tool ? null : tool); refresh(); };
+    button.onclick = () => { closeStyles(); const tool = button.dataset.add; board.setTool(board.getState().activeTool === tool ? null : tool); refresh(); };
   });
   $('undo').onclick = () => { board.finishEdit(); board.command({op:'undo'}); };
   $('redo').onclick = () => { board.finishEdit(); board.command({op:'redo'}); };
@@ -119,7 +165,6 @@
     else { board.toast('Choose a font size between 1 and 10,000.'); refresh(); }
   };
   $('font-size').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();$('font-size').blur();}});
-  for (const id of Object.keys(colorControls)) $(id).onclick = () => openColors(id);
   for (const button of document.querySelectorAll('[data-horizontal-align]')) button.onclick=()=>board.updateSelected({horizontal_align:button.dataset.horizontalAlign});
   for (const button of document.querySelectorAll('[data-vertical-align]')) button.onclick=()=>board.updateSelected({vertical_align:button.dataset.verticalAlign});
   $('zoom-in').onclick = () => board.zoomAt(1.2);
@@ -128,7 +173,7 @@
   $('fit').onclick = () => board.fit();
   $('dismiss-help').onclick = () => { $('help').hidden=true; };
   $('board-name').onclick = () => {
-    board.finishEdit(); closeColors();
+    board.finishEdit(); closeStyles();
     const current=board.getState().board;
     $('description-name').textContent=current.name;
     $('description').value=current.description||'';
@@ -201,7 +246,7 @@
     }catch(error){if(request===pickerRequest&&$('files-dialog').open)pickerStatus(error.message);}
   }
   function openFiles(path='') {
-    board.finishEdit();board.setTool(null);closeColors();
+    board.finishEdit();board.setTool(null);closeStyles();
     $('picker-title').textContent=picker?.data?.root_name || 'Workspace';
     Design.openDialog($('files-dialog'));
     loadFiles(path);
@@ -291,7 +336,7 @@
   function openCrop(){
     if(crop)return;
     const items=board.selected();if(items.length!==1||items[0].type!=='image'||items[0].collapsed||items[0].source?.exists===false)return;
-    board.finishEdit();closeColors();
+    board.finishEdit();closeStyles();
     const node=items[0],overlay=document.createElement('div');overlay.id='crop-overlay';overlay.setAttribute('aria-label','Crop image on board');
     const image=document.createElement('img');image.id='crop-source';image.alt=node.source?.name||'';image.draggable=false;
     const mask=document.createElement('div');mask.id='crop-mask';const shade=document.createElement('div');shade.className='crop-shade';mask.append(shade);
@@ -339,18 +384,27 @@
       width:value.width*mapping.width/24,height:value.height*mapping.height/24};
     endCrop();board.command({op:'update',id,changes});
   };
-  window.addEventListener('resize',()=>{positionColors();drawCrop();});
+  window.addEventListener('resize',()=>{positionStyles();drawCrop();});
   document.addEventListener('click',event=>{
     const dialog=event.target.closest('dialog');
     if(!dialog)return;
     if(event.target!==dialog)return;const rect=dialog.getBoundingClientRect();
     if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();
   });
-  document.addEventListener('pointerdown',event=>{if(!$('color-popover').contains(event.target)&&!event.target.closest('.color-tool'))closeColors();});
+  document.addEventListener('pointerdown',event=>{
+    if(!event.target.closest('.style-panel,.style-tool'))closeStyles();
+  });
+  document.addEventListener('focusin',event=>{
+    if(stylePanel && !stylePanel.contains(event.target) && event.target!==styleTrigger)closeStyles();
+  });
   document.addEventListener('keydown',event=>{
     if(pickerDrag?.drag&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finishPickerDrag(null,true);return;}
     if(crop&&(event.key==='Escape'||event.key==='Enter')){event.preventDefault();event.stopImmediatePropagation();if(event.key==='Escape')endCrop();else $('apply-crop').click();return;}
-    if(event.key==='Escape')closeColors();
+    if(stylePanel && event.key==='Escape'){
+      event.preventDefault();event.stopImmediatePropagation();
+      if(stylePanel.contains(document.activeElement))styleTrigger.focus();
+      closeStyles();
+    }
   },true);
   refresh();
 })();

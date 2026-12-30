@@ -31,7 +31,7 @@
     <span class="divider"></span>
     <button id="graph-tool" title="Add graph" aria-label="Add graph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3v18h18M6 15l5-6 4 3 6-8"/></svg></button>
     <button data-add="text" title="Text (T)" aria-label="Add text"><span class="text-icon">T</span></button>
-    <button data-add="rectangle" title="Rectangle (R)" aria-label="Add rectangle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="5" width="16" height="14" rx="1"/></svg></button>
+    <button data-add="rectangle" title="Rectangle (R)" aria-label="Add rectangle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16"/></svg></button>
     <button data-add="ellipse" title="Ellipse (O)" aria-label="Add ellipse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="12" cy="12" rx="8" ry="8"/></svg></button>
     <button data-add="diamond" title="Diamond (D)" aria-label="Add diamond"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m12 3 9 9-9 9-9-9Z"/></svg></button>
     <span id="context-divider" class="divider" hidden></span>
@@ -41,17 +41,39 @@
       <span class="divider"></span>
       <select id="font-family" aria-label="Font family"><option value="Helvetica">Helvetica</option><option value="Georgia, serif">Georgia</option><option value="monospace">Mono</option></select>
       <input id="font-size" type="number" min="1" max="10000" step="1" aria-label="Font size" title="Font size">
-      <div class="toolbar-group" aria-label="Colors">
-        <button id="font-color-button" class="color-tool" title="Font color" aria-label="Font color" aria-haspopup="dialog" aria-expanded="false"><span class="font-color-icon">A</span></button>
-        <button id="border-color-button" class="color-tool" title="Border color" aria-label="Border color" aria-haspopup="dialog" aria-expanded="false"><span class="border-color-icon"></span></button>
-        <button id="fill-color-button" class="color-tool" title="Fill color" aria-label="Fill color" aria-haspopup="dialog" aria-expanded="false"><span class="fill-color-icon"></span></button>
+      <div class="toolbar-group">
+        <button id="font-color-button" class="style-tool" title="Text style" aria-label="Text style" aria-haspopup="dialog" aria-controls="text-style" aria-expanded="false"><span class="font-color-icon">A</span></button>
+        <button id="shape-style-button" class="style-tool" title="Shape style" aria-label="Shape style" aria-haspopup="dialog" aria-controls="shape-style" aria-expanded="false"><svg aria-hidden="true"></svg></button>
       </div>
       <span class="divider"></span>
       <div class="toolbar-group" role="group" aria-label="Horizontal alignment"><button data-horizontal-align="left" title="Align left" aria-label="Align left" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5h16M4 10h10M4 15h16M4 20h10"/></svg></button><button data-horizontal-align="center" title="Align center" aria-label="Align center" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5h16M7 10h10M4 15h16M7 20h10"/></svg></button><button data-horizontal-align="right" title="Align right" aria-label="Align right" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5h16M10 10h10M4 15h16M10 20h10"/></svg></button></div><div class="toolbar-group" role="group" aria-label="Vertical alignment"><button data-vertical-align="top" title="Align top" aria-label="Align top" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4h16M8 10h8M8 14h8M8 18h8"/></svg></button><button data-vertical-align="middle" title="Align middle" aria-label="Align middle" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 12h16M8 5h8M8 8h8M8 16h8M8 19h8"/></svg></button><button data-vertical-align="bottom" title="Align bottom" aria-label="Align bottom" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 20h16M8 6h8M8 10h8M8 14h8"/></svg></button></div>
     </div>
     <div id="image-controls" class="toolbar-context" role="group" aria-label="Image tools" hidden><span class="divider"></span><button id="crop-image" title="Crop image" aria-label="Crop image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 3v14h14M3 7h14v14"/></svg></button><div id="crop-actions" class="toolbar-group" hidden><button id="reset-crop" title="Reset crop" aria-label="Reset crop">Reset</button><button id="cancel-crop" title="Cancel crop" aria-label="Cancel crop">Cancel</button><button id="apply-crop" class="primary" title="Apply crop" aria-label="Apply crop">Apply</button></div></div>
   </div>
-  <div id="color-popover" class="floating" role="dialog" aria-label="Choose color" hidden><div id="color-palette" role="group" aria-label="Colors"></div></div>
+  <div id="text-style" class="floating style-panel" role="dialog" aria-label="Text style" hidden>
+    <div class="palette" role="group" aria-label="Font color" data-field="font_color"></div>
+    <div class="style-options" role="group" aria-label="Text emphasis">
+      <button data-format="bold" title="Bold (⌘/Ctrl B)" aria-label="Bold" aria-keyshortcuts="Meta+B Control+B"><b>B</b></button>
+      <button data-format="italic" title="Italic (⌘/Ctrl I)" aria-label="Italic" aria-keyshortcuts="Meta+I Control+I"><i>I</i></button>
+      <button data-format="underline" title="Underline" aria-label="Underline"><u>U</u></button>
+      <button data-format="strikethrough" title="Strikethrough" aria-label="Strikethrough"><s>S</s></button>
+    </div>
+  </div>
+  <div id="shape-style" class="floating style-panel" role="dialog" aria-label="Shape style" hidden>
+    <div class="palette" role="group" aria-label="Fill color" data-field="fill"></div>
+    <div class="palette" role="group" aria-label="Border color" data-field="border_color"></div>
+    <div class="style-options">
+      <div role="group" aria-label="Border type" data-field="border_style">
+        <button data-value="solid" title="Solid" aria-label="Solid"><svg viewBox="0 0 24 20"><path d="M2 10h20"/></svg></button>
+        <button data-value="dashed" title="Dashed" aria-label="Dashed"><svg viewBox="0 0 24 20"><path d="M2 10h20" stroke-dasharray="5 2.5"/></svg></button>
+        <button data-value="dotted" title="Dotted" aria-label="Dotted"><svg viewBox="0 0 24 20"><path d="M2 10h20" stroke-linecap="round" stroke-dasharray="0 5"/></svg></button>
+      </div>
+      <div role="group" aria-label="Corner type" data-field="rounded">
+        <button data-value="false" title="Square corners" aria-label="Square corners"><svg viewBox="0 0 20 20"><path d="M4 17V4h13"/></svg></button>
+        <button data-value="true" title="Rounded corners" aria-label="Rounded corners"><svg viewBox="0 0 20 20"><path d="M4 17v-5a8 8 0 0 1 8-8h5"/></svg></button>
+      </div>
+    </div>
+  </div>
   <div id="board-meta"><button id="board-name" title="Edit board description">Chalkboard</button><span id="save-state" role="status">Connecting…</span></div>
   <div id="help" class="floating" hidden><span>Double-click to edit · Two fingers to pan · Pinch to zoom</span><button id="dismiss-help" class="close-button" title="Dismiss" aria-label="Dismiss hint"></button></div>
   <div id="zoom-controls" class="floating" role="toolbar" aria-label="Canvas view">

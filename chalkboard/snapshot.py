@@ -56,16 +56,21 @@ def render_svg(board):
                     parts.append(f'<image width="{w}" height="{h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:{mime};base64,{data}"/>')
             except OSError:
                 label = source.get('name', 'Missing image')
-        elif n['type'] == 'shape':
+        elif n['type'] in ('shape', 'text'):
             shape = n.get('shape', 'rectangle')
+            outline = f'fill="{fill}" stroke="{border}" stroke-width="{stroke_width}"'
+            if n.get('border_style') == 'dashed':
+                outline += f' stroke-dasharray="{4*stroke_width} {3*stroke_width}"'
+            elif n.get('border_style') == 'dotted':
+                outline += f' stroke-dasharray="0 {3*stroke_width}" stroke-linecap="round"'
+            inset = min(stroke_width / 2, w / 4, h / 4)
             if shape == 'ellipse':
-                parts.append(f'<ellipse cx="{w/2}" cy="{h/2}" rx="{max(0,w/2-1)}" ry="{max(0,h/2-1)}" fill="{fill}" stroke="{border}" stroke-width="{stroke_width}"/>')
+                parts.append(f'<ellipse cx="{w/2}" cy="{h/2}" rx="{w/2-inset}" ry="{h/2-inset}" {outline}/>')
             elif shape == 'diamond':
-                parts.append(f'<polygon points="{w/2},1 {w-1},{h/2} {w/2},{h-1} 1,{h/2}" fill="{fill}" stroke="{border}" stroke-width="{stroke_width}"/>')
+                parts.append(f'<polygon points="{w/2},{inset} {w-inset},{h/2} {w/2},{h-inset} {inset},{h/2}" stroke-linejoin="round" {outline}/>')
             else:
-                parts.append(f'<rect x="1" y="1" width="{max(0,w-2)}" height="{max(0,h-2)}" fill="{fill}" stroke="{border}" stroke-width="{stroke_width}"/>')
-        elif n['type'] == 'text':
-            parts.append(f'<rect x="1" y="1" width="{max(0,w-2)}" height="{max(0,h-2)}" fill="{fill}" stroke="{border}" stroke-width="{stroke_width}"/>')
+                radius = min(w, h) * .15 if n.get('rounded') else 0
+                parts.append(f'<rect x="{inset}" y="{inset}" width="{w-2*inset}" height="{h-2*inset}" rx="{radius}" {outline}/>')
         elif n['type'] == 'graph':
             parts.append(f'<rect width="{w}" height="{h}" rx="8" fill="white" stroke="#dde5e6"/>')
             label = n['graph'].get('title') or n['graph']['kind']
@@ -83,8 +88,16 @@ def render_svg(board):
         anchor = {'left': 'start', 'center': 'middle', 'right': 'end'}[horizontal]
         total_height = len(lines) * font * 1.28
         text_y = (h - total_height) / 2 + font if vertical == 'middle' else h - 8 - total_height + font if vertical == 'bottom' else font + 8
+        style = ''
+        if n.get('bold'):
+            style += ' font-weight="bold"'
+        if n.get('italic'):
+            style += ' font-style="italic"'
+        decorations = [mark for key, mark in [('underline', 'underline'), ('strikethrough', 'line-through')] if n.get(key)]
+        if decorations:
+            style += f' text-decoration="{" ".join(decorations)}"'
         for line_index, line in enumerate(lines):
-            parts.append(f'<text x="{text_x}" y="{text_y + line_index * font * 1.28}" text-anchor="{anchor}" font-family="{family}" font-size="{font}" fill="{color}">{escape(line)}</text>')
+            parts.append(f'<text x="{text_x}" y="{text_y + line_index * font * 1.28}" text-anchor="{anchor}" font-family="{family}" font-size="{font}" fill="{color}"{style}>{escape(line)}</text>')
         parts.append('</g></g>')
     parts.append('</svg>')
     return '\n'.join(parts) + '\n'

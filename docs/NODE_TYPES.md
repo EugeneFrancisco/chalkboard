@@ -38,11 +38,13 @@ Show a collapsed node with a folder icon. Folders have no expanded document view
 
 Text nodes grow horizontally while typing. Window resizing clips the visible text to the node bounds in board focus. Double-click to edit and select the existing text. `Shift+Enter` inserts a line break and `Enter` returns to board focus.
 
-When selected or editing, append controls in the top toolbar for font family, size, independent font/border/fill colors, and horizontal/vertical alignment. Text changes affect board state only.
+When selected or editing, append controls in the top toolbar for font family, size, independent font/border/fill colors, and horizontal/vertical alignment. The A menu also toggles bold, italic, underline and strikethrough for the entire note or shape label. Text changes affect board state only.
 
 ## Board-owned shapes
 
 Initially provide square, circle, and diamond tools. In selection mode, expose intuitive draggable borders/handles for resizing and manipulating the shape. Double click reveals an internal editable text region.
+
+Rectangles start with a white fill, ink border and square corners. Rounding uses 15% of the shorter side for the radius. Ellipses and diamonds retain their transparent default fill. All shapes support solid, dashed and dotted borders independently of border color. Existing fills are preserved.
 
 The shape's dimensions do not grow with its text. Text wraps inside the shape and shrinks in font size when necessary to fit. Deleting text allows it to grow again. **Proposed interpretation:** retain a user-chosen font size as the desired size and shrink the effective rendered size only when needed, growing back up to the desired size when space permits. Font limits, padding, and exact fit calculations are open.
 

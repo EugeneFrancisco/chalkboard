@@ -30,7 +30,13 @@ Place a clean floating toolbar with rounded corners at the top of the screen. In
 
 The folder action opens a floating Finder-style picker scoped to the working directory and its subdirectories. The fixed header shows the uneditable workspace directory name, with breadcrumb navigation below it. Files and folders are selectable; folders can also be opened for navigation. Use dedicated PNG icons for folders and major file types. The footer has one `Add selected` button. Omit the editable path, Go, up arrow, separator line, explanatory caption, and Add this folder button. The close control in the header is a plain × with the same gray hover background as the arrow buttons. Escape or a backdrop click also dismisses the picker. Explicit external references remain supported by the CLI, while the current picker stays within the workspace.
 
-Append all contextual node actions to the existing top toolbar so it expands as needed. Do not create a second floating node toolbar. Text and shape selections expose font family, size, separate font/border/fill color dropdowns, and horizontal/vertical alignment. Font color uses a plain colored A without an underline, border color a solid line indicator without a dashed decoration, and fill color a solid swatch. Image selections expose Crop. Collapse remains available for eligible file-nodes. Avoid overlapping board shortcuts with an active file editor.
+Append all contextual node actions to the existing top toolbar so it expands as needed. Do not create a second floating node toolbar. Text and shape selections expose font family, size, two style menus and horizontal/vertical alignment. The colored A opens font colors and independent bold, italic, underline and strikethrough toggles.
+
+The rectangle creation tool is a fixed square. The shape style button shows a live miniature of the selection with the current fill, border pattern, color and corners. Fit the long side in 20 px and cap the aspect ratio at 3:1 in either direction to keep thin shapes legible. The same control styles the frame of a text node.
+
+Show six tinted fill swatches and transparent as rounded squares, then six border colors as lines and a no-border control. Offer solid, dashed and dotted lines. Show square and rounded corner options only for selections containing rectangles. Keep the panel open for successive choices. Escape closes it without clearing the selection.
+
+Image selections expose Crop. Collapse remains available for eligible file-nodes. Avoid overlapping board shortcuts with an active file editor.
 
 Place slightly slim solid arrows pointing left (undo) and right (redo) at the upper left; avoid curved arrows and a surrounding floating window. They are visible only in board focus and operate only on board history.
 
@@ -67,7 +73,7 @@ Keep legend text in ink for readability, particularly for yellow.
 
 Use muted gray `#626963` for secondary labels, `#e5e8e4` for 1 px dividers,
 `#f1f3f0` for hover, and pale blue `#edf0ff` for selection. Indicate focus with a
-2 px blue outline. Include a checkerboard transparency option for fill and border.
+2 px blue outline. Use a checkerboard for transparent fill and a slashed circle for no border.
 
 ## Reusable controls
 

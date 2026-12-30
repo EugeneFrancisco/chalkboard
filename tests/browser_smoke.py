@@ -92,9 +92,12 @@ def run(headed=False, screenshot=None):
                     page.wait_for_selector(f'.node[data-id="{identifier}"]', timeout=8000)
                     return identifier
 
-                def color(button, swatch):
-                    page.get_by_role('button', name=button, exact=True).click()
-                    page.locator('#color-popover').get_by_role('button', name=swatch, exact=True).click()
+                def color(group, swatch):
+                    tool = 'Text style' if group=='Font color' else 'Shape style'
+                    page.get_by_role('button', name=tool, exact=True).click()
+                    palette = page.get_by_role('group', name=group, exact=True)
+                    palette.get_by_role('button', name=swatch, exact=True).click()
+                    page.keyboard.press('Escape')
                     saved()
 
                 print('Placement tools, text editing, integrated typography and independent colors')
@@ -189,11 +192,56 @@ def run(headed=False, screenshot=None):
                 saved()
                 assert abs(node(shape_id)['width']-12.5)<.01
                 assert abs(node(shape_id)['height']-7.5)<.01
-                locator(shape_id).dblclick()
-                page.keyboard.insert_text('Hello')
+                print('Live shape style icon, capped aspect ratio, corners and border patterns')
+                add_icon = page.locator('[data-add=rectangle] rect')
+                assert add_icon.get_attribute('width') == add_icon.get_attribute('height')
+                icon = page.locator('#shape-style-button svg')
+                def icon_ratio():
+                    box = icon.bounding_box()
+                    return box['width']/box['height']
+                assert abs(icon_ratio()-300/180)<.01
+                edge = page.locator('.resize-handle[data-corner=e]').bounding_box()
+                x,y = edge['x']+edge['width']/2,edge['y']+edge['height']/2
+                page.mouse.move(x,y)
+                page.mouse.down()
+                for dx,ratio in [(60,2),(300,3),(-270,1/3),(0,300/180)]:
+                    page.mouse.move(x+dx,y)
+                    assert abs(icon_ratio()-ratio)<.01
+                page.mouse.up()
+                saved()
+                page.locator('#shape-style-button').click()
+                panel = page.locator('#shape-style')
+                expect(panel.get_by_role('group',name='Fill color').get_by_role('button')).to_have_count(7)
+                panel.get_by_role('button',name='Rounded corners').click()
+                panel.get_by_role('button',name='Dashed').click()
+                rect = locator(shape_id).locator('.shape-background rect')
+                expect(rect).to_have_attribute('stroke-dasharray','8 6')
+                panel.get_by_role('button',name='Dotted').click()
+                for element in (rect, icon.locator('rect')):
+                    assert float(element.get_attribute('rx'))>0
+                    expect(element).to_have_attribute('stroke-linecap','round')
+                page.keyboard.press('Escape')
+                saved()
+                assert node(shape_id)['rounded'] and node(shape_id)['border_style']=='dotted'
+                page.keyboard.press('Meta+b')
+                page.keyboard.press('Enter')
+                page.keyboard.insert_text('Hel')
+                page.keyboard.press('Meta+i')
+                page.locator('#font-color-button').click()
+                for option in ('Underline','Strikethrough'):
+                    page.get_by_role('button',name=option,exact=True).click()
+                editor = locator(shape_id).locator('.node-text-value')
+                expect(editor).to_be_focused()
+                expect(editor).to_have_css('font-weight','700')
+                expect(editor).to_have_css('font-style','italic')
+                expect(editor).to_have_css('text-decoration-line','underline line-through')
+                page.keyboard.insert_text('lo')
+                page.keyboard.press('Escape')  # Close text style while keeping the editor.
+                expect(editor).to_be_focused()
                 page.keyboard.press('Escape')
                 eventually(lambda: node(shape_id)['text']=='Hello')
                 saved()
+                assert all(node(shape_id)[key] for key in ('bold','italic','underline','strikethrough'))
                 label_before = locator(shape_id).locator('.node-text-value').bounding_box()
                 locator(shape_id).dblclick()
                 label_edit = locator(shape_id).locator('.node-text-value').bounding_box()
@@ -489,6 +537,8 @@ def run(headed=False, screenshot=None):
                 saved()
                 assert locator(text_id).inner_text()=='A note with two lines\nSecond line'
                 assert locator(shape_id).inner_text()=='Hello'
+                expect(locator(shape_id).locator('.node-text-value')).to_have_css('text-decoration-line','underline line-through')
+                expect(locator(shape_id).locator('.shape-background rect')).to_have_attribute('stroke-linecap','round')
                 assert (root/'report.doc').read_bytes()==b'unsupported fixture; never edited'
                 store.command('browser',{'op':'update','id':third_id,'changes':{'x':-20,'y':-14}})
                 eventually(lambda:'top: -336px' in (locator(third_id).get_attribute('style') or ''))
@@ -512,6 +562,26 @@ def run(headed=False, screenshot=None):
                 assert not errors,f'Browser errors: {errors}'
                 if screenshot:
                     page.screenshot(path=str(screenshot))
+                print('Shape menu follows ellipses and diamonds and filters mixed corner edits')
+                store.create_board('shapes')
+                for x,kind in [(-14,'rectangle'),(-4,'ellipse'),(6,'diamond')]:
+                    store.command('shapes', {'op':'add', 'node':{
+                        'type':'shape', 'shape':kind, 'x':x, 'y':-2, 'width':8, 'height':4}})
+                page.goto(server.url.split('?')[0] + '?board=shapes')
+                for kind,tag in [('ellipse','ellipse'),('diamond','polygon')]:
+                    page.locator('.node.'+kind).click()
+                    page.locator('#shape-style-button').click()
+                    expect(icon.locator(tag)).to_be_visible()
+                    expect(panel.locator('[data-field=rounded]')).to_be_hidden()
+                    panel.get_by_role('button',name='Dashed').click()
+                    expect(page.locator('.node.'+kind+' svg '+tag)).to_have_attribute('stroke-dasharray','8 6')
+                page.locator('.node.rectangle').click(modifiers=['Shift'])
+                page.locator('#shape-style-button').click()
+                panel.get_by_role('button',name='Rounded corners').click()
+                saved()
+                rectangle,ellipse,diamond = store.get_board('shapes')['nodes']
+                assert rectangle['rounded'] and 'rounded' not in diamond and 'rounded' not in ellipse
+
                 # Repeated paragraphs must resolve by source position even after wrapping.
                 store.create_board('paragraphs')
                 paragraph = 'Repeated **words** ' + 'wrapped text ' * 30

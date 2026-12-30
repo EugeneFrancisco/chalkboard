@@ -11,11 +11,12 @@ The later, detailed click rules in the original specification govern: a single c
 | Enter with one shape selected | Enter its editor, selecting existing text or placing an empty cursor |
 | Escape from node focus | Return keyboard ownership to the board |
 | Click outside an active editor | Return to board focus |
+| Command/Ctrl+B or Command/Ctrl+I | Toggle bold or italic on selected notes and shape labels. While editing, keep the caret and apply the style to the active label only. |
 | Command+Z in board focus | Undo a board operation |
 | Command+Z in node focus | Route undo to the active editor |
 | Right click on a node | Select the target and open its context menu; preserve a relevant multi-selection when the target is already selected |
 
-Selection alone never makes typing edit source content. Collapsed nodes have no editable content until expanded. Text and shape editing is a board operation even though it occurs in node focus: focus determines input ownership, while operation type determines what is persisted. The exact history behavior across focus transitions is still open.
+Selection alone never makes typing edit source content. Collapsed nodes have no editable content until expanded. Text and shape editing is a board operation even though it occurs in node focus: focus determines input ownership, while operation type determines what is persisted. Text style changes made with the A menu or keyboard while editing are committed with the text when the editor closes. In board focus, formatting applies to eligible selected nodes in one undo step. For a mixed selection a toggle first enables the style on all eligible nodes.
 
 ## Board gestures
 

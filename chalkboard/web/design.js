@@ -13,6 +13,29 @@ const Design = (() => {
     document.documentElement.style.setProperty('--'+name, value);
   }
 
+  // Use the same geometry and stroke patterns on the board and in the toolbar.
+  function drawShape(svg, node, width, height, stroke = node.stroke_width ?? 2) {
+    // Leave a drawable path even when a side is thinner than the stroke.
+    const inset = Math.min(stroke/2, width/4, height/4);
+    const x = width / 2, y = height / 2;
+    const tag = node.shape === 'ellipse' ? 'ellipse' : node.shape === 'diamond' ? 'polygon' : 'rect';
+    const attrs = tag === 'ellipse' ? {cx:x, cy:y, rx:x-inset, ry:y-inset}
+      : tag === 'polygon' ? {points:`${x},${inset} ${width-inset},${y} ${x},${height-inset} ${inset},${y}`, 'stroke-linejoin':'round'}
+      : {x:inset, y:inset, width:width-2*inset, height:height-2*inset, rx:node.rounded ? .15*Math.min(width,height) : 0};
+    const shape = document.createElementNS(svg.namespaceURI, tag);
+    for (const [key,value] of Object.entries(attrs)) shape.setAttribute(key,value);
+    shape.setAttribute('fill', node.fill || (node.type === 'text' ? 'transparent' : colors.white));
+    shape.setAttribute('stroke', node.border_color || (node.type === 'text' ? 'transparent' : node.color || colors.ink));
+    shape.setAttribute('stroke-width', stroke);
+    if (node.border_style === 'dashed') shape.setAttribute('stroke-dasharray', `${4*stroke} ${3*stroke}`);
+    if (node.border_style === 'dotted') {
+      shape.setAttribute('stroke-dasharray', `0 ${3*stroke}`);
+      shape.setAttribute('stroke-linecap','round');
+    }
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.replaceChildren(shape);
+  }
+
   // Capture quick taps and keyboard activation before a control changes its contents.
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   document.addEventListener('click', event => {
@@ -156,5 +179,5 @@ const Design = (() => {
   }
 
   init(document);
-  return {colors, palette, series:[colors.blue,colors.sienna,colors.yellow,colors.red,colors.ink], init, sync, openDialog};
+  return {colors, palette, series:[colors.blue,colors.sienna,colors.yellow,colors.red,colors.ink], drawShape, init, sync, openDialog};
 })();
