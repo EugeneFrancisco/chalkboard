@@ -396,14 +396,14 @@ button.dropdown::after {
   border-radius: 9px; box-shadow: var(--shadow); overscroll-behavior: contain;
 }
 .options [role=option] {
-  min-height: 32px; padding: 8px 24px 8px 9px; cursor: pointer; border-radius: 5px;
+  min-height: 32px; padding: 8px 9px; cursor: pointer; border-radius: 5px;
   position: relative; overflow-wrap: anywhere;
 }
-.options [role=option][aria-selected=true]::after {
-  content: '✓'; position: absolute; right: 8px; top: 8px; color: var(--accent);
-}
-.options [role=option].highlight { background: var(--accent-light); }
 .options [role=option]:hover { background: var(--hover); }
+.options [role=option][aria-selected=true] { background: var(--accent-light); }
+.options [role=option].highlight[aria-selected=false] {
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
 
 .pdf-controls:not([hidden]) {
   display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none;
