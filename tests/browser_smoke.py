@@ -540,11 +540,22 @@ def run(headed=False, screenshot=None):
                 store.create_board('axes')
                 store.command('axes', {'op':'add', 'node':{
                     'type':'graph', 'x':-9, 'y':-6,
-                    'graph':{'kind':'scatter', 'x':'Wind', 'y':'Drift',
+                    'graph':{'kind':'scatter', 'x':'Wind', 'y':'Drift', 'title':'Wind' * 36,
                              'rows':[{'Wind':-20,'Drift':-10},{'Wind':4,'Drift':30}]}}})
                 page.goto(server.url.split('?')[0] + '?board=axes')
                 chart = page.locator('.graph svg')
                 expect(chart.locator('circle')).to_have_count(2)
+                assert chart.evaluate("""svg => {
+                    const host = svg.parentElement;
+                    const title = host.querySelector('strong');
+                    const range = document.createRange();
+                    range.selectNodeContents(title);
+                    const bounds = selector => svg.querySelector(selector).getBoundingClientRect();
+                    return range.getClientRects().length > 1 &&
+                        range.getBoundingClientRect().bottom + 3 <= svg.getBoundingClientRect().top &&
+                        bounds('[aria-label="x-axis tick"]').bottom + 2 <= bounds('[aria-label="x-axis tick label"]').top &&
+                        bounds('[aria-label="x-axis label"]').bottom <= host.getBoundingClientRect().bottom;
+                }""")
                 for axis, title in [('x','Wind'), ('y','Drift')]:
                     label = chart.locator(f'[aria-label="{axis}-axis label"] text')
                     expect(label).to_have_text(title)

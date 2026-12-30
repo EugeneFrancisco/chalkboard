@@ -111,9 +111,9 @@ const Graphs = (() => {
       }
     }
     return Plot.plot({
-      width,height,marginLeft:66,marginRight:24,marginBottom:48,marginTop:14,
+      width,height,marginLeft:66,marginRight:24,marginBottom:52,marginTop:14,
       style:{fontSize:'12px',fontFamily:'inherit',background:'white'},
-      x:{labelAnchor:'center',labelArrow:false,labelOffset:40,label:formula?'x':g.x,ticks:Math.max(2,Math.floor(width/65))},
+      x:{labelAnchor:'center',labelArrow:false,tickPadding:7,labelOffset:44,label:formula?'x':g.x,ticks:Math.max(2,Math.floor(width/65))},
       y:{labelAnchor:'center',labelArrow:false,labelOffset:56,label:formula?'f(x)':histogram?'Count':g.y,grid:true,ticks:Math.max(2,Math.floor(height/45))},
       color:{type:'ordinal',range:palette,domain:g.color ? [...new Set(rows.map(row=>String(row[g.color])))] : undefined},
       marks
@@ -124,8 +124,8 @@ const Graphs = (() => {
     const heading = document.createElement('strong');
     heading.textContent = g.title || (g.kind === 'function' ? 'f(x) = '+g.expression : g.kind);
     host.replaceChildren(heading);
-    if (g.color) {
-      const legend = document.createElement('div');
+    const legend = g.color ? document.createElement('div') : null;
+    if (legend) {
       legend.className = 'graph-legend';
       for (const [i,label] of [...new Set(rows.map(row=>String(row[g.color])))].entries()) {
         const item = document.createElement('span');
@@ -135,7 +135,11 @@ const Graphs = (() => {
       }
       host.append(legend);
     }
-    host.append(plot(g,rows,Math.max(240,host.clientWidth-24),Math.max(150,host.clientHeight- (g.color?72:48))));
+    const style = getComputedStyle(host);
+    const width = host.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const height = host.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+      - heading.offsetHeight - (legend?.offsetHeight ?? 0);
+    host.append(plot(g,rows,Math.max(240,width),Math.max(150,height)));
   }
 
   async function render(host,g) {
