@@ -7,44 +7,44 @@ import shutil
 import sys
 import tempfile
 import threading
-import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from chalkboard.server import ViewerServer
 from chalkboard.store import ChalkboardError, Store
-from browser_smoke import eventually
+from viewer_helpers import SAMPLE_FILES, record_page_errors, running_viewer
 
 
 def run():
     from playwright.sync_api import sync_playwright, expect
     with tempfile.TemporaryDirectory(prefix='chalkboard-optimistic-') as temporary:
         root=Path(temporary)
-        shutil.copyfile(Path(__file__).resolve().parent/'fixtures'/'demo'/'sample-files'/'dog.jpg',root/'dog.jpg')
+        shutil.copyfile(SAMPLE_FILES/'dog.jpg',root/'dog.jpg')
         (root/'notes.md').write_text('Lazy preview source',encoding='utf-8')
         (root/'folder').mkdir()
         shutil.copyfile(root/'dog.jpg',root/'folder'/'dog.jpg')
         store=Store(root);store.init();store.create_board('latency')
-        server=ViewerServer(root,'latency',0)
-        release=threading.Event();release.set()
-        entered=threading.Event()
-        reject={'next':False}
-        requests=[]
-        original=server.store.command
-        def gated(*args,**kwargs):
-            requests.append(copy.deepcopy(args[1]));entered.set()
-            if not release.wait(15):
-                raise ChalkboardError('TEST_TIMEOUT','Test did not release the command.',503)
-            if reject['next']:
-                reject['next']=False
-                raise ChalkboardError('TEST_REJECTION','Forced save rejection for rollback coverage.',400)
-            return original(*args,**kwargs)
-        server.store.command=gated
-        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
-        try:
-            with sync_playwright() as p:
+        release = threading.Event()
+        release.set()
+        entered = threading.Event()
+        reject = {'next': False}
+        requests = []
+        with running_viewer(root, 'latency') as server, sync_playwright() as p:
+            original = server.store.command
+
+            def gated(*args, **kwargs):
+                requests.append(copy.deepcopy(args[1]))
+                entered.set()
+                if not release.wait(15):
+                    raise ChalkboardError('TEST_TIMEOUT', 'Test did not release the command.', 503)
+                if reject['next']:
+                    reject['next'] = False
+                    raise ChalkboardError('TEST_REJECTION', 'Forced save rejection for rollback coverage.', 400)
+                return original(*args, **kwargs)
+
+            server.store.command = gated
+            try:
                 browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
                 page=browser.new_page(viewport={'width':1440,'height':1000})
-                errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+                errors = record_page_errors(page)
                 page.goto(server.url)
                 expect(page.locator('#save-state')).to_have_text('Saved')
                 loc=lambda identifier:page.locator(f'.node[data-id="{identifier}"]')
@@ -239,8 +239,8 @@ def run():
                 assert committed[explicit_id]['border_color']=='#b65e3c'
                 assert not errors,errors
                 browser.close();print('Optimistic browser acceptance checks passed.')
-        finally:
-            release.set();server.shutdown();server.server_close();thread.join(timeout=5)
+            finally:
+                release.set()
 
 
 if __name__=='__main__':run()

@@ -11,22 +11,10 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
-import threading
-import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from chalkboard.server import ViewerServer
 from chalkboard.store import Store
-
-
-def eventually(check, message='Condition was not met', timeout=8):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        value = check()
-        if value:
-            return value
-        time.sleep(.04)
-    raise AssertionError(message)
+from viewer_helpers import SAMPLE_FILES, eventually, record_page_errors, running_viewer
 
 
 def run(headed=False, screenshot=None):
@@ -43,21 +31,17 @@ def run(headed=False, screenshot=None):
         (root / 'report.doc').write_bytes(b'unsupported fixture; never edited')
         (root / 'folder').mkdir()
         (root / 'folder' / 'nested.txt').write_text('Nested text', encoding='utf-8')
-        shutil.copyfile(Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files' / 'dog.jpg', root / 'dog.jpg')
+        shutil.copyfile(SAMPLE_FILES / 'dog.jpg', root / 'dog.jpg')
         store = Store(root)
         store.init()
         store.create_board('browser')
-        server = ViewerServer(root, 'browser', 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
         state = lambda: store.get_board('browser')
         node = lambda identifier: next(n for n in state()['nodes'] if n['id'] == identifier)
-        try:
+        with running_viewer(root, 'browser') as server:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=not headed, args=['--no-sandbox'])
                 page = browser.new_page(viewport={'width':1440,'height':1000})
-                errors = []
-                page.on('pageerror', lambda error: errors.append(str(error)))
+                errors = record_page_errors(page)
                 # A cross-site link must survive cookie bootstrap + redirect.
                 page.route('http://preview-link.test/', lambda route: route.fulfill(
                     content_type='text/html', body='<a id="preview-link" href="' + escape(server.url, quote=True) + '">Open</a>'))
@@ -665,8 +649,6 @@ def run(headed=False, screenshot=None):
                 assert not errors, errors
                 browser.close()
                 print('Browser acceptance checks passed (isolated temporary board).')
-        finally:
-            server.shutdown();server.server_close();thread.join(timeout=5)
 
 
 if __name__=='__main__':

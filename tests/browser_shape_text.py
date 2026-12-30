@@ -2,11 +2,10 @@
 from pathlib import Path
 import sys
 import tempfile
-import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from chalkboard.server import ViewerServer
 from chalkboard.store import Store
+from viewer_helpers import running_viewer
 
 
 def run(engine):
@@ -21,10 +20,7 @@ def run(engine):
             store.command('labels', {'op': 'add', 'node': {
                 'type': 'shape', 'shape': kind, 'x': 13*(index-1)-width/2,
                 'y': -height/2, 'width': width, 'height': height}})
-        server = ViewerServer(root, 'labels', 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
+        with running_viewer(root, 'labels') as server:
             browser = engine.launch()
             page = browser.new_page()
             page.goto(server.url)
@@ -58,10 +54,6 @@ def run(engine):
                 assert page.locator('.node.' + kind + ' .node-text-value').inner_text() == 'Monday\nPlan'
             browser.close()
             print(engine.name, 'shape typing passed')
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=5)
 
 
 if __name__ == '__main__':

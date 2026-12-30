@@ -2,11 +2,10 @@
 from pathlib import Path
 import sys
 import tempfile
-import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from chalkboard.server import ViewerServer
 from chalkboard.store import Store
+from viewer_helpers import record_page_errors, running_viewer
 
 
 def two_pages():
@@ -41,14 +40,10 @@ def run():
         store.init()
         store.create_board('demo')
         store.command('demo', {'op': 'add', 'node': {'file': source.name, 'x': -9, 'y': -10}})
-        server = ViewerServer(root, 'demo', 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
+        with running_viewer(root, 'demo') as server:
             browser = playwright.chromium.launch(ignore_default_args=['--hide-scrollbars'])
             page = browser.new_page()
-            errors = []
-            page.on('pageerror', lambda error: errors.append(str(error)))
+            errors = record_page_errors(page)
             page.goto(server.url)
 
             def check(number, color):
@@ -132,10 +127,6 @@ def run():
             assert page.locator('.pdf-preview canvas').count() <= 5
             assert not errors, errors
             browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join()
 
 
 if __name__ == '__main__':

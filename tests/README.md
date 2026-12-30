@@ -57,6 +57,8 @@ Choose a model (GPT-6 Luna by default) and enter a prompt. For example, try “U
 
 The agent and viewer use separate Bubblewrap processes. Each mounts only its own workspace, the runtime and Chalkboard software, with private temporary storage. Codex uses a read-only login mount hidden from its tools by a filesystem deny rule. Networking is shared with the host, including loopback. Use trusted prompts. Runs time out after 15 minutes.
 
+## Automated checks
+
 Run the dependency-free service, persistence, and CLI checks from the repository root:
 
 ```sh
@@ -65,7 +67,9 @@ python3 -m unittest discover -s tests -v
 
 GitHub Actions uses `python scripts/run_tests.py` to run the same discovery suite and publish failing test tracebacks as check annotations and in the job summary. This makes failures readable without downloading the full runner logs.
 
-`browser_smoke.py` is an optional real Chromium acceptance check. It creates an isolated temporary directory, source fixtures, board, and localhost server on an ephemeral port; it never edits an existing user board. It begins by opening the login link from a different site to verify cookie/redirect behavior. It covers armed text placement and shape drag creation, independent font/border/fill colors and alignment in the unified toolbar, stable shape text during editing, selection without native highlighting, full-enclosure marquees, free corner and edge resizing, grouped transforms and layer ordering, undo/redo, the workspace-only finder picker with PNG icons and folder selection, Markdown/CSV native scrolling without node dragging, scroll-offset retention through saves, preview pinch-to-board zoom routing, source changes/deletion, proportional image resizing and inline canvas cropping with source-byte preservation, metadata, polling, stale-mutation rejection, and reload persistence. It also delays text-creation responses to verify immediate Unicode typing, Backspace, Enter, and cancellation before acknowledgment; cropped-photo geometry is checked against the actual non-square source dimensions. It rejects uncaught browser exceptions.
+### Browser checks
+
+`browser_smoke.py` is an optional real Chromium acceptance check. It creates an isolated temporary directory, source fixtures, board, and localhost server on an ephemeral port; it never edits an existing user board. It begins by opening the login link from a different site to verify cookie/redirect behavior. It covers armed text placement and shape drag creation, independent font/border/fill colors and alignment in the unified toolbar, stable shape text during editing, selection without native highlighting, full-enclosure marquees, free corner and edge resizing, grouped transforms and layer ordering, undo/redo, the workspace-only finder picker with PNG icons and folder selection, native text and CSV scrolling without node dragging, Markdown scroll position during editing, scroll-offset retention through saves, preview pinch-to-board zoom routing, source changes/deletion, proportional image resizing and inline canvas cropping with source-byte preservation, metadata, polling, stale-mutation rejection, and reload persistence. It also delays text-creation responses to verify immediate Unicode typing, Backspace, Enter, and cancellation before acknowledgment; cropped-photo geometry is checked against the actual non-square source dimensions. It rejects uncaught browser exceptions.
 
 Install browser tooling in a separate development environment, then run:
 
@@ -104,3 +108,5 @@ For shape label editing in WebKit and Chromium, run
 This checks the rendered line after every letter in a diamond, circle and rectangle, then exercises Backspace, Enter and reload. Pass engine names such as `webkit` or `firefox` to run specific installed browsers. Linux WebKit can catch layout regressions shared with Safari. Native macOS Safari and trackpad checks still need a Mac.
 
 Run the Office browser check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_office.py`. It uses the bundled Word and Excel documents to check inline rendering, mouse and keyboard sheet switching, collapsing and reopening the workbook, and source-file integrity.
+
+Run the PDF check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_pdf.py`. It checks page navigation, scroll view, reload persistence, recovery after a source change, and the number of rendered pages in a long document.
