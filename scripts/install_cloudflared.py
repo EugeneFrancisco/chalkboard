@@ -11,8 +11,9 @@ import re
 import subprocess
 import tarfile
 import tempfile
-import urllib.error
 import urllib.request
+
+MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
 
 
 def asset_name(system, machine):
@@ -45,13 +46,13 @@ def main():
         url = f'https://github.com/cloudflare/cloudflared/releases/{release}/{asset}'
         print(f'Downloading official Cloudflare release: {url}', flush=True)
         with urllib.request.urlopen(url, timeout=60) as response:
-            body = response.read(200 * 1024 * 1024 + 1)
-        if len(body) > 200 * 1024 * 1024:
+            body = response.read(MAX_DOWNLOAD_BYTES + 1)
+        if len(body) > MAX_DOWNLOAD_BYTES:
             raise ValueError('Download exceeded the expected executable size limit.')
         if asset.endswith('.tgz'):
             with tarfile.open(fileobj=io.BytesIO(body), mode='r:gz') as archive:
                 matches = [item for item in archive.getmembers() if Path(item.name).name == 'cloudflared' and item.isfile()]
-                if len(matches) != 1 or matches[0].size > 200 * 1024 * 1024:
+                if len(matches) != 1 or matches[0].size > MAX_DOWNLOAD_BYTES:
                     raise ValueError('The release archive does not contain the expected executable.')
                 # Read the one executable without extracting any archive paths.
                 with archive.extractfile(matches[0]) as executable:
@@ -66,7 +67,7 @@ def main():
         subprocess.run([str(target), '--version'], check=True)
         print(f'Installed: {target}')
         return 0
-    except (OSError, ValueError, tarfile.TarError, subprocess.SubprocessError, urllib.error.URLError) as exc:
+    except (OSError, ValueError, tarfile.TarError, subprocess.SubprocessError) as exc:
         print(f'Installation failed: {exc}')
         return 1
     finally:

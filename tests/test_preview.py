@@ -8,7 +8,6 @@ import sys
 import tempfile
 import threading
 import unittest
-from urllib.parse import urlsplit
 
 from chalkboard import preview
 from chalkboard.server import ViewerServer

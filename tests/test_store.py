@@ -270,6 +270,17 @@ class StoreTests(unittest.TestCase):
             {'op': 'update', 'id': 'not-a-node', 'changes': {'x': 5}},
         ]})
 
+    def test_batch_with_no_net_change_preserves_revision_and_redo(self):
+        node = self.add_text()
+        self.command({'op': 'describe', 'description': 'Can still redo'})
+        before = self.command({'op': 'undo'})
+        result = self.command({'op': 'batch', 'commands': [
+            {'op': 'update', 'id': node['id'], 'changes': {'x': 50}},
+            {'op': 'update', 'id': node['id'], 'changes': {'x': node['x']}},
+        ]})
+        self.assertEqual(result, before)
+        self.assertEqual(self.command({'op': 'redo'})['description'], 'Can still redo')
+
     def test_undo_redo_persists_and_new_command_clears_redo(self):
         node = self.add_text()
         undone = self.command({'op': 'undo'})

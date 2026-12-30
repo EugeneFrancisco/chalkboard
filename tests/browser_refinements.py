@@ -7,13 +7,11 @@ import shutil
 import struct
 import sys
 import tempfile
-import threading
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from chalkboard.server import ViewerServer
 from chalkboard.store import Store
-from browser_smoke import eventually
+from viewer_helpers import SAMPLE_FILES, eventually, record_page_errors, running_viewer
 
 
 def portrait_png(path):
@@ -28,7 +26,7 @@ def run():
     from playwright.sync_api import sync_playwright, expect
     with tempfile.TemporaryDirectory(prefix='chalkboard-refinements-') as temporary:
         root = Path(temporary)
-        shutil.copyfile(Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files' / 'dog.jpg', root / 'dog.jpg')
+        shutil.copyfile(SAMPLE_FILES / 'dog.jpg', root / 'dog.jpg')
         portrait_png(root / 'portrait.png')
         (root / 'short.txt').write_text('Fits easily.', encoding='utf-8')
         (root / 'vertical.txt').write_text('\n'.join('short' for _ in range(150)), encoding='utf-8')
@@ -66,15 +64,11 @@ def run():
             board = f'first-crop-{index}'
             store.create_board(board)
             ids[board] = store.command(board, {'op': 'add', 'node': {'file': str(root / file), 'x': -width/2, 'y': -height/2, 'width': width, 'height': height}})['nodes'][0]['id']
-        server = ViewerServer(root, 'wheel-short', 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
+        with running_viewer(root, 'wheel-short') as server:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True, args=['--no-sandbox'], ignore_default_args=['--hide-scrollbars'])
                 page = browser.new_page(viewport={'width': 1440, 'height': 1000})
-                errors = []
-                page.on('pageerror', lambda error: errors.append(str(error)))
+                errors = record_page_errors(page)
 
                 def visit(board):
                     page.goto(server.url.replace('board=wheel-short', 'board=' + board))
@@ -460,10 +454,6 @@ def run():
                 assert not errors, errors
                 browser.close()
                 print('Focused refinement browser checks passed.', flush=True)
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=5)
 
 
 if __name__ == '__main__':

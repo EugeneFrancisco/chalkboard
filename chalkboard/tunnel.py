@@ -95,10 +95,12 @@ class QuickTunnel:
                     line = line.rstrip()[:8000]
                     self.logs.append(line)
                     # After startup, keep draining output without growing a queue.
+                    if ready.is_set():
+                        continue
                     match = PUBLIC_URL.search(line)
-                    if match and not ready.is_set():
+                    if match:
                         events.put(('url', match.group(0)))
-                    if not ready.is_set() and 'Registered tunnel connection' in line:
+                    if 'Registered tunnel connection' in line:
                         events.put(('connected', None))
             finally:
                 events.put(('closed', None))

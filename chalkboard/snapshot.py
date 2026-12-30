@@ -7,14 +7,14 @@ from pathlib import Path
 import re
 
 
-def escape(text, quote=True):
+def escape(text):
     clean = re.sub(r"[^\x09\x0A\x0D\x20-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]", "", str(text))
-    return html_escape(clean, quote=quote)
+    return html_escape(clean)
 
 
 def render_svg(board):
-    from .server import IMAGE_TYPES, preview_bytes
-    from .store import ChalkboardError
+    from .server import IMAGE_LIMIT, preview_bytes
+    from .store import IMAGE_TYPES, ChalkboardError
     nodes = board['nodes']
     if any(n.get('crop') for n in nodes):
         raise ChalkboardError('UNSUPPORTED_SNAPSHOT', 'SVG export of cropped images is not supported yet; use a structural JSON snapshot.')
@@ -32,9 +32,9 @@ def render_svg(board):
              f'<title>{escape(board["name"])} — revision {board["revision"]}</title>']
     for index, n in enumerate(nodes):
         nx, ny, w, h = n['x'] * 24, n['y'] * 24, n['width'] * 24, n['height'] * 24
-        color = escape(n.get('font_color', n.get('color', '#242424')), quote=True)
-        border = escape(n.get('border_color', n.get('color', '#242424') if n['type'] == 'shape' else 'transparent'), quote=True)
-        fill = escape(n.get('fill', 'white'), quote=True)
+        color = escape(n.get('font_color', n.get('color', '#242424')))
+        border = escape(n.get('border_color', n.get('color', '#242424') if n['type'] == 'shape' else 'transparent'))
+        fill = escape(n.get('fill', 'white'))
         stroke_width = n.get('stroke_width', 2)
         source = n.get('source', {})
         missing = source and not source.get('exists', True)
@@ -47,9 +47,9 @@ def render_svg(board):
         elif n['type'] == 'image':
             path = Path(source['path'])
             try:
-                if path.stat().st_size <= 32 * 1024 * 1024:
-                    raw = preview_bytes(path, 32 * 1024 * 1024)
-                    if len(raw) > 32 * 1024 * 1024:
+                if path.stat().st_size <= IMAGE_LIMIT:
+                    raw = preview_bytes(path, IMAGE_LIMIT)
+                    if len(raw) > IMAGE_LIMIT:
                         raise ChalkboardError('SOURCE_TOO_LARGE', 'Image snapshot is limited to 32 MB.')
                     data = base64.b64encode(raw).decode('ascii')
                     mime = IMAGE_TYPES.get(path.suffix.lower(), 'image/png')
@@ -80,7 +80,7 @@ def render_svg(board):
             if n['type'] == 'pdf':
                 label += f" · p. {n['page']}"
         font = n.get('font_size', 24)
-        family = escape(n.get('font_family', 'Helvetica, Arial, sans-serif'), quote=True)
+        family = escape(n.get('font_family', 'Helvetica, Arial, sans-serif'))
         lines = label.splitlines()
         horizontal = n.get('horizontal_align', 'center' if n['type'] == 'shape' else 'left')
         vertical = n.get('vertical_align', 'middle' if n['type'] == 'shape' else 'top')

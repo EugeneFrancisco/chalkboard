@@ -2,20 +2,18 @@
 from pathlib import Path
 import sys
 import tempfile
-import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from chalkboard.server import ViewerServer
 from chalkboard.store import Store
+from viewer_helpers import SAMPLE_FILES, record_page_errors, running_viewer
 
 
 def run():
     from playwright.sync_api import expect, sync_playwright
 
-    fixtures = Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files'
     with tempfile.TemporaryDirectory(prefix='chalkboard-office-') as temporary:
         root = Path(temporary)
-        sources = {name: (fixtures / name).read_bytes() for name in ('sample.docx', 'sample.xlsx')}
+        sources = {name: (SAMPLE_FILES / name).read_bytes() for name in ('sample.docx', 'sample.xlsx')}
         for name, data in sources.items():
             (root / name).write_bytes(data)
         store = Store(root)
@@ -23,15 +21,11 @@ def run():
         store.create_board('office')
         store.command('office', {'op': 'add', 'node': {'file': 'sample.docx',
                        'x': -22, 'y': -8, 'width': 20, 'height': 14}})
-        server = ViewerServer(root, 'office', 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
+        with running_viewer(root, 'office') as server:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True, ignore_default_args=['--hide-scrollbars'])
                 page = browser.new_page(viewport={'width': 1440, 'height': 950})
-                errors = []
-                page.on('pageerror', lambda error: errors.append(str(error)))
+                errors = record_page_errors(page)
                 page.goto(server.url)
                 expect(page.get_by_role('status')).to_have_text('Saved')
                 word = page.get_by_role('group', name='sample.docx', exact=True)
@@ -86,10 +80,6 @@ def run():
                 assert {name: (root / name).read_bytes() for name in sources} == sources
                 assert not errors, errors
                 browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=5)
     print('Office browser checks passed.')
 
 

@@ -4,13 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chalkboard-local"
-version = "0.1.0"
+dynamic = ["version"]
 description = "A local spatial workspace for files"
 requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
 chalkboard = "chalkboard.cli:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "chalkboard.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["chalkboard*"]

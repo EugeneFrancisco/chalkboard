@@ -16,9 +16,8 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
 import urllib.request
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from .store import ChalkboardError, Store
 from .tunnel import local_origin
@@ -29,10 +28,10 @@ _SECRET_ENV = 'CHALKBOARD_PREVIEW_MANAGEMENT'
 
 def _paths(root, board):
     store = Store(root)
-    metadata = store.get_board(board)
+    board_id = store.get_board(board)['id']
     directory = store.directory / 'runtime'
     directory.mkdir(mode=0o700, exist_ok=True)
-    return store, metadata, directory / (metadata['id'] + '.json'), directory / (metadata['id'] + '.log')
+    return store.root, board_id, directory / (board_id + '.json'), directory / (board_id + '.log')
 
 
 def _read(path):
@@ -49,7 +48,6 @@ def _write(path, record):
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as stream:
             temporary = Path(stream.name)
             json.dump(record, stream, ensure_ascii=False)
-            stream.flush()
         os.replace(temporary, path)
         temporary = None
     finally:
@@ -66,7 +64,6 @@ def _request(record, shutdown=False):
         headers['X-Chalkboard-Management'] = record['management_token']
         request = urllib.request.Request(origin + '/api/shutdown', data=b'', headers=headers, method='POST')
     else:
-        from urllib.parse import urlencode
         request = urllib.request.Request(origin + '/api/board?' + urlencode({'board': record['board']}), headers=headers)
     with urllib.request.urlopen(request, timeout=2) as response:
         result = json.load(response)
@@ -77,7 +74,10 @@ def _request(record, shutdown=False):
 
 def status(root, board):
     _, _, path, log = _paths(root, board)
-    record = _read(path)
+    return _status(board, _read(path), log)
+
+
+def _status(board, record, log):
     if record.get('state') == 'running':
         try:
             _request(record)
@@ -89,8 +89,8 @@ def status(root, board):
 
 
 def start(root, board, port=0, tunnel=False, cloudflared=None, timeout=60):
-    store, metadata, path, log = _paths(root, board)
-    existing = status(root, board)
+    root, _, path, log = _paths(root, board)
+    existing = _status(board, _read(path), log)
     if existing['running']:
         if bool(existing.get('public_url')) != bool(tunnel):
             raise ChalkboardError('PREVIEW_RUNNING', 'Stop the existing preview before changing its tunnel mode.')
@@ -99,7 +99,7 @@ def start(root, board, port=0, tunnel=False, cloudflared=None, timeout=60):
     environment = os.environ.copy()
     environment[_SECRET_ENV] = secret
     environment['PYTHONIOENCODING'] = 'utf-8'  # Private log encoding is fixed across platforms.
-    command = [sys.executable, '-m', 'chalkboard.preview', str(store.root), board, '--port', str(port)]
+    command = [sys.executable, '-m', 'chalkboard.preview', str(root), board, '--port', str(port)]
     if tunnel:
         command.append('--tunnel')
     if cloudflared:
@@ -114,8 +114,8 @@ def start(root, board, port=0, tunnel=False, cloudflared=None, timeout=60):
     try:
         while time.monotonic() < deadline:
             record = _read(path)
-            if record.get('management_token') == secret and record.get('state') == 'running':
-                result = status(root, board)
+            if record.get('management_token') == secret:
+                result = _status(board, record, log)
                 if result['running']:
                     return result
             if process.poll() is not None:
@@ -142,18 +142,17 @@ def start(root, board, port=0, tunnel=False, cloudflared=None, timeout=60):
 
 
 def stop(root, board):
-    _, _, path, _ = _paths(root, board)
-    current = status(root, board)
-    if not current['running']:
-        return {'running': False, 'board': board, 'stopped': False}
+    _, _, path, log = _paths(root, board)
     record = _read(path)
+    if not _status(board, record, log)['running']:
+        return {'running': False, 'board': board, 'stopped': False}
     try:
         _request(record, shutdown=True)
     except (OSError, ValueError, KeyError, ChalkboardError) as exc:
         raise ChalkboardError('PREVIEW_STOP_FAILED', 'Could not authenticate the managed preview shutdown.') from exc
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        if not status(root, board)['running']:
+        if not _status(board, _read(path), log)['running']:
             return {'running': False, 'board': board, 'stopped': True}
         time.sleep(.1)
     raise ChalkboardError('PREVIEW_STOP_FAILED', 'Preview shutdown did not complete in time.')
@@ -170,13 +169,13 @@ def _worker():
     secret = os.environ.pop(_SECRET_ENV, None)
     if not secret:
         parser.error('Use chalkboard view --background to launch a managed preview.')
-    _, metadata, path, _ = _paths(args.root, args.board)
+    _, board_id, path, _ = _paths(args.root, args.board)
     if os.name != 'nt':
         def interrupted(_signum, _frame):
             raise KeyboardInterrupt
         signal.signal(signal.SIGTERM, interrupted)
     def ready(server, url):
-        _write(path, {'state': 'running', 'board': args.board, 'board_id': metadata['id'],
+        _write(path, {'state': 'running', 'board': args.board, 'board_id': board_id,
                       'pid': os.getpid(), 'local_url': server.url,
                       'public_url': url if args.tunnel else None, 'access_token': server.token,
                       'management_token': secret})
