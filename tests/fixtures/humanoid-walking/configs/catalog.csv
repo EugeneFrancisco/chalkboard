@@ -1,0 +1,19 @@
+policy,terrain,randomization,clearance_mm,energy_weight,push_n,history,question
+p01_flat,flat,0,45,0.01,0,1,Establish the reference gait on a rigid floor.
+p02_wide,flat,0,45,0.01,0,1,Double network width to isolate model capacity.
+p03_memory,flat,0,45,0.01,0,4,Stack four frames to expose stance transitions.
+p04_mild,flat,0.25,45,0.01,0,4,Introduce a small spread of plant parameters.
+p05_broad,flat,0.85,45,0.01,0,4,Widen randomization and measure the power cost.
+p06_shove,flat,0.85,45,0.01,80,4,Apply lateral impulses during training.
+p07_slope,ramp,0.65,55,0.01,0,4,Measure transfer from steady uphill walking.
+p08_loose,gravel,0.65,55,0.01,0,4,Train on irregular footing to reduce sliding.
+p09_stairs,steps,0.65,55,0.01,0,4,Isolate the effect of stair exposure.
+p10_low,steps,0.65,35,0.01,0,4,Lower toe height to estimate the trip penalty.
+p11_lift,steps,0.65,85,0.01,0,4,Test high swing clearance on the approach to a riser.
+p12_march,steps,0.65,115,0.01,0,4,Check for diminishing returns above 85 mm.
+p13_braced,steps,0.65,85,0.01,80,4,Combine push recovery with the high swing gait.
+p14_economy,steps,0.65,85,0.05,80,4,Probe the low power limit under strong regularization.
+p15_balance,steps,0.65,85,0.025,80,4,Split the difference between recovery and motor effort.
+p16_blind,steps,0.65,85,0.025,80,1,Ablate history from the balanced controller.
+p17_fixed,steps,0,85,0.025,80,4,Remove randomization to quantify transfer loss.
+p18_quiet,steps,0.65,85,0.025,0,4,Remove impulses while holding energy cost fixed.

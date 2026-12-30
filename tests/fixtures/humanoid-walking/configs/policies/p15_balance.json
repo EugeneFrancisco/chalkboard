@@ -1,0 +1,15 @@
+{
+  "policy": "p15_balance",
+  "terrain": "steps",
+  "target_mps": 1.0,
+  "randomization": 0.65,
+  "clearance_m": 0.085,
+  "energy_weight": 0.025,
+  "push_n": 80,
+  "updates": 2000,
+  "hidden": [
+    128,
+    128
+  ],
+  "history": 4
+}

@@ -1,0 +1,17 @@
+2026-11-20T22:33:55Z job 84032   node gpu-05
+2026-11-20T22:33:55Z policy=p10_low seed=47 device=cuda:0
+2026-11-20T23:07:15Z update 0200  mean return   34.81  fall rate 0.642
+2026-11-20T23:40:36Z update 0400  mean return   68.90  fall rate 0.471
+2026-11-20T23:57:37Z saved checkpoint s84032-u500
+2026-11-21T00:14:06Z update 0600  mean return  101.61  fall rate 0.384
+2026-11-21T00:47:32Z update 0800  mean return  117.32  fall rate 0.313
+2026-11-21T01:20:55Z update 1000  mean return  121.50  fall rate 0.311
+2026-11-21T01:21:00Z saved checkpoint s84032-u1000
+2026-11-21T01:54:15Z update 1200  mean return  131.80  fall rate 0.262
+2026-11-21T02:27:52Z update 1400  mean return  138.55  fall rate 0.309
+2026-11-21T02:44:28Z saved checkpoint s84032-u1500
+2026-11-21T03:01:12Z update 1600  mean return  132.74  fall rate 0.228
+2026-11-21T03:34:38Z update 1800  mean return  147.76  fall rate 0.256
+2026-11-21T04:07:53Z update 2000  mean return  136.60  fall rate 0.262
+2026-11-21T04:07:58Z saved checkpoint s84032-u2000
+2026-11-21T04:08:34Z training complete   weights archived offsite

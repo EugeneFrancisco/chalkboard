@@ -30,6 +30,7 @@ bin/chalkboard -C "$workspace" view default --no-browser
 | `video` | Muted dog beach clip with attribution in the MP4 metadata |
 | `general-directory` | Retreat planning documents and media |
 | `code-directory` | Code project |
+| `humanoid-walking` | Stride robotics lab with 18 policies, synthetic training and evaluation logs, Python modules, review packet and duplicated Unitree G1 videos |
 | `paper-directory` | Research papers, notes and draft |
 
 Add a source-only directory under `tests/fixtures/` to make it available to both tools. Restart the harness to discover new tabs. Keep templates free of symlinks, credentials and `.chalkboard/` at every level. Never initialize a template in place. For the optional prearranged layout, `python3 scripts/create_demo.py /path/to/disposable-copy` still builds a populated `demo` board from the same sources.

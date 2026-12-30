@@ -1,0 +1,15 @@
+{
+  "policy": "p04_mild",
+  "terrain": "flat",
+  "target_mps": 1.0,
+  "randomization": 0.25,
+  "clearance_m": 0.045,
+  "energy_weight": 0.01,
+  "push_n": 0,
+  "updates": 2000,
+  "hidden": [
+    128,
+    128
+  ],
+  "history": 4
+}
