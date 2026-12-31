@@ -1,4 +1,4 @@
-"""Dependency-free standalone SVG snapshots (fit to all node bounds)."""
+"""Standalone SVG snapshots (fit to all node bounds)."""
 from __future__ import annotations
 
 import base64
@@ -35,8 +35,9 @@ def _fit_label(lines, font, width, height):
 
 
 def render_svg(board):
-    from .server import IMAGE_LIMIT, preview_bytes
-    from .store import IMAGE_TYPES, ChalkboardError
+    from .images import IMAGE_LIMIT, browser_image
+    from .server import preview_bytes
+    from .store import ChalkboardError
     nodes = board['nodes']
     if any(n.get('crop') for n in nodes):
         raise ChalkboardError('UNSUPPORTED_SNAPSHOT', 'SVG export of cropped images is not supported yet; use a structural JSON snapshot.')
@@ -76,10 +77,10 @@ def render_svg(board):
                     raw = preview_bytes(path, IMAGE_LIMIT)
                     if len(raw) > IMAGE_LIMIT:
                         raise ChalkboardError('SOURCE_TOO_LARGE', 'Image snapshot is limited to 32 MB.')
+                    raw, mime = browser_image(path, raw)
                     data = base64.b64encode(raw).decode('ascii')
-                    mime = IMAGE_TYPES.get(path.suffix.lower(), 'image/png')
                     parts.append(f'<image width="{w}" height="{h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:{mime};base64,{data}"/>')
-            except OSError:
+            except (OSError, ValueError):
                 label = source.get('name', 'Missing image')
         elif n['type'] in ('shape', 'text'):
             shape = n.get('shape', 'rectangle')

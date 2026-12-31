@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from PIL import Image
+
 from chalkboard.snapshot import render_svg
 from chalkboard.store import ChalkboardError, Store, TEXT_SUFFIXES
 
@@ -586,6 +588,37 @@ class StoreTests(unittest.TestCase):
         self.assertFalse(expanded['collapsed'])
         self.assertEqual((expanded['width'], expanded['height']), (1, 1))
         self.assertEqual(self.center(expanded), self.center(resized))
+
+    def test_image_defaults_fit_oriented_pixels_and_preserve_explicit_geometry(self):
+        def add(file, **options):
+            return self.command({'op': 'add', 'node': {'file': file, **options}})['nodes'][-1]
+
+        for filename, size in [('wide.png', (300, 100)), ('tall.bmp', (40, 80)),
+                               ('square.gif', (45, 45)), ('panorama.webp', (400, 20))]:
+            with self.subTest(filename=filename):
+                Image.new('RGB', size).save(self.root / filename)
+                node = add(filename)
+                self.assertFalse(node['collapsed'])
+                self.assertAlmostEqual(node['width'] / node['height'], size[0] / size[1])
+                self.assertEqual((node['x'], node['y']), (0, 0))
+
+        rotated = Image.new('RGB', (120, 80))
+        exif = rotated.getexif()
+        exif[274] = 6
+        rotated.save(self.root / 'rotated.JPG', exif=exif.tobytes())
+        portrait = add('rotated.JPG', height=12)
+        self.assertEqual((portrait['width'], portrait['height']), (8, 12))
+        cropped = add('rotated.JPG', width=8, crop={'x': 0, 'y': 0, 'width': 1, 'height': .5})
+        self.assertEqual((cropped['width'], cropped['height']), (8, 6))
+        explicit = add('rotated.JPG', width=10, height=8)
+        self.assertEqual((explicit['width'], explicit['height']), (10, 8))
+        self.assertEqual(Store(self.root).get_board('demo')['nodes'][-1], explicit)
+        self.assert_unchanged_after_error({'op': 'add', 'node': {'file': 'wide.png', 'height': 100000}})
+
+    def test_unreadable_image_keeps_a_reference_and_fallback_frame(self):
+        (self.root / 'broken.heic').write_bytes(b'bad data')
+        node = self.command({'op': 'add', 'node': {'file': 'broken.heic'}})['nodes'][0]
+        self.assertEqual((node['type'], node['width'], node['height']), ('image', 10, 8))
 
     def test_image_resize_preserves_ratio_with_one_dimension(self):
         original = self.add_image(width=10, height=5)

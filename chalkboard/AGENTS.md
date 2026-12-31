@@ -107,6 +107,14 @@ Use `nodes add` with one of `--file PATH`, `--text TEXT` or `--shape SHAPE [--la
 
 A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Chalkboard resolves symlinks when adding a source. Targets inside the workspace follow it when the entire directory moves, even if added by absolute path. External targets keep absolute paths. Returned `source.path` is always absolute. A replacement symlink at the saved target appears missing. Moving an individual file requires a new reference. Use JSON commands for [arrows](#arrow-nodes) and [graphs](#graph-nodes).
 
+When adding an image, omit both dimensions to fit its displayed aspect ratio inside 10 × 8 units. Extreme panoramas keep a minimum short side of one unit. Supply just one dimension to set the scale. Rotation and an initial crop count toward the ratio. Supplying both dimensions creates an explicit frame that may have margins. Unreadable image dimensions fall back to the default frame.
+
+For example, if the workspace contains `photo.HEIC`, add it at a height of 12 units and inspect its calculated width.
+
+```sh
+chalkboard nodes add --board research --file photo.HEIC --height 12 --json
+```
+
 To browse a nested folder, pass a directory entry’s `path` back to [`GET /api/files`](#http-clients). Browsing leaves the board unchanged. To place a folder on the board, use its path with `--file`. For example, this adds the current workspace directory as a folder card.
 
 ```sh
@@ -413,6 +421,7 @@ curl --fail-with-body "$CHALKBOARD_URL/api/command?board=research" \
 | --- | --- |
 | Text | First 1 MiB as UTF-8 |
 | PNG, JPEG, GIF, WebP, BMP | Up to 32 MiB per file |
+| HEIC, HEIF | Primary photo as `image/jpeg`. Sources over 32 MiB return `SOURCE_TOO_LARGE`. Invalid photos and images over 64 megapixels return `IMAGE_PREVIEW_UNAVAILABLE`. |
 | PDF (`.pdf`) | Original `application/pdf` bytes up to 64 MiB, otherwise `SOURCE_TOO_LARGE` |
 | PowerPoint (`.pptx`) | One read-only slide as JSON with its displayed `slide`, total `count`, dimensions in points, background, positioned `elements` and embedded `images`. |
 | [Training logs](#training-metrics) | JSON scalar series with raw counts and bounded points |

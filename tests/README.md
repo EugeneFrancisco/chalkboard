@@ -1,5 +1,7 @@
 # Tests
 
+[Install Chalkboard](../README.md#install-for-development) and activate the environment before running these commands. For the Linux agent harness, create the environment with `/usr/bin/python3` so the codec wheels match the sandbox interpreter.
+
 ## Test one desktop
 
 Run from the repository root. The first command lists the available [templates](fixtures/). Choose one of the following modes for each test.
@@ -78,7 +80,7 @@ The agent and viewer use separate Bubblewrap processes. Each mounts only its own
 
 ## Automated checks
 
-Run the dependency-free service, persistence, and CLI checks from the repository root:
+Run the service, persistence, and CLI checks from the repository root:
 
 ```sh
 python3 -m unittest discover -s tests -v
@@ -94,7 +96,7 @@ Install browser tooling in a separate development environment, then run:
 
 ```sh
 python3 -m venv /tmp/chalkboard-browser-venv
-/tmp/chalkboard-browser-venv/bin/python -m pip install playwright
+/tmp/chalkboard-browser-venv/bin/python -m pip install -e . playwright
 /tmp/chalkboard-browser-venv/bin/python -m playwright install chromium
 /tmp/chalkboard-browser-venv/bin/python tests/browser_smoke.py
 ```
@@ -107,7 +109,7 @@ For deterministic slow-server coverage, also run:
 /tmp/chalkboard-browser-venv/bin/python tests/browser_optimistic.py
 ```
 
-This suite holds backend commits until explicitly released and verifies visible node frames, actual shape previews, file titles/icons and photo data, queued moves/deletions with stable IDs, Unicode typing and Enter while creation is blocked, rejected-add dependency cancellation, failed-save rollback, pre-acknowledgment legacy/independent color consistency, and picker drag/drop/cancel behavior before acknowledgments. It uses disposable fixtures and never edits a user's board.
+This suite holds backend commits until explicitly released and verifies visible node frames, actual shape previews, file titles and icons, JPEG and HEIC frame proportions, queued moves/deletions with stable IDs, Unicode typing and Enter while creation is blocked, rejected-add dependency cancellation, failed-save rollback, pre-acknowledgment legacy/independent color consistency, and picker drag/drop/cancel behavior before acknowledgments. It uses disposable fixtures and never edits a user's board.
 
 For focused wheel/crop refinements, run:
 

@@ -17,14 +17,14 @@ from pathlib import Path
 import secrets
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from .images import IMAGE_LIMIT, browser_image
 from .metrics import read_metrics
 from .office import MAX_PACKAGE_BYTES, OFFICE_SUFFIXES, OfficePreviewError, read_preview
 from .store import (EXCLUDED_DIRECTORIES, IMAGE_TYPES, METRIC_TYPES, VIDEO_TYPES, ChalkboardError, Store,
-                    excluded_path, parse_command_json, preview_kind)
+                    excluded_path, open_preview, parse_command_json, preview_kind)
 from .tunnel import validate_public_origin
 
 WEB = Path(__file__).parent / 'web'
-IMAGE_LIMIT = 32 * 1024 * 1024
 TEXT_LIMIT = 1024 * 1024  # A Markdown edit must be based on a complete text preview.
 MARKDOWN_LOCK = threading.Lock()
 MAX_BODY = 2 * 1024 * 1024
@@ -82,16 +82,6 @@ def secure_equal(value, expected):
         return secrets.compare_digest(value.encode('utf-8'), expected.encode('utf-8'))
     except UnicodeError:
         return False
-
-
-def open_preview(path):
-    # O_NONBLOCK closes the stat/open FIFO race on platforms with special files.
-    descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0))
-    stream = os.fdopen(descriptor, 'rb')
-    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-        stream.close()
-        raise ChalkboardError('UNSUPPORTED_PREVIEW', 'Only regular files can be previewed.', 415)
-    return stream
 
 
 def preview_bytes(path, limit):
@@ -288,7 +278,11 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.respond(data, content_type='application/pdf', headers={'Content-Disposition': 'attachment'})
         elif info['kind'] == 'image':
             data = complete_preview(source, info['size'], IMAGE_LIMIT, 'Image preview is limited to 32 MB.')
-            self.respond(data, content_type=IMAGE_TYPES[source.suffix.lower()])
+            try:
+                data, mime = browser_image(source, data)
+            except ValueError as exc:
+                raise ChalkboardError('IMAGE_PREVIEW_UNAVAILABLE', str(exc), 422) from exc
+            self.respond(data, content_type=mime)
         elif info['kind'] == 'text':
             data = preview_bytes(source, TEXT_LIMIT)
             text = data[:TEXT_LIMIT].decode('utf-8', errors='replace')
