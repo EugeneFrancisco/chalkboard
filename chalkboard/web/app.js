@@ -66,10 +66,11 @@
   const isMetric = node => node.type==='tensorboard' || node.type==='wandb';
   function fileSpec(entry,point) {
     const name=entry.name || String(entry.path).split(/[\\/]/).pop(),directory=!!entry.directory;
-    const kind=entry.kind||(!directory && Metrics.kind(name))||(directory?'folder':/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|webp|bmp)$/i.test(name)?'image':
+    const kind=entry.kind||(!directory && Metrics.kind(name))||(directory?'folder':/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|webp|bmp|hei[cf])$/i.test(name)?'image':
       /\.(mp4|m4v|mov|webm)$/i.test(name)?'video':officeKind(name)||(textExtensions.test(name)?'text':'file'));
     const type=['folder','pdf','powerpoint','image','video','tensorboard','wandb'].includes(kind)?kind:'file';
     return {id:makeID('node_'),type,x:point.x,y:point.y,width:type==='video'?16:10,height:type==='video'?9:directory||kind==='file'?2:8,
+      ...(type==='image'?entry.imageSize:{}),
       ...(type==='powerpoint'?{...deckSize,slide:1,powerpoint_view:'slide'}:{}),
       ...(isMetric({type})?{width:22,height:14,metrics:{}}:{}),
       ...(type==='pdf'?{width:18,height:27,page:1,pdf_view:'page'}:{}),
@@ -460,8 +461,20 @@
     wrapper.append(value);content.append(wrapper);
     requestAnimationFrame(()=>fitLabel(wrapper,nodeById(node.id)||node));
   }
-  function layoutCroppedImage(image,node) {
-    if(!node.crop||!image.naturalWidth||!image.naturalHeight)return;
+  function layoutImage(image,node) {
+    if(!image.naturalWidth||!image.naturalHeight)return;
+    // Match the store while dragging from the picker or waiting for the add response.
+    // A committed node or a pasted frame owns its dimensions independently of reloads.
+    if(node._entry && !node._entry.imageSize && !node.crop){
+      const ratio=image.naturalWidth/image.naturalHeight;
+      const size=ratio>=10/8 ? {width:Math.max(10,ratio),height:Math.max(1,10/ratio)}
+                            : {width:Math.max(1,8*ratio),height:Math.max(8,1/ratio)};
+      node._entry.imageSize=size;
+      Object.assign(node,size);
+      styleNode(image.closest('.node'),node);
+      if(selection.has(node.id))renderSelection();
+    }
+    if(!node.crop)return;
     const crop=node.crop,content=image.closest('.node-content');if(!content)return;
     let viewport=image.parentElement;
     if(!viewport.classList.contains('image-crop-viewport')){
@@ -545,7 +558,7 @@
     let kind = 'generic';
     if (type === 'folder') return '/icons/folder.svg';
     if (Metrics.kind(name)) return '/icons/metrics.svg';
-    if (type === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg|tiff?|heic|avif)$/i.test(name)) kind = 'image';
+    if (type === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg|tiff?|hei[cf]|avif)$/i.test(name)) kind = 'image';
     else if (/\.pptx?$/i.test(name)) return '/icons/powerpoint.svg';
     else if (/\.(docx?|odt|rtf)$/i.test(name)) kind = 'word';
     else if (/\.(xlsx?|ods|csv|tsv)$/i.test(name)) kind = 'excel';
@@ -596,9 +609,9 @@
     } else if (node.type === 'image') {
       const image = document.createElement('img'); image.alt = node.source?.name || ''; image.draggable = false;
       image.src = sourceURL(node);
-      image.onload=()=>layoutCroppedImage(image,nodeById(node.id)||node);
+      image.onload=()=>layoutImage(image,nodeById(node.id)||node);
       content.append(image);
-      if(image.complete)layoutCroppedImage(image,node);
+      if(image.complete)layoutImage(image,node);
       image.onerror = () => { if (image.isConnected) { content.textContent = 'Image unavailable'; content.classList.add('node-placeholder'); } };
     } else {
       const header = appendFileHeader(content, node);
@@ -791,7 +804,7 @@
       }else{
         styleNode(element,node);
         if(node.type==='shape'||node.type==='text')fitLabel(element.querySelector('.node-text'),node);
-        if(node.type==='image'&&!node.collapsed){const image=element.querySelector('img');if(image){image.onload=()=>layoutCroppedImage(image,nodeById(node.id)||node);layoutCroppedImage(image,node);}}
+        if(node.type==='image'&&!node.collapsed){const image=element.querySelector('img');if(image){image.onload=()=>layoutImage(image,nodeById(node.id)||node);layoutImage(image,node);}}
       }
       element.metrics?.show(node);
       element.documentView?.show(node.slide??node.page,node.powerpoint_view??node.pdf_view);
@@ -806,7 +819,7 @@
     const existing = renderedNodes();
     for (const node of board.nodes) {
       const element = existing.get(node.id);
-      if (element) { styleNode(element,node); if(node.type==='shape'||node.type==='text')fitLabel(element.querySelector('.node-text'),node);if(node.type==='image'){const image=element.querySelector('img');if(image)layoutCroppedImage(image,node);} }
+      if (element) { styleNode(element,node); if(node.type==='shape'||node.type==='text')fitLabel(element.querySelector('.node-text'),node);if(node.type==='image'){const image=element.querySelector('img');if(image)layoutImage(image,node);} }
     }
     renderSelection();
   }
@@ -1144,6 +1157,9 @@
           Object.assign(nodeById(id),old);
           return {id,...g.transforms.get(id)};
         }
+        if(g.type==='move')return {id,x,y};
+        // The server may know the photo ratio before the browser finishes loading.
+        if(old.type==='image' && old._entry && !old._entry.imageSize)return {id,x,y,width};
         return {id,x,y,width,height};
       });
       command({op:'transform',nodes});
@@ -1274,7 +1290,9 @@
   }
   function beginFileDrag(entry,event){
     finishEdit();setTool(null);
-    const point=worldPoint(event),value=fileSpec(entry,point),element=createNode(value);
+    // Keep measured dimensions with this drag through drop and queued redraws.
+    entry={...entry};
+    const point=worldPoint(event),value={...fileSpec(entry,point),_entry:entry},element=createNode(value);
     element.metrics?.show(value);
     element.documentView?.show(value.slide??value.page);
     element.removeAttribute('data-id');element.classList.add('file-drag-preview');
@@ -1344,7 +1362,7 @@
     if((event.key==='Backspace'||event.key==='Delete')&&selection.size){event.preventDefault();command({op:'remove',ids:[...selection]});return;}
     if(event.metaKey||event.ctrlKey||event.altKey)return;
     const key=event.key.toLowerCase();if(key==='t')setTool('text');else if(key==='r')setTool('rectangle');else if(key==='o')setTool('ellipse');else if(key==='d')setTool('diamond');else if(key==='a')setTool('arrow');else if(key==='f'){fit();renderSelection();}
-    else if(event.key.startsWith('Arrow')&&selection.size){event.preventDefault();const delta=event.shiftKey?1:.1;const dx=event.key==='ArrowLeft'?-delta:event.key==='ArrowRight'?delta:0,dy=event.key==='ArrowUp'?-delta:event.key==='ArrowDown'?delta:0;const nodes=selected().map(n=>({id:n.id,x:n.x+dx,y:n.y+dy,width:n.width,height:n.height}));command({op:'transform',nodes});}
+    else if(event.key.startsWith('Arrow')&&selection.size){event.preventDefault();const delta=event.shiftKey?1:.1;const dx=event.key==='ArrowLeft'?-delta:event.key==='ArrowRight'?delta:0,dy=event.key==='ArrowUp'?-delta:event.key==='ArrowDown'?delta:0;const nodes=selected().map(n=>({id:n.id,x:n.x+dx,y:n.y+dy}));command({op:'transform',nodes});}
   });
   document.addEventListener('keyup',event=>{if(event.code==='Space'){spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';}});
   window.addEventListener('blur',()=>{spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';});

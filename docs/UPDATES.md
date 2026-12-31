@@ -17,6 +17,24 @@ chalkboard-dev view research
 
 If dependencies, entry points, or packaging changed, rerun `~/chalkboard/.venv/bin/python -m pip install -e ~/chalkboard` after pulling and before launching. Pull updates the checked-out branch. Confirm the branch and commit when reproducing a development issue because several commits can report the same application version.
 
+### Photo libraries in an older development install
+
+If `chalkboard-dev` reports `No module named 'PIL'`, check which Python runs the launcher. Your shell’s `pip3` may use a different environment.
+
+```sh
+head -n 1 "$(command -v chalkboard-dev)"
+```
+
+For a first line of `#!/Users/you/chalkboard/.venv/bin/python`, run the following commands. If the path differs, use the Python executable shown after `#!`.
+
+```sh
+~/chalkboard/.venv/bin/python -m pip install -e ~/chalkboard
+~/chalkboard/.venv/bin/python -c 'from PIL import Image; import pillow_heif'
+chalkboard-dev --version
+```
+
+Restart the viewer after installing. Without Pillow, new images use fallback dimensions. HEIC and HEIF previews require both Pillow and pillow-heif.
+
 ## User-level skills
 
 If the packaged [skill](../chalkboard/SKILL.md) or supported agent list changes, rerun [`chalkboard setup`](../README.md#agent-commands) once per user after installing the update. Workspace maintenance never writes to agent profiles. Changes confined to the client guide only need the workspace refresh below.

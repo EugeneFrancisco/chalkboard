@@ -32,9 +32,9 @@ Future editing should support basic cell changes that save back to the workbook.
 
 ## Images
 
-Show the image and scale it proportionally during a resize gesture.
+Size new frames to the displayed image aspect ratio, including camera rotation and any initial crop. Scale the image proportionally during a resize gesture. The viewer supports PNG, JPEG, GIF, WebP, BMP, HEIC and HEIF.
 
-Expose Crop in the main toolbar and the right-click menu when a single expanded image is selected. Crop directly on the board with handles and integrated Apply, Cancel, and Reset actions. Reopening a crop reveals the omitted source margins at the current image scale and position. Store the normalized source rectangle and new node bounds together as one undoable board operation. The original image file remains intact. Support a broad range of image formats; the exact list is open.
+Expose Crop in the main toolbar and the right-click menu when a single expanded image is selected. Crop directly on the board with handles and integrated Apply, Cancel, and Reset actions. Reopening a crop reveals the omitted source margins at the current image scale and position. Store the normalized source rectangle and new node bounds together as one undoable board operation. The original image file remains intact.
 
 ## Folders
 

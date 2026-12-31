@@ -2,7 +2,17 @@
 
 A local spatial workspace for files. This repository contains the development version of the `chalkboard` program. Each directory you initialize gets its own `.chalkboard/` state folder; source files stay where they are.
 
-The first prototype runs on Python 3.10+ with no additional Python dependencies or frontend build step. Linux is tested here. macOS and Windows use the same portable Python code, but native platform validation is still pending.
+## Install for development
+
+Use Python 3.10+ on the machine that holds your files. From the checkout root, install Chalkboard and its image libraries, Pillow and pillow-heif. The browser needs no build step.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -e .
+```
+
+Activate the environment again in new shells. On Windows, use `.venv\Scripts\activate` and the installed console command. Linux is tested here. Native macOS and Windows validation is pending.
 
 ## Open it remotely through Cloudflare
 
@@ -10,6 +20,7 @@ On the Linux machine reached over SSH:
 
 ```sh
 cd /move/u/eugenef/chalkboard
+. .venv/bin/activate
 python3 scripts/install_cloudflared.py
 python3 tests/workspace.py
 python3 tests/workspace.py demo --tunnel
@@ -23,7 +34,7 @@ On the Linux development machine:
 
 ```sh
 cd /move/u/eugenef/chalkboard
-export PATH="$PWD/bin:$PATH"
+. .venv/bin/activate
 python3 tests/workspace.py demo --view
 ```
 
@@ -36,16 +47,6 @@ ssh -N -L 8743:127.0.0.1:8743 YOUR_USERNAME@visionlab20.stanford.edu
 Open the **complete URL printed by the Linux command** in your Mac's browser. It looks like `http://localhost:8743/?board=default&token=...`. The token is exchanged for a session cookie and removed from the address bar. Reopening the server generates a new token. The board references Linux files while you view it this way.
 
 If local port 8743 is busy, use `-L 8744:127.0.0.1:8743` and change only the URL's port to 8744. If the Linux port is busy, start the viewer with `--port 8745` and forward to that port. Use Ctrl+C to stop either the server or SSH forwarding.
-
-The development launcher works from any directory once `bin/` is on PATH. The PATH change above applies to that shell. For a conventional installation in an environment with pip:
-
-```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python3 -m pip install -e .
-```
-
-On Windows, activate with `.venv\Scripts\activate` and use the installed console command; the `bin/chalkboard` shell launcher is intended for Linux/macOS. Python installation and Windows behavior have not yet been validated. On your Mac, clone this repository and install it to work with files on the Mac itself.
 
 ## Your own directory
 
@@ -87,6 +88,8 @@ Paste centers the entire selection at the pointer or the spot you right-clicked.
 
 Press **T** and click to start a note that grows as you type, or drag to draw a fixed text box. Resizing a note also fixes its bounds. Text wraps and shrinks to fit, then returns to your chosen size when space allows. You can zoom the canvas while typing.
 
+New photo frames follow the image’s aspect ratio and orientation. HEIC and HEIF photos open in browsers through a JPEG preview created in memory. The original stays untouched. For an older collapsed HEIC card, right-click and choose **Expand node**.
+
 Choose a shape tool and drag to draw it. Open **A** for text color, bold, italic, underline and strikethrough. The miniature shape beside it opens fill, border color, thickness, line style and rectangle corner options. Right click to adjust layer order. Two-finger scrolling pans the board when the preview fits in the direction of the gesture. Drag a preview's body or header to move the node. Crop images directly on the board. In either folder window, click the arrow beside a folder to show or hide its contents inline. Click the rest of the row to select the folder or double-click to enter it. Drag any visible file or folder onto the canvas to place it there. Use the × in the window header to close it. File picker paths refer to the machine running the server. Browser drag and drop of files from your Mac cannot provide a Linux source path; use the picker or CLI instead.
 
 ## Updating and moving a workspace
@@ -97,6 +100,7 @@ For an editable install, stop any running viewers, pull the changes in your Chal
 
 ```sh
 git -C ~/chalkboard pull --ff-only
+~/chalkboard/.venv/bin/python -m pip install -e ~/chalkboard
 chalkboard view research
 ```
 

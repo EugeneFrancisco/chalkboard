@@ -81,7 +81,7 @@ async function preview(item) {
         return;
     }
     const video = /\.(mp4|mov|m4v|webm)$/i.test(item.name);
-    if (video || /\.(png|jpe?g|gif|webp|bmp)$/i.test(item.name)) {
+    if (video || item.kind === "image") {
         const media = document.createElement(video ? "video" : "img");
         if (video) media.controls = true;
         else media.alt = item.name;

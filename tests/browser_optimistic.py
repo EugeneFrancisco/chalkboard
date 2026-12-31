@@ -8,6 +8,9 @@ import sys
 import tempfile
 import threading
 
+from PIL import Image
+from pillow_heif import register_heif_opener
+
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from chalkboard.store import ChalkboardError, Store
 from viewer_helpers import SAMPLE_FILES, record_page_errors, running_viewer
@@ -18,6 +21,8 @@ def run():
     with tempfile.TemporaryDirectory(prefix='chalkboard-optimistic-') as temporary:
         root=Path(temporary)
         shutil.copyfile(SAMPLE_FILES/'dog.jpg',root/'dog.jpg')
+        register_heif_opener()
+        Image.new('RGB',(80,120),'red').save(root/'portrait.HEIC', format='HEIF')
         (root/'notes.md').write_text('Lazy preview source',encoding='utf-8')
         (root/'folder').mkdir()
         shutil.copyfile(root/'dog.jpg',root/'folder'/'dog.jpg')
@@ -142,6 +147,7 @@ def run():
                 expect(ghost.locator('img')).to_have_js_property('naturalWidth',1500)
                 assert len(state()['nodes'])==2
                 point=ghost.bounding_box()
+                assert abs(point['width']/point['height']-1.5)<.001,point
                 assert abs(point['x']-1030)<2 and abs(point['y']-720)<2
                 page.mouse.up()
                 expect(page.locator('#files-dialog')).to_be_visible()
@@ -151,6 +157,9 @@ def run():
                 expect(photo).to_be_visible()
                 expect(photo.locator('img')).to_have_js_property('naturalWidth',1500)
                 release.set();saved()
+                saved_photo=photo.bounding_box()
+                for axis in ('x','y','width','height'):
+                    assert abs(point[axis]-saved_photo[axis])<1,(point,saved_photo)
                 assert len(state()['nodes'])==3
                 count=len(state()['nodes'])
                 row=page.get_by_role('treeitem').filter(has_text='dog.jpg')
@@ -183,6 +192,21 @@ def run():
                 saved();assert len(state()['nodes'])==6
                 assert len([node for node in state()['nodes'] if node['type']=='folder'])==2
                 page.keyboard.press('Escape')
+                print('HEIC preview uses the portrait ratio before and after saving')
+                page.get_by_role('button',name='Add files or folders',exact=True).click()
+                page.get_by_role('treeitem').filter(has_text='portrait.HEIC').click()
+                arm();page.locator('#add-files').click()
+                assert entered.wait(2)
+                portrait=page.locator('.node.image.selected')
+                expect(portrait.locator('img')).to_have_js_property('naturalWidth',80)
+                rect=portrait.bounding_box()
+                assert abs(rect['width']/rect['height']-2/3)<.001,rect
+                release.set();saved()
+                expect(portrait.locator('img')).to_have_js_property('naturalHeight',120)
+                rect=portrait.bounding_box()
+                assert abs(rect['width']/rect['height']-2/3)<.001,rect
+                page.keyboard.press('Delete');saved()
+
                 print('Unicode text typing and Enter remain immediate while backend creation is blocked')
                 count=len(state()['nodes'])
                 request_start=len(requests)

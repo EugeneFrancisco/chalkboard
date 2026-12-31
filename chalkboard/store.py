@@ -17,11 +17,13 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import stat
 import sys
 import tempfile
 import uuid
 
 from . import arrows
+from .images import IMAGE_LIMIT, IMAGE_TYPES, display_size
 from .metrics import MAX_TAG_LENGTH, MAX_TAGS, valid_tag
 from .office import OFFICE_SUFFIXES
 
@@ -35,8 +37,6 @@ class ChalkboardError(Exception):
 
 
 VIDEO_TYPES = {".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
-IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-               ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp"}
 TEXT_SUFFIXES = {".txt", ".md", ".rst", ".csv", ".tsv", ".json", ".jsonl",
                  ".yaml", ".yml", ".toml", ".ini", ".cfg", ".log", ".py",
                  ".js", ".ts", ".jsx", ".tsx", ".css", ".html", ".xml",
@@ -63,6 +63,16 @@ NODE_CHANGES = TEXT_FLAGS | ARROW_FIELDS | {
     "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color",
     "border_color", "border_style", "rounded", "horizontal_align", "vertical_align", "auto_size",
 }
+
+
+def open_preview(path):
+    # O_NONBLOCK closes the stat/open FIFO race on platforms with special files.
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0))
+    stream = os.fdopen(descriptor, 'rb')
+    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+        stream.close()
+        raise ChalkboardError('UNSUPPORTED_PREVIEW', 'Only regular files can be previewed.', 415)
+    return stream
 
 
 def excluded_path(relative_path):
@@ -928,6 +938,8 @@ class Store:
             node["auto_size"] = False
         crop_changed = "crop" in changes and changes["crop"] != previous.get("crop", {"x": 0, "y": 0, "width": 1, "height": 1})
         crop_reframe = crop_changed and "width" in changes and "height" in changes
+        if creating and node["type"] == "image" and not node["collapsed"]:
+            node.update(self._image_size(node, changes))
         if (not creating and not crop_reframe and node["type"] in ("image", "video")
                 and not node["collapsed"] and ("width" in changes or "height" in changes)):
             # Normal media resizing preserves proportions. A changed crop may
@@ -955,11 +967,42 @@ class Store:
         node.update(collapsed=True, width=COLLAPSED_WIDTH, height=COLLAPSED_HEIGHT,
                     x=center_x - COLLAPSED_WIDTH / 2, y=center_y - COLLAPSED_HEIGHT / 2)
 
-    @staticmethod
-    def _expand(node):
+    def _image_size(self, node, supplied):
+        # Two explicit dimensions can intentionally contain margins.
+        if "width" in supplied and "height" in supplied:
+            return {}
+        path = self.root / node["source"]["path"]
+        try:
+            if path.resolve(strict=True) != path or path.stat().st_size > IMAGE_LIMIT:
+                return {}
+            with open_preview(path) as stream:
+                size = display_size(path, stream)
+        except (OSError, RuntimeError, ChalkboardError):
+            return {}
+        if not size:
+            return {}
+        width, height = size
+        if crop := node.get("crop"):
+            width *= crop["width"]
+            height *= crop["height"]
+        ratio = width / height
+        if "width" in supplied:
+            return {"height": _number(node["width"] / ratio, "height", MIN_DIMENSION, MAX_DIMENSION)}
+        if "height" in supplied:
+            return {"width": _number(node["height"] * ratio, "width", MIN_DIMENSION, MAX_DIMENSION)}
+        # Fit inside 10 x 8. Keep the short side of panoramas above the collapse threshold.
+        if ratio > MAX_DIMENSION or 1 / ratio > MAX_DIMENSION:
+            return {}
+        if ratio >= 10 / 8:
+            return {"width": max(10, ratio), "height": max(1, 10 / ratio)}
+        return {"width": max(1, 8 * ratio), "height": max(8, 1 / ratio)}
+
+    def _expand(self, node):
         default = POWERPOINT_SIZE if node["type"] == "powerpoint" else {"width": 12, "height": 8}
         if node["type"] in METRIC_TYPES:
             default = METRIC_SIZE
+        if node["type"] == "image" and "expanded" not in node:
+            default = self._image_size(node, {}) or {"width": 10, "height": 8}
         saved = node.get("expanded", default)
         center_x = node["x"] + node["width"] / 2
         center_y = node["y"] + node["height"] / 2

@@ -1,5 +1,6 @@
 """Disposable Linux workspaces for the interactive agent test."""
 from http.client import HTTPConnection
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
@@ -33,6 +34,18 @@ def sandbox(root):
             '--proc', '/proc', '--dev', '/dev', '--ro-bind', '/usr', '/usr',
             '--ro-bind', ROOT / 'chalkboard', '/opt/chalkboard',
             '--ro-bind', ROOT / 'bin/chalkboard', '/opt/bin/chalkboard']
+    # Share just the photo codecs and their wheel libraries with the system Python.
+    args.extend(['--setenv', 'PYTHONPATH', '/opt/codecs'])
+    for name in ('PIL', 'pillow_heif', '_pillow_heif'):
+        spec = find_spec(name)
+        if spec is None:
+            continue
+        module = Path(spec.origin)
+        source = module.parent if module.name == '__init__.py' else module
+        args.extend(['--ro-bind', source, '/opt/codecs/' + source.name])
+        libs = source.with_name('pillow.libs' if name == 'PIL' else 'pillow_heif.libs')
+        if name != '_pillow_heif' and libs.is_dir():
+            args.extend(['--ro-bind', libs, '/opt/codecs/' + libs.name])
     for name in ('lib', 'lib64', 'bin', 'sbin'):
         args.extend(['--symlink', 'usr/' + name, '/' + name])
     for name in ('hosts', 'resolv.conf', 'nsswitch.conf', 'ssl/certs/ca-certificates.crt'):

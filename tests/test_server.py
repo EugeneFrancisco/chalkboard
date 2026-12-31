@@ -11,6 +11,10 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.parse import quote, urlsplit
 
+from PIL import Image
+from pillow_heif import register_heif_opener
+
+from chalkboard.snapshot import render_svg
 from chalkboard.server import ViewerServer
 from chalkboard.store import ChalkboardError, Store
 
@@ -632,6 +636,59 @@ class ServerTests(unittest.TestCase):
             status, _, denied = self.request(path='/api/files?path=' + quote(str(link)))
             self.assertEqual(status, 403)
             self.assertEqual(denied['error']['code'], 'OUTSIDE_WORKSPACE')
+
+    def test_missing_codecs_only_block_heif_conversion(self):
+        (self.root / 'phone.heic').write_bytes(b'photo')
+        (self.root / 'other.jpg').write_bytes(b'jpeg bytes')
+        with patch('chalkboard.images._pillow', return_value=None):
+            status, _, error = self.request(path='/api/file-preview?path=phone.heic')
+            self.assertEqual((status, error['error']['code']), (422, 'IMAGE_PREVIEW_UNAVAILABLE'))
+            self.assertIn('Pillow and pillow-heif', error['error']['message'])
+            status, headers, data = self.request(path='/api/file-preview?path=other.jpg')
+            self.assertEqual((status, headers['Content-Type'], data), (200, 'image/jpeg', b'jpeg bytes'))
+
+    def test_heic_preview_and_first_expansion_of_an_old_card(self):
+        path = self.root / 'phone.HEIC'
+        register_heif_opener()
+        photo = Image.new('RGB', (120, 80), 'blue')
+        exif = photo.getexif()
+        exif[274] = 6
+        photo.save(path, format='HEIF', exif=exif.tobytes())
+        original = path.read_bytes()
+        with patch.dict('chalkboard.store.IMAGE_TYPES', {}, clear=True):
+            before = self.store.command('demo', {'op': 'add', 'node': {'file': path.name, 'x': 3, 'y': 7}})
+        card = before['nodes'][0]
+        self.assertFalse(card['expandable'])
+        self.assertEqual(self.request(path='/api/files')[2]['entries'][0]['kind'], 'image')
+        current = self.request()[2]
+        self.assertEqual(current['revision'], before['revision'])
+        node = current['nodes'][0]
+        self.assertTrue(node['collapsed'] and node['expandable'])
+        self.assertEqual(node['source']['kind'], 'image')
+        for key in ('id', 'x', 'y', 'width', 'height'):
+            self.assertEqual(node[key], card[key])
+        expanded = self.store.command('demo', {'op': 'expand', 'ids': [card['id']]})
+        node = expanded['nodes'][0]
+        self.assertAlmostEqual(node['width'] / node['height'], 2 / 3)
+        self.assertAlmostEqual(node['x'] + node['width'] / 2, 8)
+        self.assertAlmostEqual(node['y'] + node['height'] / 2, 8)
+        self.assertTrue(self.store.command('demo', {'op': 'undo'})['nodes'][0]['collapsed'])
+        self.assertEqual(self.store.command('demo', {'op': 'redo'})['nodes'], expanded['nodes'])
+        for url in ('/api/file-preview?path=phone.HEIC', '/api/source?id=' + card['id']):
+            status, headers, body = self.request(path=url)
+            self.assertEqual((status, headers['Content-Type']), (200, 'image/jpeg'))
+            with Image.open(BytesIO(body)) as preview:
+                preview.load()
+                self.assertEqual(preview.size, (80, 120))
+        self.assertIn('data:image/jpeg;base64,', render_svg(expanded))
+        self.assertEqual(path.read_bytes(), original)
+
+        (self.root / 'copy.heif').write_bytes(original)
+        copy = self.store.command('demo', {'op': 'add', 'node': {'file': 'copy.heif'}})['nodes'][-1]
+        self.assertAlmostEqual(copy['width'] / copy['height'], 2 / 3)
+        path.write_bytes(b'invalid')
+        status, _, error = self.request(path='/api/source?id=' + card['id'])
+        self.assertEqual((status, error['error']['code']), (422, 'IMAGE_PREVIEW_UNAVAILABLE'))
 
     def test_new_image_support_reaches_picker_saved_card_and_preview(self):
         path = self.root / 'photo.new'
