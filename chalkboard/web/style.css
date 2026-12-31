@@ -128,6 +128,20 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 #zoom-level { width: 49px; font-size: 11px; font-variant-numeric: tabular-nums; }
 #zoom-in, #zoom-out { font-size: 18px; }
 #zoom-controls svg { width: 17px; height: 17px; }
+#minimap-toggle[aria-expanded=true] { background: var(--accent-light); color: var(--accent); }
+#minimap {
+  position: absolute; bottom: calc(100% + 10px); right: -1px;
+  padding: 0; background: white; border-radius: 7px;
+}
+#minimap canvas { border-radius: inherit; }
+#minimap-viewport {
+  position: absolute; border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px #53585b; background: #53585b0d;
+}
+#minimap-viewport.offscreen {
+  width: 8px; height: 8px; border-radius: 50%; transform: translate(-50%, -50%);
+  background: #686868; box-shadow: 0 0 0 1.5px white;
+}
 .node { position: absolute; -webkit-user-select: none; user-select: none; isolation: isolate; }
 .node-content { width: 100%; height: 100%; overflow: hidden; position: relative; }
 .node.text .node-content { line-height: 1.28; min-width: 1px; }
@@ -318,7 +332,7 @@ dialog::backdrop { background: #25362022; -webkit-backdrop-filter: blur(3px); ba
   #history { top: auto; bottom: 65px; left: 12px; }
   #toolbar { max-width: calc(100vw - 20px); left: 50%; top: 10px; }
   #text-controls { max-width: 100%; }
-  #board-meta { max-width: 45vw; }
+  #board-meta { max-width: calc(100vw - 230px); }
   #board-name { max-width: 100px; }
   #save-state { display: none; }
 }

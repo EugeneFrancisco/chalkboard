@@ -131,6 +131,8 @@ The shape check inspects the rendered line after every letter in a diamond, circ
 
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_selection.py` in WebKit and Chromium to check that all resize handles fit inside the selection overlay and that pressing the blank canvas restores the original pixels at several zoom levels. It also checks canvas focus after Escape and font-size replacement by double-clicking and typing.
 
+Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_minimap.py` to compare silhouettes with Fit, drag a node, undo, zoom, and check where the viewport switches to a border dot. It defaults to Chromium and WebKit and accepts engine names as arguments.
+
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_clipboard.py` for Enter-to-edit, keyboard and context-menu copy and paste, pointer placement after camera changes, mixed text and Excel selections, and undo. It defaults to Chromium and WebKit and accepts engine names as arguments.
 
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_folders.py` for inline expansion, keyboard navigation, double-click entry, nested selection and drag placement. It defaults to Chromium and WebKit and accepts engine names as arguments.

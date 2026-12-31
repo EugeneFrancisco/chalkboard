@@ -259,6 +259,7 @@
     world.style.transform = `translate(${camera.x / maxZoom}px,${camera.y / maxZoom}px) scale(${camera.zoom / maxZoom})`;
     const label = `${Math.round(camera.zoom * 100)}%`;
     if ($('zoom-level').textContent !== label) $('zoom-level').textContent = label;
+    if (!minimap.hidden) paintMinimapViewport();
     if(arrowDraft && pointer)previewArrow(worldPoint(pointer),pointer);
     if (window.Chalkboard?.interactionLocked) updateToolbar();
   }
@@ -300,12 +301,90 @@
       zoomTimer = setTimeout(flushCamera, 140);
     }
   }
-  function fit() {
+  function fittedCamera(minZoom = .12) {
     const b = bounds(board.nodes);
-    if (!b) { camera = {x: innerWidth / 2, y: innerHeight / 2, zoom: 1}; view(); return; }
-    const zoom = Math.min(1.5, Math.max(.12, Math.min((innerWidth - 180) / (b.width * UNIT), (innerHeight - 210) / (b.height * UNIT))));
-    camera = {x: innerWidth / 2 - (b.x + b.width / 2) * UNIT * zoom, y: (innerHeight + 40) / 2 - (b.y + b.height / 2) * UNIT * zoom, zoom}; view();
+    if (!b) return {x: innerWidth / 2, y: innerHeight / 2, zoom: 1};
+    const scale = Math.min((innerWidth - 180) / (b.width * UNIT), (innerHeight - 210) / (b.height * UNIT));
+    const zoom = scale > 0 ? Math.min(1.5, Math.max(minZoom, scale)) : .12;
+    return {x: innerWidth / 2 - (b.x + b.width / 2) * UNIT * zoom, y: (innerHeight + 40) / 2 - (b.y + b.height / 2) * UNIT * zoom, zoom};
   }
+  function fit() {
+    camera = fittedCamera();
+    view();
+  }
+
+  const minimap = $('minimap'), mapCanvas = minimap.querySelector('canvas');
+  const mapViewport = $('minimap-viewport');
+  let mapCamera, mapFrame = null;
+  function scheduleMinimap() {
+    if (minimap.hidden || mapFrame !== null) return;
+    mapFrame = requestAnimationFrame(paintMinimap);
+  }
+  function paintMinimap() {
+    mapFrame = null;
+    if (minimap.hidden) return;
+    // Keep the Fit framing, allowing a smaller scale for widely separated nodes.
+    mapCamera = fittedCamera(0);
+    const scale = Math.min(216 / innerWidth, 156 / innerHeight, .38);
+    const width = innerWidth * scale, height = innerHeight * scale;
+    mapCanvas.style.width = width + 'px';
+    mapCanvas.style.height = height + 'px';
+    const w = Math.round(width * devicePixelRatio), h = Math.round(height * devicePixelRatio);
+    if (mapCanvas.width !== w) mapCanvas.width = w;
+    if (mapCanvas.height !== h) mapCanvas.height = h;
+    const ctx = mapCanvas.getContext('2d');
+    ctx.setTransform(w / innerWidth, 0, 0, h / innerHeight, 0, 0);
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.translate(mapCamera.x, mapCamera.y);
+    ctx.scale(UNIT * mapCamera.zoom, UNIT * mapCamera.zoom);
+    ctx.fillStyle = '#b5b5b5';
+    for (const node of board.nodes) {
+      if (node.type === 'arrow') continue;
+      const {x, y, width, height} = node;
+      const cx = x + width / 2, cy = y + height / 2;
+      ctx.beginPath();
+      if (node.shape === 'ellipse') {
+        ctx.ellipse(cx, cy, width / 2, height / 2, 0, 0, 2 * Math.PI);
+      } else if (node.shape === 'diamond') {
+        ctx.moveTo(cx, y);
+        ctx.lineTo(x + width, cy);
+        ctx.lineTo(cx, y + height);
+        ctx.lineTo(x, cy);
+      } else if (node.rounded) {
+        ctx.roundRect(x, y, width, height, .15 * Math.min(width, height));
+      } else {
+        ctx.rect(x, y, width, height);
+      }
+      ctx.fill();
+    }
+    paintMinimapViewport();
+  }
+  function paintMinimapViewport() {
+    // Express the live screen in fractions of the fitted screen. Only this
+    // overlay changes during pan and zoom, independent of node count.
+    const size = mapCamera.zoom / camera.zoom;
+    const x = (mapCamera.x - camera.x * size) / innerWidth;
+    const y = (mapCamera.y - camera.y * size) / innerHeight;
+    const left = Math.max(0, x), right = Math.min(1, x + size);
+    const top = Math.max(0, y), bottom = Math.min(1, y + size);
+    const outside = right <= left || bottom <= top;
+    mapViewport.classList.toggle('offscreen', outside);
+    const percent = value => value * 100 + '%';
+    if (outside) {
+      // Intersect the ray through the viewport center with the map border.
+      const dx = x + size / 2 - .5, dy = y + size / 2 - .5;
+      const distance = 2 * Math.max(Math.abs(dx), Math.abs(dy));
+      Object.assign(mapViewport.style, {left:percent(.5 + dx / distance), top:percent(.5 + dy / distance), width:'', height:''});
+    } else {
+      Object.assign(mapViewport.style, {left:percent(left), top:percent(top), width:percent(right - left), height:percent(bottom - top)});
+    }
+  }
+  $('minimap-toggle').onclick = event => {
+    minimap.hidden = !minimap.hidden;
+    $('minimap-toggle').setAttribute('aria-expanded', String(!minimap.hidden));
+    if (!minimap.hidden && mapFrame === null) paintMinimap();
+    if (event.detail && !editing) canvas.focus({preventScroll:true});
+  };
   const scalesProportionally = node => node.type === 'image' || node.type === 'video';
   function sourceMissing(node) { return node.source && node.source.exists === false; }
   function officeKind(name='') {
@@ -696,6 +775,7 @@
   }
   function render() {
     if (editing || markdownEdit) return;
+    scheduleMinimap();
     for(const pre of nodesElement.querySelectorAll('.file-preview[data-node-id]'))if(pre.dataset.loading!=='true')previewOffsets.set(pre.dataset.nodeId,{left:pre.scrollLeft,top:pre.scrollTop});
     const existing = renderedNodes();
     const wanted=new Set(board.nodes.map(node=>node.id));
@@ -722,6 +802,7 @@
   }
   function renderGeometry() {
     Arrows.refresh(board.nodes);
+    scheduleMinimap();
     const existing = renderedNodes();
     for (const node of board.nodes) {
       const element = existing.get(node.id);
@@ -812,6 +893,7 @@
       if(!current.auto_size)return fitLabel(target.parentElement,current);
       Object.assign(current,measureText(target.innerText,current));
       styleNode(element,current);
+      scheduleMinimap();
       target.scrollLeft=target.scrollTop=element.scrollLeft=element.scrollTop=0;
     };
     target.onblur=()=>setTimeout(()=>{if(editing===session)finishEdit();},0);
@@ -1238,7 +1320,7 @@
     }
     if(target.closest('.video-controls,.office-tabs,.pdf-controls'))return;
     if(target.closest('.powerpoint-controls')&&!(event.metaKey||event.ctrlKey))return;
-    if(target.closest('.metric-card button')&&(event.key==='Enter'||event.code==='Space'))return;
+    if(target.closest('.metric-card button,#minimap-toggle')&&(event.key==='Enter'||event.code==='Space'))return;
     if(target.closest('.style-tool,.style-panel') && (event.key==='Enter'||event.code==='Space'))return;
     if(event.key==='Enter'&&selection.size===1){
       const node=selected()[0];
@@ -1267,6 +1349,7 @@
   document.addEventListener('keyup',event=>{if(event.code==='Space'){spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';}});
   window.addEventListener('blur',()=>{spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';});
   window.addEventListener('resize',view);
+  window.addEventListener('resize',scheduleMinimap);
   window.addEventListener('beforeunload',event=>{if(pending||editing||markdownEdit){event.preventDefault();event.returnValue='';}});
   setInterval(async()=>{
     if(pending||gesture||arrowDraft||editing||markdownEdit||polling||document.querySelector('dialog[open]'))return;

@@ -30,6 +30,8 @@ Use a clean white infinite canvas with no visible grid, lattice dots, origin mar
 
 World coordinates remain measured in lattice units even though the lattice is not drawn. Node positions and dimensions are in world units. Camera zoom changes their screen representation only. The prototype uses a top-left node anchor and 24 CSS pixels per world unit at zoom 1.
 
+Place the map toggle beside Fit in the bottom-right controls. The minimap opens above them and follows the screen aspect ratio. Use the Fit framing for solid gray node silhouettes, omitting arrows, labels and file contents. Allow the overview to zoom out past the camera limit to include widely spaced nodes. Outline the part of the current viewport that overlaps the map. Once the overlap disappears, replace the outline with a gray dot where the direction from the map center to the viewport center crosses the border.
+
 ## Toolbar and controls
 
 Place a clean floating toolbar with rounded corners at the top of the screen. Include a small folder icon for adding files, a serif capital `T` for the text tool only, and square, circle, and diamond shape tools. Use the line-chart icon to open the graph editor.

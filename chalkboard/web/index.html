@@ -107,6 +107,13 @@
   <div id="board-meta"><button id="board-name" title="Edit board description">Chalkboard</button><span id="save-state" role="status">Connecting…</span></div>
   <div id="zoom-controls" class="floating" role="toolbar" aria-label="Canvas view">
     <button id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button><button id="zoom-level" title="Reset zoom">100%</button><button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button><span class="divider"></span><button id="fit" title="Fit all nodes (F)" aria-label="Fit all nodes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
+    <button id="minimap-toggle" title="Minimap" aria-label="Minimap" aria-expanded="false" aria-controls="minimap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg>
+    </button>
+    <div id="minimap" class="floating" role="img" aria-label="Board overview and current viewport" hidden>
+      <canvas></canvas>
+      <div id="minimap-viewport"></div>
+    </div>
   </div>
   <div id="menu" class="floating" role="menu" hidden></div>
   <div id="toast" role="alert" hidden></div>

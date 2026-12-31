@@ -76,6 +76,8 @@ chalkboard new research --no-browser
 | Select a region | Drag empty canvas; only fully enclosed nodes qualify |
 | Pan | Two-finger scroll; Space-drag or middle-button drag |
 | Zoom | Trackpad pinch / Ctrl+wheel, or bottom-right controls |
+| Fit all nodes | Press F or click the four corners beside the zoom controls |
+| Show or hide the minimap | Click the map beside Fit. The rectangle tracks your view. A gray dot points toward it when it leaves the map. |
 | Resize selection | Drag a corner or edge to resize node windows. Images and videos scale proportionally. |
 | Context actions | Right click for grouping, collapse/expand, layer order, and removal. A single expanded image also offers Crop image. |
 | Undo/redo | Toolbar arrows or Command/Ctrl+Z and Shift+Command/Ctrl+Z in board focus |
