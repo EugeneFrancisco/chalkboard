@@ -9,6 +9,7 @@ import tempfile
 import threading
 
 from PIL import Image
+from pillow_heif import register_heif_opener
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from chalkboard.store import ChalkboardError, Store
@@ -20,6 +21,7 @@ def run():
     with tempfile.TemporaryDirectory(prefix='chalkboard-optimistic-') as temporary:
         root=Path(temporary)
         shutil.copyfile(SAMPLE_FILES/'dog.jpg',root/'dog.jpg')
+        register_heif_opener()
         Image.new('RGB',(80,120),'red').save(root/'portrait.HEIC', format='HEIF')
         (root/'notes.md').write_text('Lazy preview source',encoding='utf-8')
         (root/'folder').mkdir()

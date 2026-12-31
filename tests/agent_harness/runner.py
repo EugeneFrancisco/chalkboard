@@ -37,7 +37,10 @@ def sandbox(root):
     # Share just the photo codecs and their wheel libraries with the system Python.
     args.extend(['--setenv', 'PYTHONPATH', '/opt/codecs'])
     for name in ('PIL', 'pillow_heif', '_pillow_heif'):
-        module = Path(find_spec(name).origin)
+        spec = find_spec(name)
+        if spec is None:
+            continue
+        module = Path(spec.origin)
         source = module.parent if module.name == '__init__.py' else module
         args.extend(['--ro-bind', source, '/opt/codecs/' + source.name])
         libs = source.with_name('pillow.libs' if name == 'PIL' else 'pillow_heif.libs')

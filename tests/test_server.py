@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 from urllib.parse import quote, urlsplit
 
 from PIL import Image
+from pillow_heif import register_heif_opener
 
 from chalkboard.snapshot import render_svg
 from chalkboard.server import ViewerServer
@@ -636,8 +637,19 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(status, 403)
             self.assertEqual(denied['error']['code'], 'OUTSIDE_WORKSPACE')
 
+    def test_missing_codecs_only_block_heif_conversion(self):
+        (self.root / 'phone.heic').write_bytes(b'photo')
+        (self.root / 'other.jpg').write_bytes(b'jpeg bytes')
+        with patch('chalkboard.images._pillow', return_value=None):
+            status, _, error = self.request(path='/api/file-preview?path=phone.heic')
+            self.assertEqual((status, error['error']['code']), (422, 'IMAGE_PREVIEW_UNAVAILABLE'))
+            self.assertIn('Pillow and pillow-heif', error['error']['message'])
+            status, headers, data = self.request(path='/api/file-preview?path=other.jpg')
+            self.assertEqual((status, headers['Content-Type'], data), (200, 'image/jpeg', b'jpeg bytes'))
+
     def test_heic_preview_and_first_expansion_of_an_old_card(self):
         path = self.root / 'phone.HEIC'
+        register_heif_opener()
         photo = Image.new('RGB', (120, 80), 'blue')
         exif = photo.getexif()
         exif[274] = 6

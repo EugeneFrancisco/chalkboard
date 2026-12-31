@@ -976,7 +976,7 @@ class Store:
             if path.resolve(strict=True) != path or path.stat().st_size > IMAGE_LIMIT:
                 return {}
             with open_preview(path) as stream:
-                size = display_size(stream)
+                size = display_size(path, stream)
         except (OSError, RuntimeError, ChalkboardError):
             return {}
         if not size:

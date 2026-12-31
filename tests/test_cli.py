@@ -37,6 +37,22 @@ class CliTests(unittest.TestCase):
         self.run_cli('init')
         self.run_cli('new', 'demo', '--no-open')
 
+    def test_launcher_without_photo_dependencies(self):
+        # -S simulates a launcher whose Python cannot see the user's pip packages.
+        def launch(*args):
+            result = subprocess.run([sys.executable, '-S', str(LAUNCHER), '--json', *args],
+                                    cwd=self.root, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            return json.loads(result.stdout)['data']
+
+        launch('init')
+        launch('new', 'demo', '--no-open')
+        shutil.copyfile(REPO / 'tests/fixtures/demo/sample-files/dog.jpg', self.root / 'photo.jpg')
+        node = launch('nodes', 'add', '--board', 'demo', '--file', 'photo.jpg')['node']
+        self.assertEqual(node['type'], 'image')
+        snapshot = launch('snapshot', '--board', 'demo')
+        self.assertTrue(snapshot['nodes'][0]['source']['exists'])
+
     def test_initialization_lifecycle_and_explicit_board_selection(self):
         error = self.run_cli('ls', expected=1)
         self.assertEqual(error['code'], 'NOT_INITIALIZED')
