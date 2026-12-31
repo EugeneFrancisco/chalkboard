@@ -119,8 +119,11 @@ def run():
             preview.click(button='right')
             page.get_by_role('menuitem', name='View PDF in scroll view').click()
             expect(page.locator('.pdf-page').nth(9)).to_be_attached()
+            narrow = number.bounding_box()['width']
+            assert narrow < 25
             number.dblclick()
             page.keyboard.type('10')
+            assert number.bounding_box()['width'] > narrow + 3
             page.keyboard.press('Enter')
             expect(page.locator('[data-page="10"] canvas')).to_be_in_viewport(timeout=10000)
             expect(number).to_have_value('10')

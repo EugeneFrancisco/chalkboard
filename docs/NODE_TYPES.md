@@ -14,7 +14,9 @@ A PDF node starts with one read-only page fitted to the window width. The defaul
 
 ## PowerPoint presentations
 
-A `.pptx` node starts at slide 1 in a 24 × 15 window. The whole slide fits below the fixed header and stays centered as either edge moves. The header arrows and number field work like PDF navigation. Page Up and Page Down step through a single selected deck. The first and last slides disable backward and forward navigation respectively. Board history, copies and collapse preserve each instance's slide. If a deck gets shorter, the viewer shows its last slide while keeping the requested number for later.
+A `.pptx` node starts in slide view at slide 1. The whole slide fits below the header and stays centered as either edge moves. Right-click to switch between slide view and continuous vertical scroll view. The default 24 × 20 window fits one full 16∶9 or 4∶3 slide in scroll view without scrollbars. Previously saved windows keep their dimensions.
+
+The [shared document controls](VISUAL_DESIGN.md#paginated-documents) track the visible slide and support jumps in both views. Page Up and Page Down step through a single selected deck. Board history, copies and collapse preserve each instance's view and explicit slide choice. If a deck gets shorter, the viewer shows its last slide while keeping the requested number for later.
 
 ## Word documents
 

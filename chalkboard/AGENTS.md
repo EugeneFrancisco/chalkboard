@@ -213,6 +213,7 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `graph` | Complete [graph settings](#graph-nodes) on graph nodes |
 | `pdf_view` | PDF-only `page` (default) or `scroll`. Other values return `INVALID_NODE`. |
 | `page` | PDF-only integer from 1 to 2147483647, default 1. Invalid values return `INVALID_NODE`. |
+| `powerpoint_view` | PowerPoint-only `slide` (default) or `scroll`. Other values return `INVALID_NODE`. |
 | `slide` | PowerPoint-only integer from 1 to 2147483647, default 1. Invalid values return `INVALID_NODE`. |
 | `crop` | Image-only object with normalized `x`, `y`, `width`, `height`, entirely inside the image |
 
@@ -368,12 +369,12 @@ Office previews accept files up to 32 MiB with XML parts up to 4 MiB each. Check
 
 ### PowerPoint nodes
 
-Adding a `.pptx` creates a `powerpoint` node measuring 24 × 15 world units. Each node remembers its one-based `slide` independently. Use `slide` on add or update to change the board view. Slide changes support undo and redo and leave the presentation untouched. SVG snapshots show the filename and requested slide number.
+Adding a `.pptx` creates a `powerpoint` node measuring 24 × 20 world units. Each node remembers its own one-based `slide` and `powerpoint_view`. Older nodes without a view setting use `slide` and keep their saved size. Set both fields on add or update to jump to a slide in continuous vertical scroll view. The viewer's arrows and direct jumps save the slide in either view. Scrolling alone changes only the local indicator. Switching views in the viewer saves the visible slide. Explicit jumps and view changes support board undo and redo and leave the presentation untouched. SVG snapshots show the filename and requested slide number.
 
 ```sh
 chalkboard command --board research --json '{"op":"add","node":{"file":"briefing.pptx","slide":2}}'
 chalkboard snapshot --board research --json
-chalkboard nodes update --board research --id NODE_ID --changes '{"slide":3}' --json
+chalkboard nodes update --board research --id NODE_ID --changes '{"powerpoint_view":"scroll","slide":3}' --json
 ```
 
 Use the ID from the add result in place of `NODE_ID`. To inspect the deck without changing the board, read `/api/source` for the saved slide or `/api/file-preview` for slide 1. Append `&slide=2` to either request to choose a slide. An invalid number returns `INVALID_SLIDE`. Requests past the end show the final slide and preserve the saved number.

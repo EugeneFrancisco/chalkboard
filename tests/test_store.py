@@ -134,24 +134,27 @@ class StoreTests(unittest.TestCase):
         source = self.root / 'deck.PPTX'
         source.write_bytes(b'original')
         first = self.command({'op': 'add', 'node': {'file': source.name}})['nodes'][0]
-        self.assertEqual((first['type'], first['width'], first['height'], first['slide']), ('powerpoint', 24, 15, 1))
+        self.assertEqual((first['type'], first['width'], first['height'], first['slide']), ('powerpoint', 24, 20, 1))
+        self.assertEqual(first['powerpoint_view'], 'slide')
         self.assertTrue(first['expandable'] and not first['collapsed'])
         second = self.command({'op': 'add', 'node': {'file': source.name, 'slide': 3}})['nodes'][1]
         self.assertEqual(first['source'], second['source'])
         update = {'op': 'update', 'id': first['id']}
         for slide in (True, 0, -1, 2.5, '1', 2**31):
             self.assert_unchanged_after_error({**update, 'changes': {'slide': slide}})
-        for changes in ({'page': 2}, {'pdf_view': 'scroll'}, {'text': 'Edit slide'}):
+        for changes in ({'page': 2}, {'pdf_view': 'scroll'}, {'powerpoint_view': 'page'}, {'text': 'Edit slide'}):
             self.assert_unchanged_after_error({**update, 'changes': changes})
         self.assert_unchanged_after_error({'op': 'add', 'node': {'type': 'text', 'slide': 1}})
-        changed = self.command({**update, 'changes': {'slide': 2, 'width': 17}})
+        self.assert_unchanged_after_error({'op': 'add', 'node': {'type': 'text', 'powerpoint_view': 'scroll'}})
+        changed = self.command({**update, 'changes': {'slide': 2, 'width': 17, 'powerpoint_view': 'scroll'}})
         self.assertIn('deck.PPTX · slide 2', render_svg(changed))
         self.assertEqual(self.command({'op': 'undo'})['nodes'], [first, second])
         self.command({'op': 'redo'})
         self.command({'op': 'collapse', 'ids': [first['id']]})
         self.command({'op': 'expand', 'ids': [first['id']]})
         restored, other = Store(self.root).get_board('demo')['nodes']
-        self.assertEqual((restored['slide'], restored['width']), (2, 17))
+        self.assertEqual((restored['slide'], restored['width'], restored['powerpoint_view']), (2, 17, 'scroll'))
+        self.assertEqual(second['powerpoint_view'], 'slide')
         self.assertEqual(other, second)
         self.command({'op': 'remove', 'ids': [first['id'], second['id']]})
         self.assertEqual(source.read_bytes(), b'original')
@@ -165,10 +168,11 @@ class StoreTests(unittest.TestCase):
         self.assertFalse(card['expandable'])
         board = Store(self.root).get_board('demo')
         self.assertEqual(board['revision'], old['revision'])
-        self.assertEqual(board['nodes'], [dict(card, type='powerpoint', expandable=True, slide=1)])
+        self.assertEqual(board['nodes'], [dict(card, type='powerpoint', expandable=True, slide=1, powerpoint_view='slide')])
         expanded = self.command({'op': 'expand', 'ids': [card['id']]})['nodes'][0]
         self.assertFalse(expanded['collapsed'])
         self.assertEqual(self.center(card), self.center(expanded))
+        self.assertEqual((expanded['width'], expanded['height']), (24, 20))
         self.assertEqual(self.command({'op': 'undo'})['nodes'], board['nodes'])
         self.assertEqual(self.command({'op': 'redo'})['nodes'], [expanded])
 

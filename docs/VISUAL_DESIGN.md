@@ -42,6 +42,16 @@ Image selections expose Crop. Collapse remains available for eligible file-nodes
 
 Place slightly slim solid arrows pointing left (undo) and right (redo) at the upper left; avoid curved arrows and a surrounding floating window. They are visible only in board focus and operate only on board history.
 
+## Paginated documents
+
+Use the same controls for PDFs, PowerPoint decks and future paginated readers.
+
+- Start in single-page or single-slide view. Right-click one expanded node to switch to continuous vertical scroll view or back. Keep the current page visible when switching.
+- Keep the filename and navigation in a fixed header. Put the previous arrow, editable current number, slash and total, and next arrow in that order at the right. Use tabular digits. Size the field to the digits currently shown plus a little padding. Grow and shrink it as the reader types or scrolls. Disable the arrows at the ends.
+- Support direct jumps in both views. Double-click the number to select it, type a destination and press Enter. Escape restores the current number. In scroll view, keep the chosen number visible until the reader scrolls, even when several pages fit together.
+- Fit pages to the available width in scroll view, preserve their proportions and leave a small gap between them. Center a lone page. Allow for the header, borders and margins when sizing new nodes so one standard page fits without scrollbars. Check A4 and US Letter for PDFs and both 16∶9 and 4∶3 for slides.
+- Save explicit jumps and view changes per node with board undo. Scrolling updates the local indicator without adding history entries. Route wheel input to overflowing content and otherwise pan the board.
+
 ## Excel worksheet tabs
 
 Size one pale green rounded bar to the sheet names at the bottom left of the workbook. A single sheet uses just that background. With multiple sheets, give only the selected name a slightly darker green rounded highlight. Let the bar scroll horizontally when the names exceed the available width.

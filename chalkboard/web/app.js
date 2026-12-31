@@ -2,7 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const UNIT = 24;
-  const deckSize = {width:24,height:15};
+  const deckSize = {width:24,height:20};
   const boardName = new URLSearchParams(location.search).get('board') || 'default';
   const canvas = $('canvas'), world = $('world'), nodesElement = $('nodes');
   let board = {nodes: [], revision: 0}, revision = 0, selection = new Set();
@@ -14,7 +14,7 @@
   const activeWorksheets = new Map();
   let nodeClipboard = null, pointer = null;
   const renderedSignatures = new WeakMap();
-  const contentSignature = node => JSON.stringify({...node,pdf_view:undefined,page:undefined,slide:undefined,x:undefined,y:undefined,width:undefined,height:undefined});
+  const contentSignature = node => JSON.stringify({...node,pdf_view:undefined,page:undefined,powerpoint_view:undefined,slide:undefined,x:undefined,y:undefined,width:undefined,height:undefined});
   const svgNS = 'http://www.w3.org/2000/svg';
   const textExtensions = /\.(txt|md|py|js|ts|jsx|tsx|json|csv|log|yaml|yml|toml|ini|cfg|css|html|xml|sh|rs|go|c|cpp|h|sql|r)$/i;
   const apiURL = (path, params = {}) => {
@@ -67,7 +67,7 @@
       /\.(mp4|m4v|mov|webm)$/i.test(name)?'video':officeKind(name)||(textExtensions.test(name)?'text':'file'));
     const type=['folder','pdf','powerpoint','image','video'].includes(kind)?kind:'file';
     return {id:makeID('node_'),type,x:point.x,y:point.y,width:type==='video'?16:10,height:type==='video'?9:directory||kind==='file'?2:8,
-      ...(type==='powerpoint'?{...deckSize,slide:1}:{}),
+      ...(type==='powerpoint'?{...deckSize,slide:1,powerpoint_view:'slide'}:{}),
       ...(type==='pdf'?{width:18,height:27,page:1,pdf_view:'page'}:{}),
       font_size:24,font_family:'Helvetica',color:Design.colors.ink,fill:'transparent',stroke_width:2,
       collapsed:directory||kind==='file',expandable:!directory&&kind!=='file',
@@ -719,7 +719,7 @@
         if(node.type==='shape'||node.type==='text')fitLabel(element.querySelector('.node-text'),node);
         if(node.type==='image'&&!node.collapsed){const image=element.querySelector('img');if(image){image.onload=()=>layoutCroppedImage(image,nodeById(node.id)||node);layoutCroppedImage(image,node);}}
       }
-      element.documentView?.show(node.slide??node.page,node.pdf_view);
+      element.documentView?.show(node.slide??node.page,node.powerpoint_view??node.pdf_view);
       if(element===cursor)cursor=cursor.nextSibling;
       else nodesElement.insertBefore(element,cursor);
     }
@@ -1145,11 +1145,13 @@
     if(collapse.length)menuAction(countLabel('Collapse',collapse),()=>command({op:'collapse',ids:collapse.map(n=>n.id)}));
     if(expand.length)menuAction(countLabel('Expand',expand),()=>command({op:'expand',ids:expand.map(n=>n.id)}));
     if(canCrop(items))menuAction('Crop image',()=>window.Chalkboard.openCrop?.());
-    if(items.length===1&&items[0].type==='pdf'&&!items[0].collapsed&&!sourceMissing(items[0])){
-      const node=items[0], pdf_view=node.pdf_view==='scroll'?'page':'scroll';
-      menuAction(`View PDF in ${pdf_view} view`,()=>{
-        const page=nodesElement.querySelector(`[data-id="${node.id}"]`)?.documentView?.currentPage() ?? node.page;
-        command({op:'update',id:node.id,changes:{pdf_view,page}});
+    if(items.length===1&&['pdf','powerpoint'].includes(items[0].type)&&!items[0].collapsed&&!sourceMissing(items[0])){
+      const node=items[0], slides=node.type==='powerpoint';
+      const field=slides?'powerpoint_view':'pdf_view', unit=slides?'slide':'page';
+      const view=node[field]==='scroll'?unit:'scroll';
+      menuAction(`View ${slides?'PowerPoint':'PDF'} in ${view} view`,()=>{
+        const number=nodesElement.querySelector(`[data-id="${node.id}"]`)?.documentView?.currentPage() ?? node[unit];
+        command({op:'update',id:node.id,changes:{[field]:view,[unit]:number}});
       });
     }
     if(items.length>1)menuAction('Group nodes',()=>command({op:'group',ids:items.map(n=>n.id)}));

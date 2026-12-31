@@ -85,60 +85,91 @@
 
   function mount(content, header, url, changeSlide) {
     const preview = document.createElement('div');
-    preview.className = 'slide-preview';
+    preview.className = 'file-preview slide-preview';
     preview.textContent = 'Loading slides…';
     content.append(preview);
+    let requested, mode, current, count, aspectRatio, opening, firstSlide;
     const pager = ChalkboardPager(header, 'powerpoint', number => {
       if (number !== requested) changeSlide(number);
+      else if (stack.scrolling()) stack.jump(number);
     });
-    let requested, count, controller, page;
-    function fit() {
+    function indicate(number) {
+      current = number;
+      pager.indicate(number, count);
+    }
+
+    function fit(box) {
+      const page = box.firstElementChild;
       if (!page) return;
-      const scale = Math.min(preview.clientWidth / page.offsetWidth, preview.clientHeight / page.offsetHeight);
+      const scale = Math.min(box.clientWidth / page.offsetWidth, box.clientHeight / page.offsetHeight);
       page.style.transform = `translate(-50%, -50%) scale(${scale})`;
     }
-    const resize = new ResizeObserver(fit);
-    resize.observe(preview);
+    const resize = new ResizeObserver(entries => entries.forEach(entry => fit(entry.target)));
+    const stack = ChalkboardPageStack(preview, 'slide-frame', indicate, paint);
 
-    async function show(number) {
-      if (number === requested) return;
-      requested = number;
-      // Advance the controls immediately so fast clicks can skip a pending slide.
-      if (count) pager.indicate(Math.min(number, count), count);
-      controller?.abort();
-      controller = new AbortController();
-      const {signal} = controller;
+    async function fetchSlide(number, signal) {
       const source = new URL(url, location.href);
       source.searchParams.set('slide', number);
-      preview.setAttribute('aria-busy', 'true');
+      const response = await fetch(source, {signal});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error.message);
+      return data;
+    }
+
+    async function paint(box, number, signal) {
+      box.setAttribute('aria-busy', 'true');
       try {
-        const response = await fetch(source, {signal});
-        const data = await response.json();
+        const data = firstSlide?.slide === number ? firstSlide : await fetchSlide(number, signal);
         if (signal.aborted) return;
-        if (!response.ok) throw new Error(data.error.message);
-        count = data.count;
-        pager.indicate(data.slide, count);
-        page = render(data);
-        preview.replaceChildren(page);
-        fit();
+        box.replaceChildren(render(data));
+        fit(box);
+        resize.observe(box);
+        signal.addEventListener('abort', () => resize.unobserve(box), {once:true});
         if (data.truncated) {
           const note = document.createElement('span');
           note.textContent = 'Some slide content unavailable';
-          preview.append(note);
+          box.append(note);
         }
       } catch (error) {
-        if (signal.aborted) return;
-        page = null;
-        preview.textContent = error.message || 'Slide preview unavailable.';
+        if (!signal.aborted) box.textContent = error.message || 'Slide preview unavailable.';
       } finally {
-        if (!signal.aborted) preview.setAttribute('aria-busy', 'false');
+        box.removeAttribute('aria-busy');
       }
     }
+
+    async function show(number, view = 'slide') {
+      if (number === requested && view === mode) return;
+      requested = number;
+      mode = view;
+      // The first response gives us the size and count for the whole deck.
+      if (!count) {
+        opening?.abort();
+        opening = new AbortController();
+        const {signal} = opening;
+        try {
+          const data = await fetchSlide(number, signal);
+          if (signal.aborted) return;
+          firstSlide = data;
+          count = data.count;
+          aspectRatio = data.width + ' / ' + data.height;
+        } catch (error) {
+          if (!signal.aborted) preview.textContent = error.message || 'Slide preview unavailable.';
+          return;
+        }
+      }
+      const target = Math.min(number, count);
+      if (view === 'scroll' && stack.scrolling()) return stack.jump(target);
+      indicate(target);
+      stack.show(target, count, view === 'scroll', aspectRatio);
+      firstSlide = null;
+    }
+
     function destroy() {
-      controller?.abort();
+      opening?.abort();
+      stack.destroy();
       resize.disconnect();
     }
-    return {show, destroy, step:pager.step};
+    return {show, destroy, step:pager.step, currentPage: () => current};
   }
   window.ChalkboardPowerPoint = {mount};
 })();

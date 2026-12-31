@@ -50,12 +50,12 @@ MIN_DIMENSION = 0.01
 MAX_DIMENSION = 100000
 COLLAPSED_WIDTH = 10
 COLLAPSED_HEIGHT = 2
-POWERPOINT_SIZE = {"width": 24, "height": 15}
+POWERPOINT_SIZE = {"width": 24, "height": 20}
 TEXT_FLAGS = {"bold", "italic", "underline", "strikethrough"}
 ARROW_STYLE = {"head", "heads", "double_headed", "snake"}
 ARROW_FIELDS = ARROW_STYLE | {"start", "end", "bends"}
 NODE_CHANGES = TEXT_FLAGS | ARROW_FIELDS | {
-    "pdf_view", "page", "slide", "graph", "x", "y", "width", "height", "text", "shape",
+    "pdf_view", "page", "powerpoint_view", "slide", "graph", "x", "y", "width", "height", "text", "shape",
     "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color",
     "border_color", "border_style", "rounded", "horizontal_align", "vertical_align", "auto_size",
 }
@@ -95,6 +95,7 @@ def _refresh_source_type(node):
             node.setdefault("pdf_view", "page")
     if node["type"] == "powerpoint":
         node.setdefault("slide", 1)
+        node.setdefault("powerpoint_view", "slide")
     return expandable
 
 
@@ -767,7 +768,7 @@ class Store:
         if kind == "pdf":
             node.update(width=18, height=27, page=1, pdf_view="page")
         if kind == "powerpoint":
-            node.update(POWERPOINT_SIZE, slide=1)
+            node.update(POWERPOINT_SIZE, slide=1, powerpoint_view="slide")
         if kind == "graph":
             if "graph" not in spec:
                 _error("INVALID_GRAPH", "Supply a graph recipe.")
@@ -789,7 +790,7 @@ class Store:
 
     def _update(self, node, changes, creating=False):
         _fields(changes, NODE_CHANGES, "changes")
-        if "slide" in changes and node["type"] == "file":
+        if node["type"] == "file" and changes.keys() & {"slide", "powerpoint_view"}:
             _refresh_source_type(node)
         if node["type"] == "arrow":
             changes = deepcopy(changes)
@@ -809,6 +810,9 @@ class Store:
             elif key == "page":
                 if node["type"] != "pdf" or type(value) is not int or not 1 <= value <= 2**31 - 1:
                     _error("INVALID_NODE", "PDF page must be an integer from 1 to 2147483647.")
+            elif key == "powerpoint_view":
+                if node["type"] != "powerpoint" or value not in ("slide", "scroll"):
+                    _error("INVALID_NODE", "PowerPoint view must be slide or scroll on a PowerPoint node.")
             elif key == "slide":
                 if node["type"] != "powerpoint" or type(value) is not int or not 1 <= value <= 2**31 - 1:
                     _error("INVALID_NODE", "PowerPoint slide must be an integer from 1 to 2147483647.")

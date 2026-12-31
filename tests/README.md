@@ -121,6 +121,6 @@ Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_arrows.py chromium we
 
 Run the Office browser check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_office.py`. It uses the bundled Word and Excel documents to check inline rendering, mouse and keyboard sheet switching, collapsing and reopening the workbook, and source-file integrity.
 
-Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_powerpoint.py` for slide changes, rapid navigation, keyboard input, undo, reload, aspect ratio, source integrity and replacement in Chromium and WebKit. Pass engine names to select specific browsers.
+Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_powerpoint.py` for slide and scroll views, jumps, number field sizing, single-slide scrollbar checks, keyboard navigation, undo, reload, source integrity and replacement in Chromium and WebKit. Pass engine names to select specific browsers.
 
 Run the PDF check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_pdf.py`. It checks page navigation, scroll view, reload persistence, recovery after a source change, and the number of rendered pages in a long document.

@@ -42,6 +42,10 @@ There is one `.chalkboard/` directory per initialized directory, potentially con
 - Expose first class operations to both the viewer and agent tools, including structured state and image snapshots.
 - Keep the interface clean. Add labels only when they help the user understand or act.
 
+## Reading paginated documents
+
+Give PDFs, slide decks and other paginated documents two consistent ways to read. Start with a single page or slide and offer continuous vertical scrolling from the context menu. Keep the same compact navigation header in both views, carry the visible page across a switch and size the default window to fit one standard page without scrollbars. Follow the [shared document controls](VISUAL_DESIGN.md#paginated-documents) for sizing, navigation and history.
+
 ## Initial feature scope
 
 | Area | Intended scope |
