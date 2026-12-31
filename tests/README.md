@@ -30,10 +30,26 @@ bin/chalkboard -C "$workspace" view default --no-browser
 | `video` | Muted dog beach clip with attribution in the MP4 metadata |
 | `general-directory` | Retreat planning documents and media |
 | `code-directory` | Code project |
-| `humanoid-walking` | Stride robotics lab with 18 policies, synthetic training and evaluation logs, Python modules, review packet and duplicated Unitree G1 videos |
+| `humanoid-walking` | Stride robotics lab with 18 policies, [TensorBoard and W&B logs](#replay-training-logs), evaluation data, Python modules, review packet and duplicated Unitree G1 videos |
 | `paper-directory` | Research papers, notes and draft |
 
 Add a source-only directory under `tests/fixtures/` to make it available to both tools. Restart the harness to discover new tabs. Keep templates free of symlinks, credentials and `.chalkboard/` at every level. Never initialize a template in place. For the optional prearranged layout, `python3 scripts/create_demo.py /path/to/disposable-copy` still builds a populated `demo` board from the same sources.
+
+### Replay training logs
+
+Put Quiet (TensorBoard) beside Braced (W&B) in a fresh desktop.
+
+```sh
+workspace=$(python3 tests/workspace.py humanoid-walking)
+echo "$workspace"
+bin/chalkboard -C "$workspace" nodes add --board default --file tensorboard/quiet/events.out.tfevents.1797349924.quiet --x -23 --y -7
+bin/chalkboard -C "$workspace" nodes add --board default --file wandb/offline-run-20261204_223822-s84041/run-s84041.wandb --x 1 --y -7
+bin/chalkboard -C "$workspace" view default --no-browser
+```
+
+Open the printed login link. In a second terminal, run `python3 tests/training_logs.py replay /path/to/humanoid-walking` with the printed workspace path. This rewinds both disposable logs and appends chunks every two seconds, including splits within records. Both charts should progress to step 2000 without a reload. Repeat after an interruption to restore the full logs.
+
+The two SDK-generated files use synthetic measurements from Quiet seed 11 and Braced seed 47. Check `train/reward`, `train/power_w`, `train/speed_mps` and `train/fall_rate` against each run's `metrics.csv`. The generator adds simulated `train/loss` and a sparse `eval/return` every 100 steps. Only regeneration requires SDKs. To reproduce the files separately, install `tensorboard==2.22.0` and `wandb==0.19.11` in a disposable Python environment and run `python tests/training_logs.py generate /path/to/new-directory`.
 
 ## Interactive agent harness
 
@@ -121,3 +137,5 @@ Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_arrows.py chromium we
 Run the Office browser check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_office.py`. It uses the bundled Word and Excel documents to check inline rendering, mouse and keyboard sheet switching, collapsing and reopening the workbook, and source-file integrity.
 
 Run the PDF check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_pdf.py`. It checks page navigation, scroll view, reload persistence, recovery after a source change, and the number of rendered pages in a long document.
+
+Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_metrics.py chromium webkit firefox` for live TensorBoard and W&B appends, chart controls, undo, reload and recovery after replacing a log. Pass only installed engines. The test copies the binary fixtures into temporary storage.

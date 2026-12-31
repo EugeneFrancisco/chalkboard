@@ -29,6 +29,8 @@ Board dragging and selection must not select browser text or leave blue selectio
 
 Two-finger trackpad movement pans and pinching zooms. While editing board text or a shape label, pinching, Ctrl/Command-wheel and the canvas zoom buttons zoom the board and preserve the caret or text selection. Pan and zoom leave node world coordinates unchanged. Selected nodes can be dragged to reposition them. Mouse-only pan controls, selection modifiers, and Linux shortcut equivalents remain open.
 
+Training charts move like other file windows. Double-click to choose tags. The magnifier arms a single horizontal drag on the plot for [chart zoom](PROTOTYPE.md#training-logs). Escape cancels it. Pinch and modified wheel gestures still zoom the board. Dragging the smoothing slider previews the curve and commits once on release.
+
 ## Context menus and grouping
 
 Copy takes a snapshot of the selected nodes in this viewer tab. Editing or removing the originals leaves the snapshot intact. Reloading clears it. Editors retain native text copy and paste. Right-clicking blank canvas offers Paste even when other nodes are selected. Paste is disabled until nodes have been copied.

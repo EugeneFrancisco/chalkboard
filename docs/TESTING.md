@@ -103,3 +103,9 @@ Define representative board sizes, source sizes, refresh latency, input latency,
 ## Reporting
 
 Record what was tested, environment, fixture types, results, and untested limits. Label deferred adapter and remote tests as future coverage. Do not report a written test plan as executed validation.
+
+## Training log nodes
+
+- Use the disposable [humanoid replay](../tests/README.md#replay-training-logs). Verify both formats against the underlying CSV measurements. Partial records must not duplicate points, flash an error or create board revisions. Cover missing and replaced files, corrupt checksums, large logs, sampling, multiple instances and concurrent reads.
+- Exercise tag filtering, overlays, color, smoothing, linear and logarithmic axes, timestamps, nearest-point readouts, zoom at different camera scales, reset, undo and reload. Check that dragging moves the node outside chart zoom mode. Source bytes must stay intact.
+- Compare the CLI summary and single-tag samples with authenticated HTTP previews. Test saved generic cards, batch rollback, copy/paste, revision guards and guide refresh. Verify that snapshots and history contain only references and settings.

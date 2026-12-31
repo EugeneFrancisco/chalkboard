@@ -58,10 +58,13 @@ def parser():
     nodes = add('nodes', 'Inspect or manipulate node instances')
     subs = nodes.add_subparsers(dest='node_action', required=True)
 
-    def node_command(name):
-        return common(subs.add_parser(name))
+    def node_command(name, **kwargs):
+        return common(subs.add_parser(name, **kwargs))
 
     node_command('list')
+    item = node_command('metrics', help='Inspect scalar tags and latest values in a TensorBoard or W&B log')
+    item.add_argument('--id', required=True, help='Log node ID')
+    item.add_argument('--tag', help='Return preview points for this exact tag')
     item = node_command('add')
     choice = item.add_mutually_exclusive_group(required=True)
     choice.add_argument('--file', help='Source path (reference only; never copied)')
@@ -152,6 +155,22 @@ def write_snapshot(store, board, filename):
     return {'output': str(output), 'revision': board['revision']}
 
 
+def inspect_metrics(node, tag):
+    from .server import metrics_preview, source_info
+    preview = metrics_preview(source_info(node))
+    series = []
+    for entry in preview['series']:
+        if tag is None or tag == entry['tag']:
+            points = entry['points']
+            item = {'tag': entry['tag'], 'count': entry['count'], 'latest': points[-1] if points else None}
+            if tag is not None:
+                item['points'] = points
+            series.append(item)
+    if tag is not None and not series:
+        raise ChalkboardError('METRIC_NOT_FOUND', 'This metric tag is unavailable in the current log preview.', 404)
+    return {**preview, 'series': series}
+
+
 def run(args):
     if args.action == 'setup':
         from .skills import install_skills
@@ -184,6 +203,8 @@ def run(args):
         return store.command(name, load_payload(args.payload), expected_revision=args.expected_revision)
     if args.node_action == 'list':
         return store.get_board(name)['nodes']
+    if args.node_action == 'metrics':
+        return inspect_metrics(store.get_node(name, args.id), args.tag)
     if args.node_action == 'add':
         node = {field: getattr(args, field) for field in ('x', 'y', 'width', 'height', 'font_size', 'color') if getattr(args, field) is not None}
         if args.file is not None:

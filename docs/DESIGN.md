@@ -53,8 +53,8 @@ There is one `.chalkboard/` directory per initialized directory, potentially con
 | Board-owned content | Text and square, circle, and diamond shapes with editable text |
 | Unknown file types | Collapsed filename/icon nodes with no expand action |
 | CLI and agents | Initialization, named boards, metadata, node operations, batches, snapshots, structured results |
-| Additional prototype features | Graphs, video playback, text/code previews, Markdown editing and temporary authenticated remote previews |
-| Deferred | TensorBoard, W&B, PyTorch, NumPy, general code editing and persistent remote deployment |
+| Additional prototype features | TensorBoard and W&B scalar charts, graphs, video playback, text/code previews, Markdown editing and temporary authenticated remote previews |
+| Deferred | PyTorch, NumPy, general code editing and persistent remote deployment |
 
 The product should support many file types eventually. The initial feature list is a product target, not a claim that all features should be delivered in one milestone. Implementation sequencing remains open.
 

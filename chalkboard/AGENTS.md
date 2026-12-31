@@ -4,7 +4,7 @@ Chalkboard gives a project directory an infinite whiteboard. You can put a table
 
 The browser and your commands edit the same board. Use the CLI from a shell tool, or the [HTTP API](#http-clients) when a viewer is running. Use these interfaces for all board edits so validation and undo work. Leave the files inside `.chalkboard/` to Chalkboard.
 
-[Build a comparison](#build-a-comparison) · [Inspect a board](#inspect-a-board) · [Edit nodes](#edit-individual-nodes) · [Batch edits](#json-commands-and-batches) · [Open a viewer](#open-a-viewer-for-the-user)
+[Build a comparison](#build-a-comparison) · [Inspect a board](#inspect-a-board) · [Edit nodes](#edit-individual-nodes) · [Batch edits](#json-commands-and-batches) · [Training metrics](#training-metrics) · [Open a viewer](#open-a-viewer-for-the-user)
 
 ## What lives where
 
@@ -74,6 +74,7 @@ With `--json`, successful CLI calls return `{"ok":true,"data":RESULT}`. Read the
 | `revision` | Check that the board is still current before writing. |
 | `nodes` | Read back to front. Use each node’s `id` to target edits and its bounds to find free space. |
 | `nodes[].source` | Check a file or folder’s `path`, `exists`, `kind`, `size` and `version`. Missing files keep their nodes. |
+| `nodes[].metrics` | Inspect training chart settings. Use `nodes metrics` for scalar data. |
 | `nodes[].graph` | Inspect the plot settings. Linked graphs use `graph.file` and report `csv_version` on the node. |
 | `coordinates` | Interpret positions and dimensions in world units. |
 
@@ -89,7 +90,7 @@ A node’s `(x, y)` is its **top-left corner**. X increases to the right and Y i
 - For example, place two 10 × 8 nodes at `(-11, -4)` and `(1, -4)`. This centers the pair with a 2-unit gap.
 - To place a neighbor to the right, use `x + width + gap` and keep the same `y`.
 - For expanded images and videos, use `nodes update` with just `width` or `height` to scale proportionally. If you supply both, preserve the current aspect ratio. Other nodes resize their windows independently.
-- Check `collapsed` and `expandable` before expanding a source. Folders and unsupported files start collapsed. Images, MP4/M4V/MOV/WebM videos, supported text, code, CSV, PDF, Word and Excel files have previews.
+- Check `collapsed` and `expandable` before expanding a source. Folders and unsupported files start collapsed. Images, MP4/M4V/MOV/WebM videos, supported text, code, CSV, PDF, Word, Excel and [training logs](#training-metrics) have previews.
 
 Collapse creates a 10 × 2 source card. Expand restores saved dimensions around its current center. Shrinking an expanded source below one unit on either axis triggers collapse, except when reframing a crop.
 
@@ -210,6 +211,7 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `horizontal_align` | `left`, `center`, `right` on text or shape nodes |
 | `vertical_align` | `top`, `middle`, `bottom` on text or shape nodes |
 | `start`, `end`, `heads`, `head`, `snake`, `bends` | [Arrow settings](#arrow-nodes) |
+| `metrics` | Complete [training chart settings](#training-metrics) on TensorBoard and W&B nodes |
 | `graph` | Complete [graph settings](#graph-nodes) on graph nodes |
 | `pdf_view` | PDF-only `page` (default) or `scroll`. Other values return `INVALID_NODE`. |
 | `page` | PDF-only integer from 1 to 2147483647, default 1. Invalid values return `INVALID_NODE`. |
@@ -262,6 +264,57 @@ chalkboard snapshot --board research --json
 - Inspect the resolved endpoint coordinates and `points`, the ordered [x, y] pairs from start through the corners to end. Bounds are derived. Omit bounds on creation. Subsequent bounds transforms move or scale free tips, while locked tips follow their targets. Arrows accept transform dimensions from 0.01 to 2,000,000. Send bounds changes separately from endpoints and bends.
 - For a snake, set `bends` to one signed world-unit offset per interior segment, measured from the start. Use x for a vertical segment and y for a horizontal one, alternating in path order. Above, the vertical segment moves from x = 2 to x = 4. A three-segment snake can take one offset, a five-segment snake can take three. Supply up to 31 offsets. Manual bends can run over attached nodes. The router inserts short turns where needed to keep the tips facing their locked sides. Read `points` for the result. A bend count incompatible with the endpoint axes falls back to automatic routing. Use `[]` to reset. Replacing an endpoint or setting `snake` resets bends unless supplied together.
 
+## Training metrics
+
+Find local logs by filename in the training directory. Add the individual file via `file`. Folder nodes still browse folders. Both log types default to 22 × 14 world units. Each instance has independent `metrics` settings. To compare runs, place their files side by side. To show several scales, add the same file more than once.
+
+| Filename (case insensitive) | Node type and source kind | Scalars |
+| --- | --- | --- |
+| `events.out.tfevents.*` except `*.profile-empty` | `tensorboard` | Simple values and supported numeric rank-zero tensor summaries |
+| `run-*.wandb` or `wandb-history.jsonl` | `wandb` | Numeric history entries. Nested keys join with `/`. Metadata beginning with `_` and media are skipped. |
+
+For example, run this in the humanoid desktop with its `default` board. It places two live reward charts with the same scale settings and prints the first node's ID and available tags.
+
+```sh
+board=$(chalkboard command --board default --json - <<'JSON'
+{"op":"batch","commands":[
+  {"op":"add","node":{"file":"tensorboard/quiet/events.out.tfevents.1797349924.quiet","x":-23,"y":-7,
+    "metrics":{"tags":["train/reward","eval/return"],"smoothing":0.6}}},
+  {"op":"add","node":{"file":"wandb/offline-run-20261204_223822-s84041/run-s84041.wandb","x":1,"y":-7,
+    "metrics":{"tags":["train/reward","eval/return"],"smoothing":0.6}}}
+]}
+JSON
+)
+id=$(printf '%s' "$board" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["nodes"][-2]["id"])')
+echo "$id"
+chalkboard nodes metrics --board default --id "$id" --json
+```
+
+Read raw loss samples and then change the first chart to log-scale loss between steps 500 and 1500.
+
+```sh
+chalkboard nodes metrics --board default --id "$id" --tag train/loss --json
+chalkboard nodes update --board default --id "$id" --json \
+  --changes '{"metrics":{"tags":["train/loss"],"colors":{"train/loss":"#b65e3c"},"smoothing":0.8,"x_axis":"step","x_range":[500,1500],"log_y":true}}'
+```
+
+`nodes metrics` works without a viewer, including on collapsed nodes. The result has `kind`, `version`, optional `warning` and `series`. Each entry contains `tag`, raw sample `count` and `latest`. Supply one exact `--tag` to restrict the result to that tag and include `points`. HTTP `GET /api/source` and `GET /api/file-preview` return all available series with `points` instead of `latest`. Points and `latest` are `[step,value,wall_time_seconds_or_null]` in log order. W&B uses the logged step or the zero-based history row and uses `_timestamp` for wall time. Inspect `source.version` for changes. The viewer polls every two seconds while idle. Appends do not advance the board revision. A new log at a different path requires a new node.
+
+Supply a complete `metrics` object in `add` or `update` to replace the presentation in one undo step. Use `{}` to reset. All keys are optional.
+
+| Field | Behavior |
+| --- | --- |
+| `tags` | Up to eight distinct, nonblank printable names, each up to 256 characters. Omitted or empty shows the first tag. Requested names can arrive later. |
+| `colors` | Map up to 128 tag names to `#rrggbb`. Other tags use the chart palette. |
+| `smoothing` | 0 (default) through 0.99. Weight given to the previous exponential average, initialized with the first preview point. Raw values remain visible. |
+| `x_axis` | `step` (default) or `elapsed` in seconds since the earliest preview timestamp across tags. Samples without a timestamp have no elapsed position. |
+| `x_range` | Two increasing finite numbers in the chosen X units. Omit to fit the full history and follow new points. |
+| `log_y` | Boolean, default false. Logarithmic display hides nonpositive values. |
+
+Read-only previews accept files up to 256 MiB. They expose up to 128 tags, 4,096 points per tag and 65,536 points total. Long series retain endpoints and bucket minima and maxima. Smoothing uses these preview points before zoom. Check `warning` for sampling, skipped values or incomplete records. An unfinished tail can leave `series` empty until the next append. Binary records over 8 MiB are skipped. JSONL lines over 8 MiB fail the preview.
+
+Invalid settings or node types return `INVALID_METRICS`. Unknown fields or a non-object return `INVALID_COMMAND`. Reads can fail with `NODE_NOT_FOUND`, `NO_SOURCE`, `SOURCE_MISSING`, `UNSUPPORTED_PREVIEW`, `METRICS_UNAVAILABLE` (malformed or over-limit log) or `METRIC_NOT_FOUND` (unavailable CLI tag).
+
 ## Graph nodes
 
 Use the [comparison example](#build-a-comparison) to add a graph. To change it, replace the entire `graph` object. For example, turn the scatter plot into a histogram using the graph node’s ID.
@@ -304,7 +357,7 @@ chalkboard snapshot --board research --output /tmp/research.json --json
 chalkboard snapshot --board research --output /tmp/research.svg --json
 ```
 
-Use a new `.json` or `.svg` path outside `.chalkboard/`. Existing files, symlinks, and referenced sources are protected. Export returns `{output, revision}`. SVG fits all nodes and may embed source images. It shows graphs as labels, omits live editors and text previews, approximates label wrapping, and fails with `UNSUPPORTED_SNAPSHOT` for cropped images. Use JSON for exact state.
+Use a new `.json` or `.svg` path outside `.chalkboard/`. Existing files, symlinks, and referenced sources are protected. Export returns `{output, revision}`. SVG fits all nodes and may embed source images. It shows graphs and training charts as labels, omits live editors and text previews, approximates label wrapping, and fails with `UNSUPPORTED_SNAPSHOT` for cropped images. Use JSON for exact state.
 
 ## Open a viewer for the user
 
@@ -359,6 +412,7 @@ curl --fail-with-body "$CHALKBOARD_URL/api/command?board=research" \
 | Text | First 1 MiB as UTF-8 |
 | PNG, JPEG, GIF, WebP, BMP | Up to 32 MiB per file |
 | PDF (`.pdf`) | Original `application/pdf` bytes up to 64 MiB, otherwise `SOURCE_TOO_LARGE` |
+| [Training logs](#training-metrics) | JSON scalar series with raw counts and bounded points |
 | Word (`.docx`) | Read-only JSON blocks |
 | Excel (`.xlsx`) | Sheet names and one visible worksheet, up to 200 rows and 40 columns. Cells show saved results or formula text. Append `&sheet=0` for the first sheet or use another zero-based index. |
 

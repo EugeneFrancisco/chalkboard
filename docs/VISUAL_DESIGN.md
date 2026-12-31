@@ -118,6 +118,10 @@ inside the plot. Set the X title horizontally below the ticks and rotate the Y
 title 90° counterclockwise to the left of its ticks. Draw a subtle zero line
 when a numeric domain spans both signs. Keep categorical axes label-based.
 
+## Training charts
+
+Use a compact source heading with the run and a Metrics button. Match legend swatches to curves. Keep latest raw values in the legend, fade the raw trace behind the exponential average and show per-series values at the hover guide. Place the axis switches, smoothing slider and zoom controls along the bottom. Recompute plot bounds on window resize and leave board zoom to the camera.
+
 ## Node appearance
 
 Expanded nodes show their content. Selected nodes expose the borders/handles needed to move and resize them. Collapsed file-nodes show a filename with a file-type icon at the left and begin at a common size. Folder nodes use a folder icon. Missing files appear as light gray squares with the required missing-file message.

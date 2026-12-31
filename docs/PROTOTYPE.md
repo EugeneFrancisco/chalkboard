@@ -56,3 +56,17 @@ and function plots use locally bundled Observable Plot 0.6.17 and D3 7.9.0.
 The browser scales the SVG with the camera and recomputes axes on resize.
 Structural snapshots include the recipe. CLI SVG snapshots show graph labels.
 See [graph commands](../chalkboard/AGENTS.md#graph-nodes) for limits and examples.
+
+## Training logs
+
+Use the file picker to add a TensorBoard event file, a W&B run file or a legacy W&B history file. Each node shows a single local file. Arrange runs side by side or duplicate a node for independent views of a run. Choose **Metrics** or double-click to search tags, overlay up to eight curves on one scale, or choose **Only** for a single curve. Click a color swatch to change it. The legend shows the latest raw values for the whole run. Hover the plot to inspect each curve’s nearest visible sample.
+
+**Smoothing** weights the previous exponential average from 0 to 0.99. A faint raw line stays visible. **Time** uses elapsed seconds from the earliest available timestamp. **Log Y** omits nonpositive values. Activate the magnifier and drag across the chart to zoom on the horizontal axis. The vertical scale fits the chosen samples. Reset zoom or switch horizontal axes to follow the full run again. Escape cancels an armed zoom. Board undo covers chart settings. Logs remain read-only.
+
+### Rendering decision
+
+Local D3 charts share the board’s coordinates, gestures, history and two-second idle polling. An exported image would need regenerating after each write and would lose sample inspection. [TensorBoard](https://www.tensorflow.org/tensorboard/get_started) can serve a full dashboard from a log directory, which would require managing another process and routing access to it through remote previews. [W&B report embeds](https://docs.coreweave.com/products/wandb/reports/embed-reports) require a public project or a shared report link. Neither service is required for this workflow. Training data stays local unless the user explicitly shares their viewer.
+
+The dependency-free reader checks TFRecord and W&B record checksums, decodes scalar summaries and W&B history (binary versions 0 and 1 or JSONL), and leaves incomplete trailing records for a later poll. A process-local cache retains up to four readers. Each tracks its last complete offset and bounded series. Replacement, shrinkage or changes in the prior file’s leading or trailing bytes trigger a fresh scan. This assumes append-only training logs. In-place rewrites in the middle of a growing file can be missed. Initial scans of large files can take time, and browser previews transfer bounded series on each change. No point data enters board state or undo history.
+
+Long histories use bucket extrema and endpoints, so smoothing and zoom operate on preview points. Hover the run name for the file path and any reader warnings. See [limits and commands](../chalkboard/AGENTS.md#training-metrics). This prototype leaves cross-file overlays, automatic log rotation to a new path, cloud queries, histograms and media to other tools. SVG snapshots label the file and selected tags. The [humanoid replay](../tests/README.md#replay-training-logs) works without either SDK.

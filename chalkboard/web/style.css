@@ -495,3 +495,71 @@ button.dropdown::after {
   pointer-events: none; border-radius: 50%; background: var(--accent); border: 0;
   width: calc(14 * var(--screen-px, 1px)); height: calc(14 * var(--screen-px, 1px));
 }
+
+/* Local training curves. Keep axes in node coordinates when the camera zooms. */
+.metric-card {
+  container-type: size; display: flex; flex-direction: column; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 9px; background: white;
+  box-shadow: 0 2px 6px #29382406; font: 12px var(--sans); font-variant-numeric: tabular-nums;
+}
+.metric-card header, .metric-card footer, .metric-legend, .metric-card label {
+  display: flex; align-items: center; gap: 8px; flex: none;
+}
+.metric-card header { padding: 8px 10px 4px 16px; }
+.metric-card header strong { font-size: 14px; }
+.metric-card header span, .metric-legend b {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.metric-card header span, .metric-legend span, .metric-card footer label { color: var(--muted); }
+.metric-card .metric-warning::before { content: 'ⓘ '; color: var(--sienna); }
+.metric-card button { height: 26px; padding: 0 7px; min-width: 26px; gap: 3px; }
+.metric-card header small { margin-left: auto; font-size: 12px; white-space: nowrap; color: var(--muted); }
+.metric-card header button { background: var(--hover); }
+.metric-card header button:hover { background: var(--line); }
+.metric-card header svg { width: 14px; height: 14px; }
+.metric-legend { padding: 3px 16px 7px; gap: 6px 16px; flex-wrap: wrap; max-height: 28%; overflow: auto; }
+.metric-legend label { max-width: 100%; gap: 6px; cursor: pointer; }
+.metric-legend input {
+  width: 13px; height: 13px; flex: none; padding: 0; background: none; cursor: pointer;
+  border: none; border-radius: 4px; overflow: hidden; appearance: none;
+}
+.metric-legend input::-webkit-color-swatch-wrapper { padding: 0; }
+.metric-legend input::-webkit-color-swatch { border: 0; }
+.metric-legend input::-moz-color-swatch { border: 0; }
+.metric-chart { position: relative; flex: 1; min-height: 0; color: var(--muted); }
+.metric-chart.zooming { cursor: crosshair; }
+.metric-chart svg { display: block; width: 100%; height: 100%; }
+.metric-line, .metric-raw { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.metric-raw { opacity: .23; stroke-width: 1.2; }
+.metric-tooltip {
+  position: absolute; top: 8px; max-width: 65%; overflow-wrap: anywhere;
+  pointer-events: none; color: var(--ink); background: #fffffff5; box-shadow: var(--shadow);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; line-height: 1.4;
+}
+.metric-tooltip div { margin: 4px 0; border-left: 3px solid; padding-left: 6px; }
+.metric-message:not(:empty) { position: absolute; inset: 30% 5% 20%; display: grid; place-items: center; color: var(--muted); text-align: center; }
+.metric-card footer { padding: 7px 10px; border-top: 1px solid var(--line); gap: 4px; }
+.metric-axis { display: flex; background: #f6f7f5; border-radius: 6px; }
+.metric-card footer svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.metric-card footer label { margin: 0 auto; }
+.metric-card footer input { accent-color: var(--accent); cursor: pointer; width: clamp(55px, 20cqw, 144px); margin: 0; }
+.metric-card footer span { min-width: 26px; color: var(--ink); }
+@container (width < 409px) {
+  .metric-card header small { display: none; }
+  .metric-card header button { margin-left: auto; }
+  .metric-card footer { flex-wrap: wrap; justify-content: center; }
+  .metric-card footer label { order: 1; justify-content: center; width: 100%; }
+}
+@container (height < 205px) {
+  .metric-card footer { display: none; }
+}
+.metric-picker { width: min(420px, 90vw); }
+.metric-picker input[type=search] { margin: 0 18px 10px; width: calc(100% - 36px); height: 32px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.metric-picker section { max-height: 45vh; overflow: auto; margin: 0 10px 12px; }
+.metric-picker section div, .metric-picker label { display: flex; align-items: center; gap: 8px; }
+.metric-picker section div { padding: 2px 8px; border-radius: 6px; }
+.metric-picker section div:hover { background: var(--hover); }
+.metric-picker label { flex: 1; min-width: 0; overflow-wrap: anywhere; align-self: stretch; cursor: pointer; }
+.metric-picker input { accent-color: var(--accent); flex: none; }
+.metric-picker small, .metric-picker .dialog-footer span { font-size: 12px; color: var(--muted); }
+.metric-picker section button { font-size: 12px; color: var(--accent); }

@@ -10,6 +10,8 @@ The [training calendar](runs/README.md) covers 54 jobs from October 6 through De
 
 Read the [three-page brief](reports/selection-review.pdf) or open the [comparison workbook](reports/review.xlsx). Quiet finished 328 of 360 trials at 173.7 W. Braced finished 329 at 223.6 W. Quiet gets the next simulation slot. Keep Braced as a recovery reference until we know how they handle timed pushes.
 
+The [Quiet TensorBoard events](tensorboard/quiet/events.out.tfevents.1797349924.quiet) and [Braced W&B history](wandb/offline-run-20261204_223822-s84041/run-s84041.wandb) cover the recorded seeds. Compare `train/power_w` and `train/fall_rate` across the two runs. Their reward weights differ.
+
 ![Power versus completion for all 18 policies](reports/figures/power.png)
 
 ## Quiet ablation
