@@ -280,8 +280,8 @@ def _validate_graph(graph, root):
         if _number(graph.get("min", -10), "min", -1e9, 1e9) >= _number(graph.get("max", 10), "max", -1e9, 1e9):
             _error("INVALID_GRAPH", "The domain must increase.")
         return
-    if kind not in ("scatter", "line", "histogram", "box"):
-        _error("INVALID_GRAPH", "Choose scatter, line, histogram, box or function.")
+    if kind not in ("scatter", "line", "bar", "histogram", "box"):
+        _error("INVALID_GRAPH", "Choose scatter, line, bar, histogram, box or function.")
     fields = {"kind", "title", "file", "rows", "x", "color"}
     _fields(graph, fields | ({"bins"} if kind == "histogram" else {"y"}), "plot")
     if "bins" in graph:

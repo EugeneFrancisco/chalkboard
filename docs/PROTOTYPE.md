@@ -60,9 +60,19 @@ The [Markdown save contract](../chalkboard/AGENTS.md#source-previews-and-markdow
 ## Graphs
 
 Click **Add graph** to type or paste a table with headers, link a workspace CSV
-by relative path, or enter a function. Double-click a plot to edit it with a
-live preview. Each node holds one plot recipe. Scatter, line, histogram, box
-and function plots use locally bundled Observable Plot 0.6.17 and D3 7.9.0.
+by relative path, or enter a function. You can also [drag a CSV from the board
+onto **Add graph**](INTERACTIONS.md#linking-a-csv-to-a-graph). The editor opens
+with **Link CSV** selected and the path filled in. Double-click a saved plot
+to edit it with a live preview.
+
+Choose **Bar plot** for one vertical bar per X label, in first appearance order.
+Chalkboard sums numeric Y values for repeated labels. For example, two rows
+with East and values 3 and 5 give East a bar of height 8. Choose **Color** to
+stack the totals by category. Positive and negative totals extend from zero
+in opposite directions. Numeric X labels such as `01` and `1` stay distinct.
+
+Each node holds one plot recipe. Scatter, line, bar, histogram, box and
+function plots use locally bundled Observable Plot 0.6.17 and D3 7.9.0.
 The browser scales the SVG with the camera and recomputes axes on resize.
 Structural snapshots include the recipe. CLI SVG snapshots show graph labels.
 See [graph commands](../chalkboard/AGENTS.md#graph-nodes) for limits and examples.

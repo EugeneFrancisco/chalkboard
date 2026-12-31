@@ -77,7 +77,7 @@ With `--json`, successful CLI calls return `{"ok":true,"data":RESULT}`. Read the
 | --- | --- |
 | `revision` | Check that the board is still current before writing. |
 | `nodes` | Read back to front. Use each node’s `id` to target edits and its bounds to find free space. |
-| `nodes[].source` | Check a file or folder’s `path`, `exists`, `kind`, `size` and `version`. Missing files keep their nodes. |
+| `nodes[].source` | Check a file or folder’s `path`, `exists`, `kind`, `size` and `version`. Use `workspace_path` for the relative path when present. External and excluded paths omit it. Missing files keep their nodes. |
 | `nodes[].metrics` | Inspect training chart settings. Use `nodes metrics` for scalar data. |
 | `nodes[].graph` | Inspect the plot settings. Linked graphs use `graph.file` and report `csv_version` on the node. |
 | `coordinates` | Interpret positions and dimensions in world units. |
@@ -347,6 +347,24 @@ chalkboard nodes update --board research --id NODE_ID --json \
   --changes '{"graph":{"kind":"histogram","file":"harvest.csv","x":"yield","bins":15,"color":"variety"}}'
 ```
 
+To plot a CSV already on the board, use its `source.workspace_path` from
+`chalkboard snapshot --board research --json` as `graph.file`. This is the
+same link you get by dragging the CSV onto **Add graph** and saving. The CSV
+node keeps its position and size. For example, add a bar plot of total yield
+by variety from the comparison file.
+
+```sh
+chalkboard command --board research --json - <<'JSON'
+{
+  "op": "add",
+  "node": {
+    "type": "graph", "x": 1, "y": 9, "width": 18, "height": 12,
+    "graph": {"kind":"bar","file":"harvest.csv","x":"variety","y":"yield","title":"Total yield"}
+  }
+}
+JSON
+```
+
 For a line plot with board-owned data, use this value for `graph`.
 
 ```json
@@ -363,6 +381,9 @@ For a function, supply an expression and an optional domain.
   or `file` (workspace-relative UTF-8 CSV up to 1 MiB). Use 1–10,000 records,
   unique headers, and numeric values for Y and histogram X. Referenced files
   stay on disk. File changes refresh in the viewer. Inline rows belong to one node.
+- Bar plots (`kind: "bar"`) treat X as labels in first appearance order and
+  sum numeric Y by label. Optional `color` stacks totals by category, with
+  positive and negative totals on opposite sides of zero.
 - Scatter, line and box use X and Y. Lines connect observations in ascending
   numeric X order or input order for labels. Box plots group by X.
   Optional `color` splits series by category. Histograms stack counts and
@@ -409,7 +430,7 @@ URL-encode query values. HTTP returns successful JSON results directly, without 
 | `GET /api/boards` | List board metadata |
 | `GET /api/board?board=NAME` | Full board and source availability |
 | `POST /api/command?board=NAME` | Shared command object as JSON, returning the full board |
-| `GET /api/files?path=PATH` | Workspace entries with `name`, `path`, `directory`, and preview `kind`, plus breadcrumbs. An omitted path selects the workspace root |
+| `GET /api/files?path=PATH` | Workspace entries with `name`, absolute `path`, relative `workspace_path`, `directory`, and preview `kind`, plus breadcrumbs. An omitted path selects the workspace root |
 | `GET /api/source-info?board=NAME&id=NODE_ID` | Source metadata and preview availability |
 | `GET /api/source?board=NAME&id=NODE_ID` | Source preview by committed node ID, including video byte ranges |
 | `GET /api/file-preview?path=PATH` | Read-only preview before adding a node |

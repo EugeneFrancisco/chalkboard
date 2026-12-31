@@ -202,6 +202,10 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
   ), .5em);
 }
 .node.collapsed .file-header, .node.folder .file-header { border: 0; height: 100%; }
+.node.graph-drop-preview { position: fixed; z-index: 20; pointer-events: none; }
+.node.graph-drop-preview .node-content { border-color: var(--accent); box-shadow: 0 5px 16px #23312626; }
+body:has(> .graph-drop-preview) #graph-tool { background: var(--accent-light); color: var(--accent); }
+body:has(> .graph-drop-preview) #canvas :is(.node.selected, #selection-box) { opacity: 0; }
 .office-content { display: flex; flex-direction: column; }
 .office-content .file-header { flex-shrink: 0; }
 .office-panel { display: flex; flex: 1; min-height: 0; flex-direction: column; }

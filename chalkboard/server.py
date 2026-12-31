@@ -70,7 +70,10 @@ def public_board(board, root):
             path = root / node['graph']['file']
             node['csv_version'] = source_info({'source': {'path': str(path)}})['version']
         if node.get('source'):
-            node['source'] = source_info(node)
+            info = node['source'] = source_info(node)
+            path = Path(info['path'])
+            if path.is_relative_to(root) and not excluded_path(relative := path.relative_to(root)):
+                info['workspace_path'] = str(relative)
     board['coordinates'] = {'unit': 'lattice', 'pixels_per_unit': 24, 'anchor': 'top-left', 'x_direction': 'right', 'y_direction': 'down', 'infinite': True}
     return board
 
@@ -411,6 +414,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                         if child.resolve().is_relative_to(root):
                             is_dir = child.is_dir()
                             entries.append({'name': child.name, 'path': str(child), 'directory': is_dir,
+                                            'workspace_path': str(child.relative_to(root)),
                                             'kind': 'folder' if is_dir else preview_kind(child)})
                     except (OSError, RuntimeError):
                         continue

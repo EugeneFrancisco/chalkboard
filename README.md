@@ -145,7 +145,9 @@ Word `.docx` and Excel `.xlsx` files open as read-only nodes. Word shows the doc
 
 For live training curves, add a local TensorBoard `events.out.tfevents.*`, W&B `run-*.wandb` or `wandb-history.jsonl` file. Choose **Metrics** to overlay tags, click a legend swatch to set its color, or use the smoothing and zoom controls. The [humanoid replay](tests/README.md#replay-training-logs) exercises both types without a training job. See [agent commands and limits](chalkboard/AGENTS.md#training-metrics).
 
-Use **Add graph** to plot a table, workspace CSV or function. Double-click a graph to edit it. Double-click a workspace Markdown preview to edit its source. Click outside or press Escape to save and return to reading. Cmd/Ctrl-S saves while editing. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. See the client guide for [previews](chalkboard/AGENTS.md#open-a-viewer-for-the-user) and [snapshots](chalkboard/AGENTS.md#export-a-snapshot).
+Use **Add graph** to plot a table, workspace CSV or function. Drag a workspace CSV node onto **Add graph** to fill in the link automatically. Choose [**Bar plot**](docs/PROTOTYPE.md#graphs) to total a numeric column by category. Double-click a graph to edit it.
+
+Double-click a workspace Markdown preview to edit its source. Click outside or press Escape to save and return to reading. Cmd/Ctrl-S saves while editing. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. See the client guide for [previews](chalkboard/AGENTS.md#open-a-viewer-for-the-user) and [snapshots](chalkboard/AGENTS.md#export-a-snapshot).
 
 Unsupported files appear as collapsed reference cards. Deleted files display missing-source placeholders. Office editing, PyTorch and NumPy adapters, native file drop, cross-volume move tracking, PNG snapshot capture and permanent remote deployment remain [future work](docs/OPEN_QUESTIONS.md).
 

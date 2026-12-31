@@ -744,6 +744,21 @@ class ServerTests(unittest.TestCase):
             self.assertFalse(self.request()[2]['nodes'][0]['source']['exists'])
             self.assertEqual(self.request(path='/api/source?id=' + node['id'])[0], 404)
 
+    def test_workspace_paths_for_linking_csv_nodes(self):
+        with tempfile.TemporaryDirectory() as external:
+            paths = [self.root / 'data' / 'net.csv', self.root / '.chalkboard' / 'private.csv',
+                     Path(external) / 'net.csv']
+            for path in paths:
+                path.parent.mkdir(exist_ok=True)
+                path.write_text('day,net\n1,2\n')
+                self.store.command('demo', dict(op='add', node=dict(file=str(path))))
+            nodes = self.request()[2]['nodes']
+            self.assertEqual(nodes[0]['source']['workspace_path'], 'data/net.csv')
+            self.assertNotIn('workspace_path', nodes[1]['source'])
+            self.assertNotIn('workspace_path', nodes[2]['source'])
+            entry = self.request(path='/api/files?path=data')[2]['entries'][0]
+            self.assertEqual(entry['workspace_path'], nodes[0]['source']['workspace_path'])
+
     def test_files_picker_returns_paths_without_importing_file_data(self):
         nested = self.root / 'nested'
         nested.mkdir()

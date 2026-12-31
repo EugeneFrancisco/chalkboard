@@ -2,6 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const UNIT = 24;
+  const collapsedSize = {width:10,height:2};
   const deckSize = {width:24,height:20};
   const boardName = new URLSearchParams(location.search).get('board') || 'default';
   const canvas = $('canvas'), world = $('world'), nodesElement = $('nodes');
@@ -101,7 +102,7 @@
       ...(type==='pdf'?{width:18,height:27,page:1,pdf_view:'page'}:{}),
       font_size:24,font_family:'Helvetica',color:Design.colors.ink,fill:'transparent',stroke_width:2,
       collapsed:directory||kind==='file',expandable:!directory&&kind!=='file',
-      source:{path:entry.path,name,kind,exists:true,pending:true,version:'pending'}};
+      source:{path:entry.path,workspace_path:entry.workspace_path,name,kind,exists:true,pending:true,version:'pending'}};
   }
   function optimisticNode(spec) {
     if(spec.file || spec.source){
@@ -187,7 +188,11 @@
       else if(change.direction==='up'){for(let i=target.nodes.length-2;i>=0;i--)if(ids.has(target.nodes[i].id)&&!ids.has(target.nodes[i+1].id))[target.nodes[i],target.nodes[i+1]]=[target.nodes[i+1],target.nodes[i]];}
       else if(change.direction==='down'){for(let i=1;i<target.nodes.length;i++)if(ids.has(target.nodes[i].id)&&!ids.has(target.nodes[i-1].id))[target.nodes[i],target.nodes[i-1]]=[target.nodes[i-1],target.nodes[i]];}
     }else if(change.op==='collapse'||change.op==='expand')for(const n of target.nodes.filter(n=>ids.has(n.id))){
-      if(change.op==='collapse'&&n.source&&!n.collapsed){n.expanded={width:n.width,height:n.height};n.x+=(n.width-10)/2;n.y+=(n.height-2)/2;n.width=10;n.height=2;n.collapsed=true;}
+      if(change.op==='collapse'&&n.source&&!n.collapsed){
+        n.expanded={width:n.width,height:n.height};
+        n.x+=(n.width-collapsedSize.width)/2;n.y+=(n.height-collapsedSize.height)/2;
+        Object.assign(n,collapsedSize,{collapsed:true});
+      }
       else if(change.op==='expand'&&canExpand(n)){
         const saved=n.expanded||(n.type==='powerpoint'?deckSize:isMetric(n)?{width:22,height:14}:{width:12,height:8});
         const width=Math.max(1,saved.width),height=Math.max(1,saved.height);
@@ -221,7 +226,10 @@
       selection=new Set(commands.flatMap(c=>c.op==='paste'?c.ids:c.op==='add'?[c.node.id]:[]));
     }
     if(editing&&!nodeById(editing.id)){editing=null;window.getSelection()?.removeAllRanges();}
-    if(gesture?.nodes?.some(node=>!nodeById(node.id)))gesture=null;
+    if(gesture?.nodes?.some(node=>!nodeById(node.id))){
+      gesture.preview?.remove();
+      gesture=null;
+    }
     renderChange();
     const task=queue.then(async()=>{
       await initialLoad;
@@ -1062,6 +1070,32 @@
     Object.assign(n,g.changes);
     renderGeometry();
   }
+  function addGraph(file) {
+    const center = worldPoint({clientX:innerWidth/2,clientY:innerHeight/2});
+    Graphs.edit(null,center,file ? {file} : {});
+  }
+  function overGraphTool(event) {
+    // Pointer capture keeps event.target on the dragged node.
+    return $('graph-tool').contains(document.elementFromPoint(event.clientX,event.clientY));
+  }
+  function previewGraphDrop(g,event) {
+    if (!overGraphTool(event)) {
+      g.preview?.remove();
+      g.preview = null;
+      return;
+    }
+    if (!g.preview) {
+      // Leave the captured element and its scroll position intact in the zoomed world.
+      const card = createNode({...g.nodes[0],...collapsedSize,collapsed:true});
+      card.removeAttribute('data-id');
+      card.classList.add('graph-drop-preview');
+      card.setAttribute('aria-hidden','true');
+      document.body.append(card);
+      g.preview = card;
+    }
+    g.preview.style.left = Math.max(0,Math.min(event.clientX+12,innerWidth-collapsedSize.width*UNIT-8))+'px';
+    g.preview.style.top = event.clientY+10+'px';
+  }
   // Pointer interactions use the same transforms sent to the CLI/server command path.
   canvas.addEventListener('pointerdown', event => {
     if(markdownEdit||window.Chalkboard?.interactionLocked||event.button===2)return;
@@ -1094,6 +1128,9 @@
       if(event.shiftKey){const next=new Set(selection);if(next.has(node.id)){for(const id of expandGroups([node.id]))next.delete(id);}else next.add(node.id);setSelection(next);}
       else if(!selection.has(node.id))setSelection([node.id]);
       gesture={type:'move',start:point,video:event.shiftKey?null:nodeElement.querySelector('video'),nodes:structuredClone(selected()),moved:false};
+      const path = node.source?.workspace_path;
+      if(selection.size===1 && selection.has(node.id) && path && node.source.kind==='text' && /\.csv$/i.test(path))
+        gesture.csv=path;
     }else if(event.button===0){
       if(!event.shiftKey)setSelection([]);
       gesture={type:'marquee',start:point,screen:{x:event.clientX,y:event.clientY},initial:new Set(selection),moved:false};
@@ -1115,6 +1152,7 @@
       previewArrow(point,event);
     }else if(g.type==='edit-arrow')editArrow(g,point,event);
     else if(g.type==='move'){
+      if(g.csv)previewGraphDrop(g,event);
       for(const old of g.nodes){
         const node=nodeById(old.id);
         if(old.type==='arrow'){
@@ -1199,7 +1237,13 @@
       add(g.tool,point,{width:Math.max(.2,width),height:Math.max(.2,height)});
       return;
     }
-    if(cancel&&g.nodes){for(const old of g.nodes)Object.assign(nodeById(old.id),old);renderGeometry();updateToolbar();return;}
+    const linkCSV = !cancel && g.moved && g.csv && overGraphTool(event);
+    if((cancel || linkCSV) && g.nodes){
+      for(const old of g.nodes)Object.assign(nodeById(old.id),old);
+      renderGeometry();updateToolbar();
+      if(linkCSV)addGraph(g.csv);
+      return;
+    }
     if(!cancel && !g.moved && g.video)togglePlayback(g.video);
     if(g.moved&&['move','resize'].includes(g.type)){
       const nodes=g.nodes.map(old=>{
@@ -1442,6 +1486,6 @@
     }catch(_){saveState('Disconnected',true);}finally{polling=false;}
   },2000);
   window.Chalkboard={getState:()=>({board,selection:[...selection],editing:editing?.id || markdownEdit?.node.id,activeTool,pending}),selected,formatTargets,toggleTextStyle,setTool,updateSelected,command,finishEdit,api,apiURL,sourceURL,fileIcon,canCrop,toast,addPaths,beginFileDrag,setSelection,openMenu,toggleMenu,zoomAt,resetZoom:()=>zoomAt(1/camera.zoom),fit};
-  $('graph-tool').onclick=()=>Graphs.edit(null,worldPoint({clientX:innerWidth/2,clientY:innerHeight/2}));
+  $('graph-tool').onclick=()=>addGraph();
   view();initialLoad=loadBoard();
 })();

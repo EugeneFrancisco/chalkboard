@@ -255,6 +255,21 @@ class StoreTests(unittest.TestCase):
         self.command({"op": "remove", "ids": [graph["id"]]})
         self.assertEqual(csv.read_text(), "day,temp,city\n1,10,A\n2,12,B\n")
 
+    def test_bar_plot_columns_and_csv_link(self):
+        csv = self.root / 'totals.csv'
+        csv.write_text('site,net\nNorth,5\nSouth,-3\n')
+        recipe = dict(kind='bar', x='site', y='net', file=csv.name)
+        board = self.command(dict(op='add', node=dict(type='graph', graph=recipe)))
+        node = board['nodes'][0]
+        self.assertEqual(node['graph'], recipe)
+        inline = dict(kind='bar', x='site', y='net', rows=[dict(site='West', net=7)])
+        update = dict(op='update', id=node['id'])
+        self.command(dict(update, changes=dict(graph=inline)))
+        self.assertEqual(self.store.get_board('demo')['nodes'][0]['graph'], inline)
+        for invalid in (dict(inline, y='missing'), dict(inline, bins=2), dict(recipe, y='')):
+            self.assert_unchanged_after_error(dict(update, changes=dict(graph=invalid)))
+        self.assertEqual(self.command(dict(op='undo'))['nodes'][0]['graph'], recipe)
+
     def test_board_metadata_and_reopen(self):
         initial = self.store.get_board('demo')
         self.assertEqual(initial['description'], '')

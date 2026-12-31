@@ -65,10 +65,15 @@ const Graphs = (() => {
     return table(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
   }
 
+  function numericColumn(rows, key) {
+    return rows.every(row => row[key] != null && String(row[key]).trim() && Number.isFinite(+row[key]));
+  }
+
   function plot(g, rows, width, height) {
     const marks = [];
     const blue = Design.colors.blue;
     const histogram = g.kind === 'histogram';
+    const bar = g.kind === 'bar';
     const formula = g.kind === 'function';
     const color = g.color ? d => d.group : blue;
     const zero = {stroke:'currentColor',strokeOpacity:0.36};
@@ -86,17 +91,16 @@ const Graphs = (() => {
       if (crossesZero(points,d=>d.y)) marks.push(Plot.ruleY([0],zero));
       marks.push(Plot.line(points, {x:'x',y:'y',stroke:blue}));
     } else {
-      const numeric = key => rows.every(row => row[key] != null && String(row[key]).trim() && Number.isFinite(+row[key]));
-      const numericX = numeric(g.x);
+      const numericX = !bar && g.kind !== 'box' && numericColumn(rows,g.x);
       if (!rows.length || !Object.hasOwn(rows[0],g.x) || (g.color && !Object.hasOwn(rows[0],g.color)))
         throw Error('Check the selected columns.');
       if (histogram && !numericX) throw Error('Histograms need a numeric X column.');
-      if (!histogram && !numeric(g.y)) throw Error('Choose a numeric Y column.');
+      if (!histogram && !numericColumn(rows,g.y)) throw Error('Choose a numeric Y column.');
       const data = rows.map(row => ({
-        x:numericX && g.kind !== 'box' ? +row[g.x] : String(row[g.x]),
+        x:numericX ? +row[g.x] : String(row[g.x]),
         y:+row[g.y], group:g.color ? String(row[g.color]) : undefined
       }));
-      if (numericX && g.kind !== 'box' && crossesZero(data,d=>d.x)) marks.push(Plot.ruleX([0],zero));
+      if (numericX && crossesZero(data,d=>d.x)) marks.push(Plot.ruleX([0],zero));
       if (!histogram && crossesZero(data,d=>d.y)) marks.push(Plot.ruleY([0],zero));
       if (g.kind === 'scatter') marks.push(Plot.dot(data,{x:'x',y:'y',fill:color,r:3.5,fillOpacity:0.78}));
       if (g.kind === 'line') {
@@ -104,6 +108,7 @@ const Graphs = (() => {
         marks.push(Plot.line(data,{x:'x',y:'y',stroke:color,strokeWidth:2.2}));
       }
       if (g.kind === 'box') marks.push(Plot.boxY(data,{x:'x',y:'y',fill:color,fillOpacity:0.65}));
+      if (bar) marks.push(Plot.barY(data,Plot.groupX({y:'sum'},{x:'x',y:'y',fill:color})));
       if (histogram) {
         const [lo,hi] = d3.extent(data,d=>d.x);
         const thresholds = lo === hi ? 1 : d3.range(1,g.bins ?? 15).map(i => lo+(hi-lo)*i/(g.bins ?? 15));
@@ -113,7 +118,8 @@ const Graphs = (() => {
     return Plot.plot({
       width,height,marginLeft:66,marginRight:24,marginBottom:52,marginTop:14,
       style:{fontSize:'12px',fontFamily:'inherit',background:'white'},
-      x:{labelAnchor:'center',labelArrow:false,tickPadding:7,labelOffset:44,label:formula?'x':g.x,ticks:Math.max(2,Math.floor(width/65))},
+      x:{labelAnchor:'center',labelArrow:false,tickPadding:7,labelOffset:44,label:formula?'x':g.x,ticks:Math.max(2,Math.floor(width/65)),
+        domain:bar ? [...new Set(rows.map(row=>String(row[g.x])))] : undefined},
       y:{labelAnchor:'center',labelArrow:false,labelOffset:56,label:formula?'f(x)':histogram?'Count':g.y,grid:true,ticks:Math.max(2,Math.floor(height/45))},
       color:{type:'ordinal',range:palette,domain:g.color ? [...new Set(rows.map(row=>String(row[g.color])))] : undefined},
       marks
@@ -154,8 +160,8 @@ const Graphs = (() => {
     } catch (error) { host.textContent = error.message; }
   }
 
-  function edit(node, center) {
-    const original = node?.graph || {};
+  function edit(node, center, initial = {}) {
+    const original = node?.graph || initial;
     const dialog = document.createElement('dialog');
     dialog.id = 'graph-editor';
     dialog.setAttribute('aria-labelledby','graph-title');
@@ -164,7 +170,7 @@ const Graphs = (() => {
         <header class="dialog-heading"><h2 id="graph-title">Graph</h2><button type="button" class="close-button" aria-label="Close"></button></header>
         <section>
           <label>Plot<select name="kind"><option value="scatter">Scatterplot</option><option value="line">Line</option>
-            <option value="histogram">Histogram</option><option value="box">Box plot</option><option value="function">Function</option></select></label>
+            <option value="bar">Bar plot</option><option value="histogram">Histogram</option><option value="box">Box plot</option><option value="function">Function</option></select></label>
           <label>Title<input name="title" maxlength="160" placeholder="Optional"></label>
           <label data-table>Data<select name="mode"><option value="rows">Type or paste</option><option value="file">Link CSV</option></select></label>
           <label data-file>Workspace path<input name="file" data-suggestions autocomplete="off" placeholder="data/measurements.csv"></label>
@@ -226,7 +232,7 @@ const Graphs = (() => {
           Object.assign(g,{expression:fields.expression.value,min:fields.min.valueAsNumber,max:fields.max.valueAsNumber});
         } else {
           if (linked) {
-            g.file = fields.file.value.trim();
+            g.file = fields.file.value === original.file ? original.file : fields.file.value.trim();
             if (g.file !== lastFile) {
               rows = await readCSV(g.file);
               if (current !== generation) return;
@@ -239,7 +245,8 @@ const Graphs = (() => {
           }
           const headers = Object.keys(rows[0]);
           g.x = column('x',headers,headers[0]);
-          const y = column('y',headers,headers[1] || headers[0]);
+          const defaultY = headers.slice(1).find(key=>numericColumn(rows,key)) || headers[1] || headers[0];
+          const y = column('y',headers,defaultY);
           if (histogram) g.bins = fields.bins.valueAsNumber;
           else g.y = y;
           const color = column('color',['',...headers],'');

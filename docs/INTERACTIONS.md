@@ -31,6 +31,16 @@ Two-finger trackpad movement pans and pinching zooms. While editing board text o
 
 Training charts move like other file windows. Double-click to choose tags. The magnifier arms a single horizontal drag on the plot for [chart zoom](PROTOTYPE.md#training-logs). Escape cancels it. Pinch and modified wheel gestures still zoom the board. Dragging the smoothing slider previews the curve and commits once on release.
 
+### Linking a CSV to a graph
+
+Drag one workspace CSV node onto **Add graph**. While the pointer is over the
+button, the file appears as a collapsed card above the toolbar. Moving off the
+button restores its previous appearance and continues the move. Releasing on
+the button returns the CSV to its starting position and opens the graph editor
+with **Link CSV** and the workspace-relative path already set. A previously
+collapsed file stays collapsed. Only **Save graph** adds a node and an undo step.
+Multi-node drags and files outside the workspace keep their usual move behavior.
+
 ## Context menus and grouping
 
 Copy takes a snapshot of the selected nodes in this viewer tab. Editing or removing the originals leaves the snapshot intact. Reloading clears it. Editors retain native text copy and paste. Right-clicking blank canvas offers Paste even when other nodes are selected. Paste is disabled until nodes have been copied.
