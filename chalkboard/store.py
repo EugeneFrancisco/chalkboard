@@ -60,7 +60,7 @@ ARROW_STYLE = {"head", "heads", "double_headed", "snake"}
 ARROW_FIELDS = ARROW_STYLE | {"start", "end", "bends"}
 NODE_CHANGES = TEXT_FLAGS | ARROW_FIELDS | {
     "pdf_view", "page", "powerpoint_view", "slide", "graph", "metrics", "x", "y", "width", "height", "text", "shape",
-    "font_size", "font_family", "color", "fill", "fill_style", "paper_grain", "stroke_width", "crop", "font_color",
+    "font_size", "font_family", "color", "fill", "fill_style", "stroke_width", "crop", "font_color",
     "border_color", "border_style", "rounded", "horizontal_align", "vertical_align", "auto_size",
 }
 
@@ -532,6 +532,7 @@ class Store:
             if node["type"] == "arrow":
                 node.update(arrows.style(node))
             node.pop("lock_scale", None)
+            node.pop("paper_grain", None)
             if "expanded" in node:
                 node["expanded"].pop("font_size", None)
         return {**board, "can_undo": bool(undo), "can_redo": bool(redo)}
@@ -893,9 +894,6 @@ class Store:
             elif key == "fill_style":
                 if node["type"] != "shape" or value not in ("solid", "striped", "cardstock"):
                     _error("INVALID_NODE", "fill_style must be solid, striped, or cardstock on a shape node.")
-            elif key == "paper_grain":
-                if node["type"] != "shape" or type(value) not in (int, float) or not 0 <= value <= 100:
-                    _error("INVALID_NODE", "paper_grain must be a number from 0 to 100 on a shape node.")
             elif key == "rounded":
                 if changes.get("shape", node.get("shape")) != "rectangle" or type(value) is not bool:
                     _error("INVALID_NODE", "rounded must be a boolean on a rectangle.")

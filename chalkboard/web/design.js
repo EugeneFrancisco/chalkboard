@@ -30,17 +30,33 @@ const Design = (() => {
     return `url(#${pattern.id})`;
   }
 
-  // Keep recent canvases across label edits, resizing, and undo. The worker
+  // Reuse the swatch artwork for the selection icon, including live resize.
+  function paperIcon(svg,color) {
+    let pattern = svg.querySelector('#paper-icon');
+    if (!pattern) {
+      pattern = document.createElementNS(svg.namespaceURI,'pattern');
+      pattern.id = 'paper-icon';
+      pattern.setAttribute('width',1);
+      pattern.setAttribute('height',1);
+      pattern.setAttribute('viewBox','0 0 24 24');
+      pattern.setAttribute('preserveAspectRatio','none');
+      pattern.innerHTML = '<path d="M0 0H24V24H0Z"/><image href="/icons/cardstock.svg" width="24" height="24"/>';
+      svg.append(pattern);
+    }
+    pattern.firstElementChild.setAttribute('fill',color);
+    return 'url(#paper-icon)';
+  }
+
+  // Keep recent vector images across label edits, resizing, and undo. The worker
   // owns the subdivision cache and only starts on the first cardstock node.
-  const paperGrain = node => node.paper_grain ?? 2;
   const papers = new Map(), pending = new Map();
-  let worker, pixels = 0;
+  let worker, bytes = 0;
   function cardstock(svg,node,width,height,inset) {
     const {id,shape,rounded=false,fill=colors.white} = node;
-    const spec = {id,width,height,inset,shape,rounded,fill,paper_grain:paperGrain(node)};
+    const spec = {id,width,height,inset,shape,rounded,fill};
     const key = JSON.stringify(spec);
     svg.paperKey = key;
-    const apply = ({canvas,path}) => {
+    const apply = ({image,path}) => {
       if (svg.paperKey !== key || !svg.parentElement) return;
       const border = document.createElementNS(svg.namespaceURI,'path');
       border.setAttribute('d',path);
@@ -48,7 +64,7 @@ const Design = (() => {
       if (shape==='diamond') border.setAttribute('stroke-linejoin','round');
       strokeShape(border,node,node.stroke_width ?? 2);
       svg.replaceChildren(border);
-      svg.before(canvas);
+      svg.before(image);
     };
     const cached = papers.get(key);
     if (cached) {
@@ -65,20 +81,17 @@ const Design = (() => {
         worker = null;
         window.Chalkboard?.toast('Cardstock could not load. Showing solid fills.',true);
       };
-      worker.onmessage = ({data:{key,path,bitmap}}) => {
-        const canvas = document.createElement('canvas');
-        canvas.className = 'cardstock';
-        canvas.setAttribute('aria-hidden','true');
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        canvas.getContext('bitmaprenderer').transferFromImageBitmap(bitmap);
-        const result = {canvas,path};
+      worker.onmessage = ({data:{key,path,src}}) => {
+        const image = new Image();
+        image.className = 'cardstock';
+        image.alt = '';
+        image.src = src;
+        const result = {image,path,size:src.length};
         papers.set(key,result);
-        pixels += canvas.width*canvas.height;
-        while (papers.size > 64 || pixels > 4*1024*1024) {
+        bytes += result.size;
+        while (papers.size > 64 || bytes > 8*1024*1024) {
           const oldest = papers.keys().next().value;
-          const {canvas} = papers.get(oldest);
-          pixels -= canvas.width*canvas.height;
+          bytes -= papers.get(oldest).size;
           papers.delete(oldest);
         }
         pending.get(key)?.(result);
@@ -110,17 +123,22 @@ const Design = (() => {
     }
     svg.paperKey = null;
     if (svg.previousElementSibling?.classList.contains('cardstock')) svg.previousElementSibling.remove();
-    svg.querySelector('pattern')?.remove();
+    const fill = node.fill || (node.type === 'text' ? 'transparent' : colors.white);
+    const paper = node.fill_style==='cardstock' && fill!=='transparent';
+    if (!iconSize || !paper) svg.querySelector('pattern')?.remove();
+    else svg.querySelector('pattern:not(#paper-icon)')?.remove();
     let shape = svg.firstElementChild;
     if (shape?.localName !== tag) {
       shape = document.createElementNS(svg.namespaceURI, tag);
       svg.replaceChildren(shape);
     }
     for (const [key,value] of Object.entries(attrs)) shape.setAttribute(key,value);
-    const fill = node.fill || (node.type === 'text' ? 'transparent' : colors.white);
-    shape.setAttribute('fill', node.fill_style==='striped' && fill!=='transparent' ? stripeFill(svg,fill,iconSize) : fill);
+    let paint = fill;
+    if (node.fill_style==='striped' && fill!=='transparent') paint = stripeFill(svg,fill,iconSize);
+    if (iconSize && paper) paint = paperIcon(svg,fill);
+    shape.setAttribute('fill',paint);
     strokeShape(shape,node,stroke,iconSize);
-    if (!iconSize && node.fill_style==='cardstock' && fill!=='transparent') cardstock(svg,node,width,height,inset);
+    if (!iconSize && paper) cardstock(svg,node,width,height,inset);
   }
 
   function strokeShape(shape,node,stroke,iconSize) {
@@ -303,5 +321,5 @@ const Design = (() => {
   }
 
   init(document);
-  return {colors, palette, series:[colors.blue,colors.sienna,colors.yellow,colors.red,colors.ink], drawShape, paperGrain, init, sync, slider, openDialog};
+  return {colors, palette, series:[colors.blue,colors.sienna,colors.yellow,colors.red,colors.ink], drawShape, init, sync, slider, openDialog};
 })();

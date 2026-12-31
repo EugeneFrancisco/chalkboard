@@ -6,7 +6,7 @@ Use native `<button>` elements for actions. Shared styles and the click handler 
 
 ## Sliding selectors
 
-Use the shared slider in `design.js` for video seeking, paper grain and TensorBoard and W&B smoothing. Center a 15 px circular thumb on a 6 px rounded track. Use white over video and ultramarine on light panels. Fill the track up to the thumb and dim the remaining length.
+Use the shared slider in `design.js` for video seeking and TensorBoard and W&B smoothing. Center a 15 px circular thumb on a 6 px rounded track. Use white over video and ultramarine on light panels. Fill the track up to the thumb and dim the remaining length.
 
 On press, shrink the thumb to 12 px over 45 ms. Hold that size throughout the drag and return to 15 px over 110 ms on release. Keep the center, track and 24 px high input area stable. Preserve keyboard controls and the visible focus ring. Skip the animation for disabled sliders and users who prefer reduced motion.
 
@@ -44,7 +44,7 @@ The rectangle creation tool is a fixed square. The shape style button shows a li
 
 Show six tinted fill swatches and transparent as rounded squares, then six border colors as lines and a no-border control. Offer thin (1 px), medium (2 px, default) and thick (4 px) borders independently of color and the solid, dashed and dotted patterns. Show square and rounded corner options only for selections containing rectangles. Keep the panel open for successive choices. Escape closes it without clearing the selection.
 
-Show Solid, Striped and Cardstock below the fill palette for shapes. Stripes rise to the right with a 2 px line every 8 px and transparent gaps. Choosing a pattern on a transparent shape starts with the light gray swatch so the result is visible. Preserve an existing color, including white. The Paper grain slider appears for cardstock and updates only the selected cardstock shapes. Show the percentage during a drag and commit one edit on release.
+Align three rows of fill swatches in seven columns. The first row contains six solid colors and transparent. Stripes and cardstock each use the same six color columns. Each button previews the fill and applies color and style in one undoable edit. Stripes rise to the right with a 2 px line every 8 px on the board. Reuse the [two-crease sample](../chalkboard/web/icons/cardstock.svg) over each cardstock color. Text boxes only have solid swatches. Patterned swatches in mixed selections apply to shapes alone.
 
 Image selections expose Crop. Collapse remains available for eligible file-nodes. Avoid overlapping board shortcuts with an active file editor.
 

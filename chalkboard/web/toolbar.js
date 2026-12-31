@@ -75,16 +75,6 @@
       button.setAttribute('aria-pressed',String(styles.every(n=>String(n[field])===button.dataset.value)));
     }
   }
-  const grain = $('paper-grain'), syncGrain = Design.slider(grain);
-  function showGrain(mixed=false) {
-    syncGrain();
-    const value = mixed ? 'Mixed' : grain.value+'%';
-    grain.setAttribute('aria-valuetext',value);
-    $('grain-control').querySelector('output').value = value;
-  }
-  grain.oninput = () => showGrain();
-  grain.onchange = () => board.updateSelected({paper_grain:grain.valueAsNumber});
-
   function refreshStyles(items) {
     const first = items[0], font = $('font-color-button'), shape = $('shape-style-button');
     font.style.setProperty('--tool-color',styleValues.font_color(first));
@@ -101,19 +91,13 @@
     shape.classList.toggle('empty-frame', borderless && styleValues.fill(first)==='transparent');
     if (!stylePanel || stylePanel===$('arrow-style')) return;
     const shapes = items.filter(node=>node.type==='shape');
-    const papers = shapes.filter(node=>node.fill_style==='cardstock');
-    $('grain-control').hidden = !papers.length;
-    if (papers.length && !grain.matches(':active')) {
-      const level = Design.paperGrain(papers[0]);
-      grain.value = level;
-      showGrain(papers.some(node=>Design.paperGrain(node)!==level));
-    }
     for (const group of stylePanel.querySelectorAll('[data-field]')) {
-      const field = group.dataset.field;
-      const targets = field==='fill_style' ? shapes : field==='rounded' ? items.filter(node=>node.shape==='rectangle') : items;
+      const {field,style} = group.dataset;
+      const targets = style && style!=='solid' ? shapes : field==='rounded' ? items.filter(node=>node.shape==='rectangle') : items;
       group.hidden = !targets.length;
       for (const button of group.children) {
-        const active = targets.every(node=>String(styleValues[field](node))===button.dataset.value);
+        const active = targets.every(node=>String(styleValues[field](node))===button.dataset.value &&
+          (!style || button.dataset.value==='transparent' || styleValues.fill_style(node)===style));
         button.setAttribute('aria-pressed',String(active));
       }
     }
@@ -123,15 +107,15 @@
     }
   }
   for (const group of document.querySelectorAll('.style-panel .palette')) {
-    const field = group.dataset.field;
+    const {field,style} = group.dataset;
     const colors = Design.palette.map(({name,value,fill})=>({name,value:field==='fill'?fill:value}));
-    if (field!=='font_color') colors.push({name:field==='fill'?'Transparent':'No border',value:'transparent'});
+    if (style==='solid' || field==='border_color') colors.push({name:field==='fill'?'Transparent':'No border',value:'transparent'});
     for (const {name,value} of colors) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.value = value;
-      button.title = name;
-      button.setAttribute('aria-label',name);
+      button.title = style && style!=='solid' ? name+' · '+style : name;
+      button.setAttribute('aria-label',button.title);
       button.style.setProperty('--swatch-color',value);
       group.append(button);
     }
@@ -149,7 +133,8 @@
     let value = button.dataset.value;
     if (field==='rounded') value = value==='true';
     if (field==='stroke_width') value = Number(value);
-    button.onclick = ()=>board.updateSelected({[field]:value});
+    const changes = field==='fill' ? {fill:value,fill_style:button.parentElement.dataset.style} : {[field]:value};
+    button.onclick = ()=>board.updateSelected(changes);
   }
   for (const button of document.querySelectorAll('[data-format]')) {
     button.onclick = ()=>board.toggleTextStyle(button.dataset.format);
@@ -157,7 +142,6 @@
   // Pointer choices keep keyboard input on the board or in the active label.
   for (const element of document.querySelectorAll('.style-tool,.style-panel')) {
     element.onmousedown = event=>{
-      if (event.target===grain) return;
       event.preventDefault();
       if (!stylePanel && !board.getState().editing) $('canvas').focus({preventScroll:true});
     };

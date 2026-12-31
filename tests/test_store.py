@@ -742,7 +742,7 @@ class StoreTests(unittest.TestCase):
         reopened.init()
         self.assertEqual(reopened.get_board('demo'), before)
         update = {'op': 'update', 'id': original['id']}
-        settings = {'fill_style': 'cardstock', 'paper_grain': 18.5}
+        settings = {'fill_style': 'cardstock', 'fill': '#fadbd9'}
         paper = self.command({**update, 'changes': settings})['nodes'][0]
         self.assertEqual(paper, {**original, **settings})
         self.assertEqual(reopened.get_board('demo')['nodes'], [paper])
@@ -756,18 +756,28 @@ class StoreTests(unittest.TestCase):
             changed = self.command({**update, 'changes': {'fill_style': style}})['nodes'][0]
             self.assertEqual(changed, {**paper, 'fill_style': style})
 
+    def test_retired_grain_is_ignored_on_load_undo_and_copy(self):
+        before = self.command({'op': 'add', 'node': {'type': 'shape', 'fill_style': 'cardstock'}})
+        with closing(sqlite3.connect(self.store.db_path)) as conn, conn:
+            state = json.loads(conn.execute("SELECT state FROM boards WHERE name='demo'").fetchone()[0])
+            state['nodes'][0]['paper_grain'] = 90
+            conn.execute("UPDATE boards SET state=? WHERE name='demo'", (json.dumps(state),))
+        self.assertEqual(self.store.get_board('demo'), before)
+        self.command({'op': 'remove', 'ids': [before['nodes'][0]['id']]})
+        restored = self.command({'op': 'undo'})['nodes']
+        self.assertEqual(restored, before['nodes'])
+        pasted = self.command({'op': 'paste', 'nodes': restored, 'x': 1, 'y': 1})['nodes'][-1]
+        self.assertNotIn('paper_grain', pasted)
+        self.assertEqual(pasted['fill_style'], 'cardstock')
+
     def test_shape_fill_validation(self):
-        for changes in ({'fill_style': 'striped'}, {'paper_grain': 12}):
-            self.assert_unchanged_after_error({'op': 'add', 'node': {'type': 'text', **changes}})
-        for value in (0, 100):
-            node = self.command({'op': 'add', 'node': {'type': 'shape', 'paper_grain': value}})['nodes'][-1]
-            self.assertEqual(node['paper_grain'], value)
-        for field, values in [('paper_grain', [-1, 101, True, None, '12', float('nan')]),
-                              ('fill_style', ['stripe', [], None])]:
-            for value in values:
-                with self.subTest(field=field, value=value), self.assertRaises(ChalkboardError) as error:
-                    self.command({'op': 'update', 'id': node['id'], 'changes': {field: value}})
-                self.assertEqual(error.exception.code, 'INVALID_NODE')
+        self.assert_unchanged_after_error({'op': 'add', 'node': {'type': 'text', 'fill_style': 'striped'}})
+        node = self.command({'op': 'add', 'node': {'type': 'shape'}})['nodes'][-1]
+        for value in ('stripe', [], None):
+            with self.subTest(value=value), self.assertRaises(ChalkboardError) as error:
+                self.command({'op': 'update', 'id': node['id'], 'changes': {'fill_style': value}})
+            self.assertEqual(error.exception.code, 'INVALID_NODE')
+        self.assert_unchanged_after_error({'op': 'update', 'id': node['id'], 'changes': {'paper_grain': 12}})
 
     def test_style_validation_and_transparency(self):
         text = self.add_text()

@@ -91,16 +91,10 @@
     </div>
   </div>
   <div id="shape-style" class="floating style-panel" role="dialog" aria-label="Shape style" hidden>
-    <div class="palette" role="group" aria-label="Fill color" data-field="fill"></div>
-    <div class="style-options" role="group" aria-label="Fill type" data-field="fill_style">
-      <button data-value="solid" aria-label="Solid fill">Solid</button>
-      <button data-value="striped" aria-label="Striped fill">Striped</button>
-      <button data-value="cardstock" aria-label="Cardstock fill">Cardstock</button>
-    </div>
-    <div id="grain-control" hidden>
-      <label for="paper-grain">Paper grain</label>
-      <input type="range" id="paper-grain" min="0" max="100">
-      <output for="paper-grain"></output>
+    <div class="fill-grid">
+      <div class="palette" role="group" aria-label="Fill color" data-field="fill" data-style="solid"></div>
+      <div class="palette" role="group" aria-label="Striped fill" data-field="fill" data-style="striped" hidden></div>
+      <div class="palette" role="group" aria-label="Cardstock fill" data-field="fill" data-style="cardstock" hidden></div>
     </div>
     <div class="palette" role="group" aria-label="Border color" data-field="border_color"></div>
     <div class="style-options" role="group" aria-label="Border thickness" data-field="stroke_width">

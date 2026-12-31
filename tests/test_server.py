@@ -284,7 +284,7 @@ class ServerTests(unittest.TestCase):
         for path, content_type in (
             ('/', 'text/html'), ('/app.js', 'text/javascript'), ('/style.css', 'text/css'),
             ('/cardstock-worker.js', 'text/javascript'), ('/cardstock-geometry.js', 'text/javascript'),
-            ('/vendor/Excalifont-Regular.woff2', 'font/woff2'),
+            ('/vendor/Excalifont-Regular.woff2', 'font/woff2'), ('/icons/cardstock.svg', 'image/svg+xml'),
         ):
             with self.subTest(path=path):
                 status, headers, body = self.request(path=path)

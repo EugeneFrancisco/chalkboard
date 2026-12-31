@@ -128,15 +128,13 @@ For board text and shape label editing in WebKit and Chromium, run
 /tmp/chalkboard-browser-venv/bin/python tests/browser_cardstock.py --benchmark
 ```
 
-The fill check compares rendered textures after grain changes, undo, movement, resizing and reload. It verifies clipping, transparency, border patterns and the number of worker jobs. The optional `--benchmark` reports median times for displacement and grain separately at two sheet sizes after two warmups, excluding startup, geometry and display.
+The fill check exercises all three swatch rows, mixed selections, undo, movement, resizing and reload. It verifies clipping, transparency, border patterns and reuse of the same vector image at 400% zoom. The optional `--benchmark` reports median worker time to generate a new sheet, including geometry, shading and SVG encoding. It excludes startup, message transfer and display.
 
-On the Linux development host (Xeon E5-2660), a prototype run gave these median worker times in milliseconds. These are observations for comparison on other devices. Run the command above on the target hardware before setting a performance budget.
-
-| Engine | 240 × 180 displacement | 240 × 180 grain | 800 × 600 displacement | 800 × 600 grain |
-| --- | ---: | ---: | ---: | ---: |
-| Chromium | 3.0 | 3.2 | 33.7 | 12.3 |
-| WebKit | 3.0 | 4.0 | 29.0 | 10.0 |
-| Firefox | 6.0 | 6.0 | 43.0 | 20.0 |
+| Linux browser on Xeon E5-2660 | 240 × 180 | 800 × 600 |
+| --- | ---: | ---: |
+| Chromium | 6 ms | 36 ms |
+| WebKit | 10 ms | 34 ms |
+| Firefox | 14 ms | 52 ms |
 
 The shape check inspects the rendered line after every letter in a diamond, circle and rectangle, then exercises Backspace, Enter and reload. The bounds check covers click and drag placement, wrapping, undo, resizing and re-editing. The border check covers presets, mixed selections, auto-sized notes and SVG output. The zoom check verifies that modified wheel events and zoom buttons change the canvas scale while preserving the caret in both editors. Pass engine names such as `webkit` or `firefox` to run specific installed browsers. Linux WebKit can catch layout regressions shared with Safari. Native macOS Safari and trackpad checks still need a Mac.
 

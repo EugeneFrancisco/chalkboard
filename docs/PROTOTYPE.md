@@ -23,9 +23,9 @@ Storage version 2 keeps canonical local targets relative to the workspace and ex
 
 ## Cardstock rendering
 
-A dedicated browser worker lazily generates and shades a rectangular sheet in board pixels. At 240 × 180 px it requests 105 subdivisions, scaling with the square root of area up to 384. Facet gradients and tapered valley shadows share one two-octave displacement field. Sampling displacement every fourth pixel at normal scale and interpolating it reduces work. Zero-strength mountain highlights skip painting. The independent monochrome grain uses a seamless 256 px tile and defaults to 2%. Smooth interpolation keeps it soft without a separate subpixel blur pass.
+A browser worker generates the sheet in board coordinates. At 240 × 180 px it requests 105 subdivisions, scaling with the square root of area up to 384. Each facet edge splits at neighboring crease endpoints. The renderer samples one two-octave displacement field along those segments and fits quadratic curves through their displaced midpoints. Both sides of a fold follow the same curve. Facet gradients and tapered valley shadows use vector paths clipped to the irregular outline.
 
-The worker keeps up to 64 recent subdivisions, independently of color and grain. The viewer reuses finished canvases, retaining up to 64 recent results or four million pixels. Texture resolution is capped at 1,536 px per side and 524,288 pixels before edge padding. Large shapes and high zoom may soften the texture. The SVG border and text stay sharp. Static SVG snapshots preserve stripes and use the base color for cardstock. JSON preserves the settings. See the [browser checks](../tests/README.md#browser-checks) for the worker benchmark.
+The worker keeps up to 64 recent subdivisions independent of color. The viewer caches up to 64 SVG images or 8 MiB of encoded image data. Zoom scales the same paths up to 400% without requesting another sheet. Static SVG snapshots preserve stripes and use the base color for cardstock. JSON preserves the settings. See the [browser checks](../tests/README.md#browser-checks) for the worker benchmark.
 
 ## API and concurrent editing
 

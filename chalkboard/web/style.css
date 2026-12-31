@@ -122,11 +122,15 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 }
 .style-options { padding-top: 6px; border-top: 1px solid var(--line); }
 .style-options button { flex: 1; padding: 0; font-size: 16px; }
-.style-options[data-field=fill_style] { padding-top: 0; border: none; }
-.style-options[data-field=fill_style] button { font-size: 13px; height: 28px; }
-#grain-control { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-#grain-control .slider { flex: 1; }
-#grain-control output { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.fill-grid { display: grid; gap: 4px; }
+.fill-grid .palette { justify-content: flex-start; }
+.fill-grid [data-style=striped] button::after {
+  background: repeating-linear-gradient(-45deg, var(--swatch-color) 0 2px, transparent 2px 5px), white;
+}
+.fill-grid [data-style=striped] button[data-value="#ffffff"]::after { background-color: #d6d9d6; }
+.fill-grid [data-style=cardstock] button::after {
+  background: var(--swatch-color) url("/icons/cardstock.svg") center / cover;
+}
 .style-options button[aria-pressed=mixed] { box-shadow: inset 0 -2px #a9b5a3; }
 .style-options svg { fill: none; stroke: currentColor; stroke-width: 2; width: 24px; }
 .style-options [data-field=rounded] { padding-left: 9px; border-left: 1px solid var(--line); }
