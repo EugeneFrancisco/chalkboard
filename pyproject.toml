@@ -19,4 +19,4 @@ version = {attr = "chalkboard.__version__"}
 include = ["chalkboard*"]
 
 [tool.setuptools.package-data]
-chalkboard = ["AGENTS.md", "web/*", "web/vendor/*", "web/icons/*.png", "web/icons/*.svg", "web/icons/*.md", "web/icons/*.txt"]
+chalkboard = ["AGENTS.md", "SKILL.md", "web/*", "web/vendor/*", "web/icons/*.png", "web/icons/*.svg", "web/icons/*.md", "web/icons/*.txt"]

@@ -6,6 +6,12 @@ The product should be lightweight, broadly compatible, and quick to use, with in
 
 See the [client guide](../chalkboard/AGENTS.md#find-a-board-or-create-one) for initialization and named board commands. Follow [Updates and releases](UPDATES.md) for the installation boundary, workspace upgrades and compatibility tests.
 
+## User-level agent setup
+
+[`chalkboard setup`](../README.md#agent-commands) runs independently of workspace storage. It copies the packaged [skill](../chalkboard/SKILL.md) to the current user's skill directories. To support another agent with the same skill format, add its display name, home-relative skills directory and invocation to `AGENTS` in [skills.py](../chalkboard/skills.py). Keep workspace instructions in the generated `.chalkboard/AGENTS.md` so updates to board commands only require a guide refresh.
+
+The management comment in `SKILL.md` identifies copies eligible for replacement. Preserve it across releases. Setup skips identical files, rejects unmarked files and symlinks, and handles each destination independently. `chalkboard setup --json` returns per-agent results in `data.integrations` on success. If any destination fails, it exits with status 1 and includes all results in `error.integrations` with code `SETUP_FAILED`.
+
 ## Component boundaries
 
 The [prototype](PROTOTYPE.md) uses Python, SQLite and a browser frontend. The intended responsibilities are as follows.

@@ -39,7 +39,7 @@ Start with the [first packaged release checklist](UPDATES.md#first-packaged-rele
 | Fonts/colors | Excalifont acquisition/distribution if a handwriting option is needed. See [visual design](VISUAL_DESIGN.md) for current fonts and palette. |
 | API | Compatibility and schema evolution for the [current interface](../chalkboard/AGENTS.md) |
 | Snapshots | Additional formats, dimensions, loading policy, revision consistency, and whether to expose viewer bounds, zoom, selection, and focus |
-| Agent docs | Validate guide discovery in additional agent environments and decide which integration protocols to support |
+| Agent integrations | [User-level setup](ARCHITECTURE.md#user-level-agent-setup) supports Codex and Claude Code. Decide which additional agents and integration protocols to support and validate their guide discovery. |
 | Performance | Measurable input/refresh latency, memory, board size and source size budgets |
 | Delivery | Milestones and feature order; the brief does not establish a minimal first release |
 

@@ -108,7 +108,18 @@ After an update adds a preview for an existing file card, right-click the card a
 
 ## Agent commands
 
-`chalkboard init`, `view`, and `new` refresh the [client guide](chalkboard/AGENTS.md) and the Claude, Gemini, and Copilot instructions inside `.chalkboard/`. Your project's own instructions stay untouched. From the workspace root, ask the agent to read `.chalkboard/AGENTS.md` for shell examples and the CLI and HTTP reference.
+Run `chalkboard setup` once as your normal user, without sudo, on the machine where your coding agent runs. This installs the same skill for both agents across projects. Make sure the agent can run `chalkboard` on its PATH.
+
+| Agent | User skill directory | Example prompt |
+| --- | --- | --- |
+| Codex | `~/.agents/skills/chalkboard/` | `$chalkboard List the boards in this project.` |
+| Claude Code | `~/.claude/skills/chalkboard/` | `/chalkboard List the boards in this project.` |
+
+Run `chalkboard init` once in each project root. The skill locates `.chalkboard/AGENTS.md` and reads it in full. If the project needs initialization, the agent will ask you to run `chalkboard init`. No agent-specific project directories are required.
+
+Rerun `chalkboard setup` to update the installed skills. It reports each result, preserves unrelated files and refuses to replace an unmarked `SKILL.md` or follow symlinks under your home directory. If one integration fails, the other can still succeed.
+
+For other clients, ask the agent to read `.chalkboard/AGENTS.md` from the workspace root. `chalkboard init`, `view`, and `new` refresh the [client guide](chalkboard/AGENTS.md) and the Claude, Gemini, and Copilot instructions inside `.chalkboard/`. Your project's own instructions stay untouched.
 
 ## What works and what comes next
 

@@ -27,6 +27,9 @@ def parser():
     def add(name, help_text):
         return common(commands.add_parser(name, help=help_text))
 
+    setup = commands.add_parser('setup', help='Install the Chalkboard skill for the current user',
+                                description='Install user-level agent skills without sudo. Run init separately in each project.')
+    setup.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='Machine-readable response')
     add('init', 'Initialize the workspace or refresh its agent guides and add missing Git ignore rules')
     add('ls', 'List named boards')
     for name in ('new', 'view'):
@@ -150,6 +153,9 @@ def write_snapshot(store, board, filename):
 
 
 def run(args):
+    if args.action == 'setup':
+        from .skills import install_skills
+        return install_skills()
     store = Store(getattr(args, 'directory', '.'))
     if args.action == 'init':
         return store.init()
@@ -203,10 +209,29 @@ def run(args):
     return store.command(name, change)
 
 
+def report_setup(integrations, as_json):
+    failed = any(item['status'] == 'failed' for item in integrations)
+    if as_json:
+        result = {'integrations': integrations}
+        if failed:
+            result.update(code='SETUP_FAILED', message='Some agent skills could not be installed.')
+        print(json.dumps({'ok': not failed, 'error' if failed else 'data': result}))
+    else:
+        for item in integrations:
+            label = f"{item['agent']} [{item['status']}] {item['path']}"
+            if item['status'] == 'failed':
+                print(f"{label} ({item['message']})", file=sys.stderr)
+            else:
+                print(f"{label} (invoke with {item['invocation']})")
+    return int(failed)
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
         result = run(args)
+        if args.action == 'setup':
+            return report_setup(result, getattr(args, 'json', False))
         if result is not None:
             if getattr(args, 'json', False):
                 print(json.dumps({'ok': True, 'data': result}, ensure_ascii=False, allow_nan=False))

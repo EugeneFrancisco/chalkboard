@@ -17,6 +17,10 @@ chalkboard-dev view research
 
 If dependencies, entry points, or packaging changed, rerun `~/chalkboard/.venv/bin/python -m pip install -e ~/chalkboard` after pulling and before launching. Pull updates the checked-out branch. Confirm the branch and commit when reproducing a development issue because several commits can report the same application version.
 
+## User-level skills
+
+If the packaged [skill](../chalkboard/SKILL.md) or supported agent list changes, rerun [`chalkboard setup`](../README.md#agent-commands) once per user after installing the update. Workspace maintenance never writes to agent profiles. Changes confined to the client guide only need the workspace refresh below.
+
 ## Workspace behavior today
 
 | Operation | Effect |
@@ -49,7 +53,7 @@ These are outstanding tasks for a stable distribution. The editable development 
 
 - [ ] **Choose distribution and versioning.** Build a tested, tagged package with the `chalkboard` command. Set the release version in `chalkboard.__version__`, which supplies both package metadata and `chalkboard --version`. Select a package manager and publish verified install, upgrade, uninstall and recovery instructions. A Python wheel installed with pipx is a candidate. Users should be able to upgrade without a Git checkout.
 - [ ] **Resolve development and release coexistence.** Decide how to select independent workspace storage before recommending both builds in one project. The proposed `chalkboard-dev` launcher would use `.chalkboard-dev/` and the release would use `.chalkboard/`. Test independent guides, ignore rules, board history, backups, preview credentials, ports and shutdown. Exclude both private directories from browsing and source editing. Verify opening a dev board cannot migrate release state. Source edits still affect shared files.
-- [ ] **Test the package outside the checkout.** On clean macOS and Linux installations, exercise the installed CLI, guide exports, browser startup, bundled icons, fonts, scripts, workers and vendor assets. Check third-party notices. Exercise optional tunnel setup separately. Current [CI](../.github/workflows/tests.yml) installs the package and checks its version. Add an installed viewer smoke test and validate Safari and trackpad behavior on a Mac.
+- [ ] **Test the package outside the checkout.** On clean macOS and Linux installations, exercise the installed CLI, guide exports, browser startup, bundled icons, fonts, scripts, workers and vendor assets. Run `chalkboard setup` in a disposable profile and verify [skill discovery](TESTING.md#lifecycle-recovery-and-agent-parity) in both clients. Check third-party notices. Exercise optional tunnel setup separately. Current [CI](../.github/workflows/tests.yml) installs the package and checks its version. Add an installed viewer smoke test and validate Safari and trackpad behavior on a Mac.
 - [ ] **Prove safe upgrades and recovery.** Test an upgrade from a prior installation on disposable multi-board projects. Cover an already running older viewer, unavailable backup space, interrupted migration, a newer unsupported schema and restoration from a known good backup. Document how to stop all writers, preserve current state and restore with a compatible application. Reinstalling an older executable alone cannot undo a storage upgrade.
 - [ ] **Publish release notes.** State supported platforms, application and storage versions, required upgrade sequence, compatibility limits, data location and known issues. Verify the documented commands from a fresh terminal.
 

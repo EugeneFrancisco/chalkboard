@@ -81,6 +81,8 @@ Both toolbar-opened and folder-node-opened picker windows share the drag behavio
 
 ## Lifecycle, recovery, and agent parity
 
+- With a disposable home, run the installed `chalkboard setup` twice outside the checkout. Confirm both skills match the packaged file, reruns preserve unchanged files and the project stays empty. Check a managed update, a conflicting custom skill, symlinks, partial success and refusal under sudo.
+- Try the [example prompts](../README.md#agent-commands) in both agents. Before initialization, expect guidance to run `chalkboard init`. After initialization, invoke from a subdirectory and verify the agent reads the full workspace guide and lists the correct boards. Repeat in another project without running setup again.
 - In a disposable Git repository, run `init` twice and launch `view`. Confirm generated guides refresh, existing ignore rules and project instructions survive, and default local state stays out of Git. Check that board revisions, layout and history survive maintenance.
 - Follow the [upgrade checklist](UPDATES.md#first-packaged-release-checklist). Test a prior workspace in its original location, then move the whole project. Check internal, external and missing references, source IDs, undo/redo, backup readability and interruption recovery.
 - Introduce support for a formerly unsupported file in a test. Confirm the same card becomes expandable through the CLI and viewer without a layout change. Expand it, undo and redo.
