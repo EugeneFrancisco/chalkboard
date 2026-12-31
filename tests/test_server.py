@@ -81,6 +81,25 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(source.read_bytes(), b'External change')
         self.assertEqual(self.store.get_board('demo'), board)
 
+    def test_move_before_preview_and_immediately_after_markdown_save(self):
+        source = self.root / 'note.md'
+        source.write_text('before')
+        node = self.store.command('demo', {'op': 'add', 'node': {'file': source.name}})['nodes'][0]
+        query = '?id=' + node['id']
+        moved = source.rename(self.root / 'renamed.md')
+        status, headers, original = self.request(path='/api/source' + query)
+        self.assertEqual((status, original), (200, b'before'))
+        body = {'version': headers['X-Markdown-Version'], 'text': 'after'}
+        origin = {'Origin': f'http://127.0.0.1:{self.server.server_port}'}
+        result = self.request('POST', '/api/markdown' + query, body, headers=origin)
+        self.assertEqual(result[0], 200)
+        final = moved.rename(self.root / 'final.md')
+        self.assertEqual(self.request(path='/api/source' + query)[2], b'after')
+        info = self.request(path='/api/source-info' + query)[2]
+        self.assertEqual(info['path'], str(final.resolve()))
+        self.assertEqual(info['id'], node['source']['id'])
+        self.assertFalse(source.exists())
+
     def test_video_seek(self):
         (self.root / 'dog.MP4').write_bytes(b'0123456789')
         node = self.store.command('demo', {'op': 'add', 'node': {'file': 'dog.MP4'}})['nodes'][0]

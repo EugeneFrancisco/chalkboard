@@ -108,7 +108,11 @@ Stop a foreground viewer with Ctrl+C or a background viewer with `chalkboard pre
 
 `view` and `new` refresh the workspace automatically. To upgrade without starting a viewer, run `chalkboard init`. The first upgrade from storage version 1 backs up the database to `.chalkboard/state-v1-*.sqlite3` and converts workspace paths in all boards and undo/redo history. Older installations cannot open the upgraded database.
 
-**Upgrade in the original location before moving a project.** Move the entire directory, including the hidden `.chalkboard/` folder. References inside it follow the workspace. External sources keep their absolute paths. Moving or renaming individual files still requires adding a new reference.
+**Upgrade in the original location before moving a project.** Move the entire directory, including the hidden `.chalkboard/` folder. References inside it follow the workspace. External sources keep their absolute paths.
+
+**Moving files inside the workspace.** After updating, open your existing workspace or run `chalkboard init` once while the files are still in place. You can then move or rename files and folders on the same filesystem, even while the viewer is closed. Chalkboard looks for them when you reopen the board or when the viewer next refreshes. On macOS it asks the system to resolve saved file bookmarks before scanning the workspace. During a brief interruption it keeps the previous preview on screen. Deleted files and files moved outside the workspace eventually show a missing-file message.
+
+Editors that save by replacing a file at the same path are supported. If an editor replaces a file and you move it before Chalkboard sees the replacement, the new file may need to be added again.
 
 After an update adds a preview for an existing file card, right-click the card and choose **Expand node**. Its layout stays unchanged until you expand it.
 
@@ -141,7 +145,7 @@ For live training curves, add a local TensorBoard `events.out.tfevents.*`, W&B `
 
 Use **Add graph** to plot a table, workspace CSV or function. Double-click a graph to edit it. Double-click a workspace Markdown preview to edit its source. Click outside or press Escape to save and return to reading. Cmd/Ctrl-S saves while editing. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. See the client guide for [previews](chalkboard/AGENTS.md#open-a-viewer-for-the-user) and [snapshots](chalkboard/AGENTS.md#export-a-snapshot).
 
-Unsupported files appear as collapsed reference cards. Deleted files display missing-source placeholders. Moving an individual file currently requires a new reference. Office editing, PyTorch and NumPy adapters, native file drop, robust move/rename tracking, PNG snapshot capture and permanent remote deployment remain [future work](docs/OPEN_QUESTIONS.md).
+Unsupported files appear as collapsed reference cards. Deleted files display missing-source placeholders. Office editing, PyTorch and NumPy adapters, native file drop, cross-volume move tracking, PNG snapshot capture and permanent remote deployment remain [future work](docs/OPEN_QUESTIONS.md).
 
 Board state and history live in `.chalkboard/state.sqlite3`. Per-board `metadata.json` files are derived exports regenerated from committed state. Use the CLI/API to change descriptions. The checkout or installed package supplies the program and web assets.
 

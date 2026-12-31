@@ -32,7 +32,7 @@ Start with the [first packaged release checklist](UPDATES.md#first-packaged-rele
 | Resize | Minimum viewport dimensions and collapse during group transforms |
 | Collapse | Common dimensions, resizable collapsed cases, restoration capture point, supported image auto-collapse behavior |
 | Context menus | Selection behavior when right-clicking outside an existing selection |
-| Sources | Stronger concurrent write protection, watcher scope, tracking individual renames and cross-volume moves, manual relinking |
+| Sources | Stronger concurrent write protection, watcher scope, cross-volume moves and unobserved replacements, manual relinking |
 | Failures | Persistence failure UI, source conflict window details, optimistic-state reconciliation, missing-source restoration |
 | Word/Excel | Open source engine candidates, licenses/footprint, supported extensions/features, fidelity criteria, edit/save granularity |
 | Node UI | Image format support, crop UI, folder window interactions, minimum readable shape label size and overflow in very small shapes |

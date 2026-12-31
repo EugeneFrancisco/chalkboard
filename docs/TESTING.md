@@ -63,7 +63,8 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 - CLI-added external files remain valid references. The Finder-style UI picker is scoped to the workspace and its subdirectories, with a fixed directory title, breadcrumb navigation, selectable folders/files, an SVG folder icon, PNG file icons, and one Add selected button. Escaping the workspace through paths or symlinks is rejected.
 - Native vertical and horizontal scrolling, including scrollbar pointer dragging, changes preview scroll position while node geometry stays fixed. Dragging the body or header still moves the node; dragging the native scrollbar does not.
 - External edits refresh visible nodes promptly under a defined target.
-- Source rename/move preserves node identity when resolvable; deletion displays the required missing-file square/message.
+- Resolvable moves and renames preserve node identity. Deletion displays the required missing-file square and message.
+- Move a PNG up one folder to a path used by a removed node on another board. Confirm it remains visible through polling and reload. Repeat while the viewer is stopped. Undo the earlier removal and verify that each source retains its ID.
 - Atomic replacement by an external application is handled as a source update under the chosen identity policy.
 - A stale editor may render optimistic changes, but its save must not silently overwrite a newer source. Verify the alert and reload/reconciliation behavior.
 - Exercise changes before write preparation, during preparation, and near final replacement according to the concurrency strategy. Include concurrent nodes/editors referencing one source.

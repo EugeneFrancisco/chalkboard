@@ -103,6 +103,8 @@ python3 -m venv /tmp/chalkboard-browser-venv
 
 Add `--headed` when a desktop display is available, or `--screenshot /tmp/chalkboard-smoke.png` to keep a final screenshot. Playwright and Chromium are test tools only; the Chalkboard runtime has no dependency on them. The optional browser scripts are excluded from normal `unittest` discovery.
 
+Run `python3 tests/browser_moving_files.py chromium webkit` with Playwright and both engines installed to check live moves, retention of decoded images through a failed lookup, folder navigation, reopening after a move and the eventual missing-file message.
+
 For deterministic slow-server coverage, also run:
 
 ```sh

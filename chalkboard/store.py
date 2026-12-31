@@ -26,6 +26,7 @@ from . import arrows
 from .images import IMAGE_LIMIT, IMAGE_TYPES, display_size
 from .metrics import MAX_TAG_LENGTH, MAX_TAGS, valid_tag
 from .office import OFFICE_SUFFIXES
+from .sources import EXCLUDED_DIRECTORIES, SourceTracker, excluded_path
 
 
 class ChalkboardError(Exception):
@@ -44,7 +45,6 @@ TEXT_SUFFIXES = {".txt", ".md", ".rst", ".csv", ".tsv", ".json", ".jsonl",
 TEXT_NAMES = {"Dockerfile", "Makefile", "LICENSE", ".gitignore", ".env.example"}
 METRIC_TYPES = ("tensorboard", "wandb")
 METRIC_SIZE = {"width": 22, "height": 14}
-EXCLUDED_DIRECTORIES = {".chalkboard", ".git", "__pycache__"}
 SCHEMA_VERSION = 2
 HISTORY_LIMIT = 100
 MAX_NODES = 10000
@@ -73,10 +73,6 @@ def open_preview(path):
         stream.close()
         raise ChalkboardError('UNSUPPORTED_PREVIEW', 'Only regular files can be previewed.', 415)
     return stream
-
-
-def excluded_path(relative_path):
-    return any(part in EXCLUDED_DIRECTORIES for part in relative_path.parts)
 
 
 def preview_kind(path):
@@ -360,6 +356,7 @@ class Store:
         self.root = Path(root).expanduser().resolve()
         self.directory = self.root / ".chalkboard"
         self.db_path = self.directory / "state.sqlite3"
+        self.sources = SourceTracker(self.root)
 
     @contextmanager
     def _connection(self, *, write=False):
@@ -373,6 +370,10 @@ class Store:
                 _error("SCHEMA_VERSION", "Run chalkboard init or chalkboard view to upgrade this workspace.", 409)
             if version not in (1, SCHEMA_VERSION):
                 _error("SCHEMA_VERSION", "This board bundle uses an unsupported storage version.", 409)
+            if version == SCHEMA_VERSION and self.sources.needs_setup(conn):
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    self._setup_tracking(conn)
             yield conn
         finally:
             conn.close()
@@ -404,6 +405,27 @@ class Store:
             conn.execute("UPDATE boards SET state=?,undo=?,redo=? WHERE name=?",
                          (_json(board), _json(undo), _json(redo), name))
 
+    def _setup_tracking(self, conn):
+        existing = conn.execute("SELECT 1 FROM sqlite_master WHERE name='source_identity'").fetchone()
+        self.sources.setup(conn)
+        if existing:
+            return
+        # Older CSV graphs only saved a relative path. Bind those once, even
+        # if the graph currently exists only in undo or redo history.
+        for row in conn.execute("SELECT name,state,undo,redo FROM boards"):
+            if not any('"graph"' in row[field] for field in ("state", "undo", "redo")):
+                continue
+            board, undo, redo = (json.loads(row[field]) for field in ("state", "undo", "redo"))
+            changed = False
+            for state in (board, *undo, *redo):
+                for node in state["nodes"]:
+                    if path := node.get("graph", {}).get("file"):
+                        node["csv_id"] = self.sources.register(conn, str(Path(path)))
+                        changed = True
+            if changed:
+                conn.execute("UPDATE boards SET state=?,undo=?,redo=? WHERE name=?",
+                             (_json(board), _json(undo), _json(redo), row["name"]))
+
     def init(self):
         if not self.root.is_dir():
             _error("INVALID_DIRECTORY", "The working directory does not exist.", 404)
@@ -431,6 +453,7 @@ class Store:
                 if version == 1:
                     self._upgrade_v1(conn)
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            self._setup_tracking(conn)
         _atomic_text(self.directory / "AGENTS.md", Path(__file__).with_name("AGENTS.md").read_text(encoding="utf-8"))
         for filename, guide_path in (
             ("CLAUDE.md", "AGENTS.md"),
@@ -483,15 +506,19 @@ class Store:
             _error("BOARD_NOT_FOUND", f"Board {name!r} does not exist.", 404)
         return row
 
-    def get_board(self, name):
-        with self._connection() as conn:
+    def get_board(self, name, *, node_id=None):
+        with self._connection() as conn, conn:
             row = self._row(conn, name)
             board = json.loads(row["state"])
+            if node_id is not None:
+                board["nodes"] = self._ids(board, [node_id])
+            if conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION:
+                self.sources.refresh(conn, board["nodes"])
         self._project_metadata(board)
         return self._board_view(board, json.loads(row["undo"]), json.loads(row["redo"]))
 
     def get_node(self, name, node_id):
-        return self._ids(self.get_board(name), [node_id])[0]
+        return self.get_board(name, node_id=node_id)["nodes"][0]
 
     def command(self, name, command, expected_revision=None):
         with self._connection(write=True) as conn, conn:
@@ -525,8 +552,20 @@ class Store:
                 board["updated_at"] = _now()
                 conn.execute("UPDATE boards SET state=?,undo=?,redo=? WHERE name=?",
                              (_json(board), _json(undo), _json(redo), name))
+        self.refresh_after_save(board["nodes"])
         self._project_metadata(board)
         return self._board_view(board, undo, redo)
+
+    def refresh_after_save(self, nodes, *, replaced=False):
+        # Never hold the layout write lock during a search, or report an
+        # already committed edit as failed if the metadata refresh must retry.
+        if not any("source" in node or "csv_id" in node for node in nodes):
+            return
+        try:
+            with self._connection() as conn, conn:
+                self.sources.refresh(conn, nodes, replaced=replaced)
+        except sqlite3.Error:
+            pass  # The next board read retries.
 
     def _board_view(self, board, undo, redo):
         if recent := arrows.recent_style(board, undo):
@@ -541,6 +580,7 @@ class Store:
                 node["expandable"] = False
             if node["type"] == "arrow":
                 node.update(arrows.style(node))
+            node.pop("csv_id", None)
             node.pop("lock_scale", None)
             if "expanded" in node:
                 node["expanded"].pop("font_size", None)
@@ -589,7 +629,7 @@ class Store:
         elif op == "update":
             _fields(command, {"op", "id", "changes"}, "command")
             node = self._ids(board, [command.get("id")])[0]
-            self._update(node, command.get("changes"))
+            self._update(conn, node, command.get("changes"))
             if node["type"] == "arrow" and ARROW_STYLE.intersection(command["changes"]):
                 board["arrow_style"] = arrows.style(node)
         elif op == "transform":
@@ -602,7 +642,7 @@ class Store:
             nodes = self._ids(board, [entry.get("id") for entry in entries])
             for node, entry in zip(nodes, entries):
                 _fields(entry, {"id", "x", "y", "width", "height"}, "transform")
-                self._update(node, {key: value for key, value in entry.items() if key != "id"})
+                self._update(conn, node, {key: value for key, value in entry.items() if key != "id"})
         elif op in ("remove", "group", "ungroup", "collapse", "expand"):
             _fields(command, {"op", "ids"}, "command")
             nodes = self._ids(board, command.get("ids"))
@@ -765,9 +805,15 @@ class Store:
             if not isinstance(reference, dict) or "file" in spec:
                 _error("INVALID_NODE", "Supply one copied source reference.")
             path = self._stored_path(Path(_string(reference.get("path"), "file path", 10000)))
-            row = conn.execute("SELECT id FROM source_ids WHERE path=?", (path,)).fetchone()
-            if row is None or row["id"] != reference.get("id"):
+            source_id = reference.get("id")
+            if not isinstance(source_id, str):
                 _error("INVALID_SOURCE", "The copied source does not match this workspace.")
+            row = conn.execute("SELECT id,path FROM source_locations WHERE id=? AND "
+                               "(path=? OR EXISTS (SELECT 1 FROM source_alias WHERE id=? AND path=?))",
+                               (source_id, path, source_id, path)).fetchone()
+            if row is None:
+                _error("INVALID_SOURCE", "The copied source does not match this workspace.")
+            path = row["path"]
             kind, expandable = _source_type(Path(path), spec.get("type") == "folder")
             source = {"id": row["id"], "path": path, "name": (self.root / path).name}
         elif "file" in spec or "source" in spec:
@@ -793,8 +839,7 @@ class Store:
                 _error("SOURCE_NOT_FOUND", f"The source could not be opened: {path}.", 404)
             kind, expandable = _source_type(source_path, is_folder)
             path = self._stored_path(source_path)
-            conn.execute("INSERT OR IGNORE INTO source_ids VALUES (?, ?)", (path, "source_" + uuid.uuid4().hex))
-            source_id = conn.execute("SELECT id FROM source_ids WHERE path=?", (path,)).fetchone()[0]
+            source_id = self.sources.register(conn, path)
             source = {"id": source_id, "path": path, "name": source_path.name}
         else:
             kind = spec.get("type", "text")
@@ -839,10 +884,10 @@ class Store:
         # Reapplying it as a style command would add font and border overrides.
         if pasted and kind not in ("text", "shape") and spec.get("color") == node["color"]:
             del spec["color"]
-        self._update(node, spec, creating=True)
+        self._update(conn, node, spec, creating=True)
         return node
 
-    def _update(self, node, changes, creating=False):
+    def _update(self, conn, node, changes, creating=False):
         _fields(changes, NODE_CHANGES, "changes")
         if node["type"] == "file" and changes.keys() & {"slide", "powerpoint_view"}:
             _refresh_source_type(node)
@@ -880,6 +925,9 @@ class Store:
                 if node["type"] != "graph":
                     _error("INVALID_GRAPH", "Only graph nodes accept a graph recipe.")
                 _validate_graph(value, self.root)
+                node.pop("csv_id", None)
+                if "file" in value:
+                    node["csv_id"] = self.sources.register(conn, str(Path(value["file"])))
             elif key == "font_size":
                 _number(value, key, 1, 10000)
             elif key == "stroke_width":

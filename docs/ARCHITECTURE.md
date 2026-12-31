@@ -67,7 +67,13 @@ Document engines must preserve unsupported content or refuse unsafe writes. Rend
 
 ## Source changes and identity
 
-Monitor filesystem events for edits, renames, moves, and deletions. Paths alone are insufficient identity. **Proposed approach:** combine application source IDs, filesystem identity where available, directory event correlation, and reconciliation when events are lost. Account for atomic replacement by external editors, which may change filesystem identity at the same path.
+The source registry maps each stable source ID to its current path across boards and history. Workspace references record device, inode, file type and creation time where available. On filesystems without creation times, a matching modification time helps guard against inode reuse. Only metadata is stored. Previous paths validate references copied before a move.
+
+A verified move can reuse a path registered on another board or in history. The moving source becomes the preferred ID for new nodes at that path. The previous occupant keeps its ID, last known location, and identity for independent recovery. Both changes commit together, so a pair of files can swap paths even if their boards open at different times.
+
+On macOS, Chalkboard also saves [Core Foundation file bookmarks](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/AccessingFilesandDirectories/AccessingFilesandDirectories.html) for workspace sources. When a file or folder moves, the server asks macOS for its current location without mounting volumes or prompting the user. It accepts only canonical workspace paths of the expected type, rechecks the destination under the write lock and renews the bookmark after a move or replacement. Bookmarks stay in the workspace database and are never sent to the browser.
+
+Board reads check the saved locations. Unresolved identities share one workspace search outside the layout write transaction. The search skips symlinks, excluded directories and ambiguous hard links. On a match the server verifies the location again under a write lock. Otherwise a regular replacement at the original path can establish a new identity. The viewer retries failed searches with increasing delays of up to 30 seconds and checks the saved path on every poll. Existing previews remain mounted for at least three seconds after a failed lookup, until a later poll confirms the loss.
 
 A missing source leaves a persistent node showing `{Filename} can’t be found.` in a light gray square. A rename or move should preserve node identity when tracking can resolve it. Tracking outside watched roots, cross-volume moves, ambiguous replacement, and manual relinking remain open.
 

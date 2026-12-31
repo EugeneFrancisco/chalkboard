@@ -62,6 +62,10 @@ The outer `x` and `y` place the graph on the board. Inside `graph`, they name CS
 
 ## Inspect a board
 
+After moving a file or folder within the workspace, run the snapshot command below. Chalkboard looks up moved references automatically, including files inside moved folders and linked CSV graphs. Inspect the current `source.path` or workspace-relative `graph.file`. Source and node IDs, layout, revision and undo history survive a move, even when an older node used the destination path. If no move is found, a replacement at the same path is accepted. A missing source keeps its last path and reports `exists: false`.
+
+For an existing workspace, run `chalkboard init --json` or open a viewer after updating and before moving files. On macOS this also records file bookmarks for Finder moves. Automatic recovery requires an observed filesystem identity. It cannot track a move outside the workspace, across volumes, or through a replacement symlink.
+
 ```sh
 chalkboard snapshot --board research --json
 chalkboard nodes list --board research --json
@@ -78,7 +82,7 @@ With `--json`, successful CLI calls return `{"ok":true,"data":RESULT}`. Read the
 | `nodes[].graph` | Inspect the plot settings. Linked graphs use `graph.file` and report `csv_version` on the node. |
 | `coordinates` | Interpret positions and dimensions in world units. |
 
-Use `nodes list` for just the stored node array without live source checks. Selection, focus and camera position belong to each viewer.
+Use `nodes list` for the node array with resolved paths. Use `snapshot` for live availability and version information. Selection, focus and camera position belong to each viewer.
 
 ### Place and size nodes
 
@@ -105,7 +109,7 @@ chalkboard nodes expand --board research --id NODE_ID --json
 
 Use `nodes add` with one of `--file PATH`, `--text TEXT` or `--shape SHAPE [--label TEXT]`. Optional flags include `--x`, `--y`, `--width`, `--height`, `--font-size` and `--color`.
 
-A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Chalkboard resolves symlinks when adding a source. Targets inside the workspace follow it when the entire directory moves, even if added by absolute path. External targets keep absolute paths. Returned `source.path` is always absolute. A replacement symlink at the saved target appears missing. Moving an individual file requires a new reference. Use JSON commands for [arrows](#arrow-nodes) and [graphs](#graph-nodes).
+A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Chalkboard resolves symlinks when adding a source. Targets inside the workspace follow it when the entire directory moves, even if added by absolute path. External targets keep absolute paths. Returned `source.path` is always absolute. A replacement symlink at the saved target appears missing. Use JSON commands for [arrows](#arrow-nodes) and [graphs](#graph-nodes).
 
 When adding an image, omit both dimensions to fit its displayed aspect ratio inside 10 × 8 units. Extreme panoramas keep a minimum short side of one unit. Supply just one dimension to set the scale. Rotation and an initial crop count toward the ratio. Supplying both dimensions creates an explicit frame that may have margins. If the server cannot read image dimensions or lacks Pillow, it uses the default frame for missing dimensions.
 
