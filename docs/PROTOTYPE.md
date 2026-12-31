@@ -19,7 +19,7 @@ Storage version 2 keeps canonical local targets relative to the workspace and ex
 - `.chalkboard/boards/<board-id>/metadata.json` is a derived, regenerable projection of metadata stored in SQLite. Editing that file does not edit the board. This keeps one transactional authority for state and descriptions.
 - Images and videos scale proportionally. Other nodes use window resizing. Text previews and shape labels fit automatically when their windows get too small.
 - MP4, M4V, MOV and WebM nodes start paused and use browser decoding. Click to toggle playback or hover to play, pause and seek. Playback position is local to each player. The viewer streams byte ranges for seeking.
-- Board text, shapes, and image crops are presentation state. The Markdown editor writes to the referenced file.
+- Board text, shapes, [arrows](NODE_TYPES.md#board-owned-arrows) and image crops are presentation state. The Markdown editor writes to the referenced file.
 
 ## API and concurrent editing
 

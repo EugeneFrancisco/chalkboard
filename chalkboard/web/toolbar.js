@@ -29,6 +29,34 @@
     border_style: node => node.border_style || 'solid',
     rounded: node => !!node.rounded
   };
+  function arrowIcon(options) {
+    const {double_headed,head,snake}=options;
+    const tip=head==='open'?'fill="none" d="M24 -4 29 0 24 4"':'fill="currentColor" d="M23 -3.5 29 0 23 3.5Z"';
+    return `<svg viewBox="0 0 32 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+      <path d="${snake?'M3 19H12Q16 19 16 15V9Q16 5 20 5H28':'M3 12H28'}"/>
+      <path transform="translate(0 ${snake?5:12})" ${tip}/>
+      ${double_headed?`<path transform="translate(32 ${snake?19:12}) rotate(180)" ${tip}/>`:''}
+    </svg>`;
+  }
+  function arrowOption(button) {
+    const key=button.parentElement.dataset.field,value=button.dataset.value;
+    return {[key]:key==='head'?value:value==='true'};
+  }
+  function refreshArrows(items) {
+    const trigger=$('arrow-style-button');
+    trigger.hidden=!items.length;
+    if(!items.length){
+      if(styleTrigger===trigger)closeStyles();
+      return;
+    }
+    trigger.innerHTML=arrowIcon(items[0]);
+    const fields=['double_headed','snake','head'];
+    trigger.classList.toggle('is-mixed',items.some(n=>fields.some(k=>n[k]!==items[0][k])));
+    for(const button of $('arrow-style').querySelectorAll('[data-value]')){
+      const field=button.parentElement.dataset.field;
+      button.setAttribute('aria-pressed',String(items.every(n=>String(n[field])===button.dataset.value)));
+    }
+  }
   function refreshStyles(items) {
     const first = items[0], font = $('font-color-button'), shape = $('shape-style-button');
     font.style.setProperty('--tool-color',styleValues.font_color(first));
@@ -43,7 +71,7 @@
     Design.drawShape(svg,first,width,height,size);
     const borderless = first.stroke_width===0 || styleValues.border_color(first)==='transparent';
     shape.classList.toggle('empty-frame', borderless && styleValues.fill(first)==='transparent');
-    if (!stylePanel) return;
+    if (!stylePanel || stylePanel===$('arrow-style')) return;
     for (const group of stylePanel.querySelectorAll('[data-field]')) {
       const field = group.dataset.field;
       const targets = field==='rounded' ? items.filter(node=>node.shape==='rectangle') : items;
@@ -74,6 +102,14 @@
   }
   for (const button of document.querySelectorAll('.style-panel [data-value]')) {
     const field = button.parentElement.dataset.field;
+    if(button.closest('#arrow-style')){
+      const option=arrowOption(button);
+      button.innerHTML=option.head
+        ? `<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M11 5 22 12 11 19${option.head==='solid'?'Z':''}" fill="${option.head==='solid'?'currentColor':'none'}" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+        : arrowIcon({...option,head:field==='snake'?'open':'solid'});
+      button.onclick=()=>board.updateSelected(option);
+      continue;
+    }
     button.onclick = ()=>board.updateSelected({[field]:field==='rounded' ? button.dataset.value==='true' : button.dataset.value});
   }
   for (const button of document.querySelectorAll('[data-format]')) {
@@ -95,7 +131,8 @@
       stylePanel = $(trigger.getAttribute('aria-controls'));
       stylePanel.hidden = false;
       trigger.setAttribute('aria-expanded','true');
-      refreshStyles(board.formatTargets());
+      if(trigger===$('arrow-style-button'))refreshArrows(board.selected().filter(n=>n.type==='arrow'));
+      else refreshStyles(board.formatTargets());
       positionStyles();
       if (event.detail===0) stylePanel.querySelector('button').focus();
     };
@@ -119,7 +156,10 @@
     for(const id of ['fit','file-tool','more','collapse'])$(id).disabled=!!crop;
     for(const button of document.querySelectorAll('[data-add]'))button.disabled=!!crop;
     if(crop)drawCrop();
-    if (!texts.length) closeStyles();
+    refreshArrows(items.filter(n=>n.type==='arrow'));
+    if (!texts.length) {
+      if(styleTrigger!==$('arrow-style-button'))closeStyles();
+    }
     else {
       const first = texts[0];
       $('font-family').value = first.font_family || 'Helvetica';

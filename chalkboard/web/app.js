@@ -77,6 +77,8 @@
       return {...defaults, ...spec, source:{...defaults.source, ...spec.source, pending:true}};
     }
     const type=spec.type || 'text';
+    if(type==='arrow')return {type,head:'solid',snake:false,double_headed:false,bends:[],color:Design.colors.ink,
+      stroke_width:2,collapsed:false,...structuredClone(spec)};
     if(type==='graph')return {x:0,y:0,width:18,height:12,collapsed:false,...spec};
     return {type,x:0,y:0,width:type==='shape'?6:1,height:type==='shape'?5:1.4,text:'',font_size:24,
       font_family:'Helvetica',color:Design.colors.ink,font_color:spec.color || Design.colors.ink,border_color:spec.color || (type==='shape'?Design.colors.ink:'transparent'),
@@ -95,11 +97,21 @@
     const find=id=>target.nodes.find(n=>n.id===id),ids=new Set(change.ids||[]);
     if(change.op==='batch'){change.commands.forEach(c=>applyLocal(target,c));return;}
     if(change.op==='paste'){
-      const box=bounds(change.nodes), groups=new Map();
-      const dx=change.x-(box.x+box.width/2), dy=change.y-(box.y+box.height/2);
-      for(const [i,node] of structuredClone(change.nodes).entries()){
+      const copies=structuredClone(change.nodes),groups=new Map();
+      const mapping=new Map(copies.map((node,i)=>[node.id,change.ids[i]]));
+      for(const [i,node] of copies.entries()){
         node.id=change.ids[i];
-        node.x+=dx; node.y+=dy;
+        if(node.type==='arrow')for(const key of Arrows.ends){
+          const lock=node[key].lock;
+          if(lock)lock.id=mapping.get(lock.id);
+        }
+      }
+      Arrows.refresh(copies);
+      const box=bounds(copies);
+      const dx=change.x-(box.x+box.width/2), dy=change.y-(box.y+box.height/2);
+      for(const node of copies){
+        if(node.type==='arrow')Arrows.transform(node,{x:node.x+dx,y:node.y+dy});
+        else {node.x+=dx;node.y+=dy;}
         if(node.group_id){
           if(!groups.has(node.group_id))groups.set(node.group_id,'pending-group-'+node.id);
           node.group_id=groups.get(node.group_id);
@@ -107,12 +119,18 @@
         if(node.source)node.source.pending=true;
         target.nodes.push(node);
       }
-      return;
+      Arrows.refresh(target.nodes);return;
     }
     if(change.op==='add'){if(!find(change.node.id))target.nodes.push(optimisticNode(change.node));}
     else if(change.op==='remove')target.nodes=target.nodes.filter(n=>!ids.has(n.id));
+    else if(change.op==='update' && find(change.id)?.type==='arrow'){
+      const node=find(change.id),changes=structuredClone(change.changes);
+      Arrows.transform(node,changes);
+      if('start' in changes||'end' in changes||'snake' in changes)node.bends=[];
+      Object.assign(node,changes);
+    }
     else if(change.op==='update'){const node=find(change.id);if(node){Object.assign(node,change.changes);if('color' in change.changes){if(!('font_color' in change.changes))node.font_color=change.changes.color;if(!('border_color' in change.changes))node.border_color=change.changes.color;}}}
-    else if(change.op==='transform')for(const value of change.nodes){const node=find(value.id);if(node)Object.assign(node,value);}
+    else if(change.op==='transform')for(const value of change.nodes){const node=find(value.id);if(node?.type==='arrow')Arrows.transform(node,value);else if(node)Object.assign(node,value);}
     else if(change.op==='describe')target.description=change.description;
     else if(change.op==='group'){const group='pending-group-'+[...ids].join('');for(const n of target.nodes)if(ids.has(n.id))n.group_id=group;}
     else if(change.op==='ungroup'){const groups=new Set(target.nodes.filter(n=>ids.has(n.id)).map(n=>n.group_id));for(const n of target.nodes)if(groups.has(n.group_id))delete n.group_id;}
@@ -130,6 +148,7 @@
         Object.assign(n,{width,height,collapsed:false});
       }
     }
+    Arrows.refresh(target.nodes);
   }
   function rebase() {
     const liveNodes=gesture?.nodes?.map(n=>nodeById(n.id)).filter(Boolean).map(n=>structuredClone(n)) || [];
@@ -137,6 +156,7 @@
     board=structuredClone(confirmedBoard);journal.forEach(entry=>applyLocal(board,entry.change));
     for(const live of liveNodes){const node=nodeById(live.id);if(node)Object.assign(node,live);}
     if(editing&&nodeById(editing.id))Object.assign(nodeById(editing.id),editing.styles,{text});
+    Arrows.refresh(board.nodes);
     board.revision=revision;selection=new Set([...selection].filter(id=>nodeById(id)));
     renderChange();
   }
@@ -174,7 +194,7 @@
     });
     queue=task.catch(async error=>{
       if(entry.epoch!==mutationEpoch)return;
-      mutationEpoch++;journal=[];editing=null;gesture?.preview?.remove();gesture=null;activeTool=null;canvas.classList.remove('panning');canvas.style.cursor='';window.getSelection()?.removeAllRanges();
+      mutationEpoch++;journal=[];editing=null;gesture?.preview?.remove();showSnap();gesture=null;activeTool=null;canvas.classList.remove('panning');canvas.style.cursor='';window.getSelection()?.removeAllRanges();
       toast(error.code==='STALE_REVISION'?'This board changed elsewhere. The latest saved layout has been loaded; please retry your change.':error.message,true);
       try{const next=await api('/api/board');confirmedBoard=structuredClone(next);revision=next.revision;}catch(_){/* restore last acknowledged state */}
       board=structuredClone(confirmedBoard);selection.clear();render();saveError=true;saveState('Change not saved',true);
@@ -276,6 +296,7 @@
     element.style.width = `${node.width * UNIT}px`; element.style.height = `${node.height * UNIT}px`;
     element.style.fontFamily = fontStack(node.font_family);
     element.style.fontSize = `${node.font_size || 24}px`; element.style.color = node.font_color || node.color || Design.colors.ink;
+    if (node.type==='arrow')Arrows.draw(element,node);
     if (node.type === 'shape') {
       const svg = element.querySelector('.shape-background');
       const width = node.width * UNIT, height = node.height * UNIT;
@@ -436,6 +457,7 @@
     element.classList.toggle('preview-fit', isTextPreview(node));
     element.setAttribute('role', 'group'); element.setAttribute('aria-label', node.source?.name || `${node.type} node`);
     styleNode(element, node);
+    if(node.type==='arrow')return element;
     const content = document.createElement('div'); content.className = 'node-content'; element.append(content);
     if (sourceMissing(node)) { content.textContent = `${node.source.name} can’t be found.`; }
     else if (node.collapsed || node.type === 'folder') {
@@ -638,7 +660,7 @@
     let cursor=nodesElement.firstChild;
     for(const node of board.nodes){
       let element=existing.get(node.id);
-      if(!element||renderedSignatures.get(element)!==contentSignature(node)){
+      if(!element||(node.type!=='arrow' && renderedSignatures.get(element)!==contentSignature(node))){
         element?.pdf?.destroy();
         const replacement=createNode(node);
         if(element?.isConnected){if(cursor===element)cursor=element.nextSibling;element.replaceWith(replacement);}
@@ -655,6 +677,7 @@
     nodesElement.querySelectorAll('.file-preview[data-node-id]').forEach(restorePreviewScroll);renderSelection();updateToolbar();
   }
   function renderGeometry() {
+    Arrows.refresh(board.nodes);
     const existing = renderedNodes();
     for (const node of board.nodes) {
       const element = existing.get(node.id);
@@ -663,10 +686,16 @@
     renderSelection();
   }
   function renderSelection() {
-    world.querySelectorAll('.selection-outline').forEach(el => el.remove());
+    world.querySelectorAll('.selection-outline,.arrow-handle').forEach(el => el.remove());
     for (const el of nodesElement.children) el.classList.toggle('selected', selection.has(el.dataset.id));
     const box = $('selection-box'), b = bounds(); box.hidden = !b || !!editing;
     if (!b || editing) return;
+    if(selection.size===1 && selected()[0].type==='arrow'){
+      box.hidden=true;
+      Arrows.handles(world,selected()[0]);
+      updateSelectionScale();
+      return;
+    }
     Object.assign(box.style, {left:`${b.x*UNIT-4}px`,top:`${b.y*UNIT-4}px`,width:`${b.width*UNIT+8}px`,height:`${b.height*UNIT+8}px`});
     const proportional = selected().every(scalesProportionally);
     const handleLayout = proportional ? 'proportional' : 'free';
@@ -699,6 +728,7 @@
   // Camera movement leaves selection membership and world bounds unchanged.
   function updateSelectionScale() {
     const box = $('selection-box');
+    world.style.setProperty('--screen-px',`${1/camera.zoom}px`);
     if (box.hidden) return;
     box.style.borderWidth = `${1/camera.zoom}px`;
     // Keep hit targets mounted during movement and asynchronous acknowledgments.
@@ -710,7 +740,7 @@
   }
   function updateToolbar() { document.dispatchEvent(new CustomEvent('chalkboard:state')); }
   function setTool(kind) {
-    finishEdit();activeTool=['text','rectangle','ellipse','diamond'].includes(kind)?kind:null;
+    finishEdit();showSnap();activeTool=['text','rectangle','ellipse','diamond','arrow'].includes(kind)?kind:null;
     setSelection([]);canvas.style.cursor=activeTool?'crosshair':'';hideMenu();
   }
   function add(kind,point,dimensions) {
@@ -780,6 +810,7 @@
     finishEdit();
     const commands=selected().map(node=>{
       const next=Object.fromEntries(Object.entries(changes).filter(([key])=>{
+        if (['head','double_headed','snake','bends'].includes(key)) return node.type==='arrow';
         if (key==='rounded') return node.shape==='rectangle';
         if (key==='crop') return node.type==='image';
         return (node.type==='text'||node.type==='shape') && textFields.has(key);
@@ -791,26 +822,51 @@
     if(commands.length)return command({op:'batch',commands});
     return Promise.resolve(null);
   }
+  function showSnap(point) {
+    $('arrow-snap')?.remove();
+    if(!point?.lock)return;
+    const marker=document.createElement('div');
+    marker.id='arrow-snap';
+    Object.assign(marker.style,{left:`${point.x*UNIT}px`,top:`${point.y*UNIT}px`});
+    world.append(marker);
+  }
+  function arrowPoint(point,event) {
+    const result=event.altKey?point:Arrows.snap(board.nodes,point,camera.zoom);
+    showSnap(result);
+    return result;
+  }
+  function editArrow(g,point,event) {
+    const original=g.nodes[0],n=nodeById(original.id);
+    g.changes=Arrows.ends.includes(g.part)
+      ?{[g.part]:arrowPoint(point,event),bends:[]}
+      :{bends:Arrows.dragSegment(original,Number(g.part),point)};
+    Object.assign(n,g.changes);
+    renderGeometry();
+  }
   // Pointer interactions use the same transforms sent to the CLI/server command path.
   canvas.addEventListener('pointerdown', event => {
     if(markdownEdit||window.Chalkboard?.interactionLocked||event.button===2)return;
     hideMenu();
-    if(event.target.closest('.video-controls'))return;
-    if(event.button===0&&event.target.closest('.office-tabs button,.pdf-controls'))return;
+    if(activeTool!=='arrow' && event.target.closest('.video-controls'))return;
+    if(activeTool!=='arrow'&&event.button===0&&event.target.closest('.office-tabs button,.pdf-controls'))return;
     const preview=event.target.closest('.file-preview,.office-tabs');
-    if(preview){const rect=preview.getBoundingClientRect(),vertical=preview.scrollHeight>preview.clientHeight&&event.clientX>=rect.right-Math.max(8,(preview.offsetWidth-preview.clientWidth)*camera.zoom),horizontal=preview.scrollWidth>preview.clientWidth&&event.clientY>=rect.bottom-Math.max(8,(preview.offsetHeight-preview.clientHeight)*camera.zoom);if(vertical||horizontal)return;}
+    if(activeTool!=='arrow'&&preview){const rect=preview.getBoundingClientRect(),vertical=preview.scrollHeight>preview.clientHeight&&event.clientX>=rect.right-Math.max(8,(preview.offsetWidth-preview.clientWidth)*camera.zoom),horizontal=preview.scrollWidth>preview.clientWidth&&event.clientY>=rect.bottom-Math.max(8,(preview.offsetHeight-preview.clientHeight)*camera.zoom);if(vertical||horizontal)return;}
     const nodeElement=event.target.closest('.node'), node=nodeElement&&nodeById(nodeElement.dataset.id);
     if(editing&&node?.id===editing.id)return;
     finishEdit();
     event.preventDefault();window.getSelection()?.removeAllRanges();canvas.focus({preventScroll:true});
     const point=worldPoint(event), handle=event.target.closest('.resize-handle,.resize-edge');
-    if(activeTool&&event.button===0){if(activeTool==='text'){add('text',point);return;}gesture={type:'create',tool:activeTool,start:point,screen:{x:event.clientX,y:event.clientY},moved:false,preview:null};}
-    else if(handle){event.preventDefault();gesture={type:'resize',corner:handle.dataset.corner,start:point,bounds:bounds(),nodes:selected().map(n=>({...n})),moved:false};}
+    if(activeTool==='arrow'&&event.button===0){
+      gesture={type:'draw-arrow',start:point,tail:arrowPoint(point,event)};
+    }else if(event.target.matches('.arrow-handle')&&event.button===0){
+      gesture={type:'edit-arrow',part:event.target.dataset.arrow,start:point,nodes:structuredClone(selected())};
+    }else if(activeTool&&event.button===0){if(activeTool==='text'){add('text',point);return;}gesture={type:'create',tool:activeTool,start:point,screen:{x:event.clientX,y:event.clientY},moved:false,preview:null};}
+    else if(handle){event.preventDefault();gesture={type:'resize',corner:handle.dataset.corner,start:point,bounds:bounds(),nodes:structuredClone(selected()),moved:false};}
     else if(event.button===1||spaceHeld){event.preventDefault();gesture={type:'pan',start:{x:event.clientX,y:event.clientY},camera:{...camera},moved:false};canvas.classList.add('panning');}
     else if(event.button===0&&node){
       if(event.shiftKey){const next=new Set(selection);if(next.has(node.id)){for(const id of expandGroups([node.id]))next.delete(id);}else next.add(node.id);setSelection(next);}
       else if(!selection.has(node.id))setSelection([node.id]);
-      gesture={type:'move',start:point,video:event.shiftKey?null:nodeElement.querySelector('video'),nodes:selected().map(n=>({...n})),moved:false};
+      gesture={type:'move',start:point,video:event.shiftKey?null:nodeElement.querySelector('video'),nodes:structuredClone(selected()),moved:false};
     }else if(event.button===0){
       if(!event.shiftKey)setSelection([]);
       gesture={type:'marquee',start:point,screen:{x:event.clientX,y:event.clientY},initial:new Set(selection),moved:false};
@@ -818,13 +874,33 @@
     if(gesture){(nodeElement && nodeElement.isConnected && !handle ? nodeElement : canvas).setPointerCapture(event.pointerId);if(event.target===canvas)canvas.focus();}
   });
   canvas.addEventListener('pointermove',event=>{
-    if(!gesture)return;
+    if(!gesture){
+      if(activeTool==='arrow')arrowPoint(worldPoint(event),event);
+      return;
+    }
     const point=worldPoint(event),g=gesture;
     if(g.type==='pan'){camera.x=g.camera.x+event.clientX-g.start.x;camera.y=g.camera.y+event.clientY-g.start.y;scheduleCamera();return;}
     const dx=point.x-g.start.x,dy=point.y-g.start.y;
     if(Math.hypot(dx,dy)*UNIT*camera.zoom>3)g.moved=true;
     if(!g.moved)return;
-    if(g.type==='move'){for(const old of g.nodes){const node=nodeById(old.id);node.x=old.x+dx;node.y=old.y+dy;}renderGeometry();}
+    if(g.type==='draw-arrow'){
+      const n=optimisticNode({type:'arrow',start:g.tail,end:arrowPoint(point,event)});
+      Arrows.layout(n,new Map(board.nodes.map(n=>[n.id,n])));
+      if(!g.preview){g.preview=createNode(n);g.preview.removeAttribute('data-id');g.preview.classList.add('creation-preview');world.append(g.preview);}
+      else styleNode(g.preview,n);
+    }else if(g.type==='edit-arrow')editArrow(g,point,event);
+    else if(g.type==='move'){
+      for(const old of g.nodes){
+        const node=nodeById(old.id);
+        if(old.type==='arrow'){
+          Object.assign(node,structuredClone(old));
+          const box={x:old.x+dx,y:old.y+dy};
+          (g.transforms??=new Map()).set(old.id,box);
+          Arrows.transform(node,box);
+        }else{node.x=old.x+dx;node.y=old.y+dy;}
+      }
+      renderGeometry();
+    }
     else if(g.type==='resize'){
       const b=g.bounds,west=g.corner.includes('w'),east=g.corner.includes('e'),north=g.corner.includes('n'),south=g.corner.includes('s');
       const anchor={x:west?b.x+b.width:b.x,y:north?b.y+b.height:b.y};
@@ -833,7 +909,12 @@
       if(g.nodes.every(scalesProportionally)){const scale=Math.max(.02,((west?-b.width:b.width)*(west?-b.width+dx:b.width+dx)+(north?-b.height:b.height)*(north?-b.height+dy:b.height+dy))/(b.width*b.width+b.height*b.height));sx=sy=scale;}
       for(const old of g.nodes){
         const node=nodeById(old.id);node.x=anchor.x+(old.x-anchor.x)*sx;node.y=anchor.y+(old.y-anchor.y)*sy;
-        if(scalesProportionally(old)){const ratio=Math.min(sx,sy);node.width=old.width*ratio;node.height=old.height*ratio;
+        if(old.type==='arrow'){
+          const box={x:node.x,y:node.y,width:Math.max(.01,old.width*sx),height:Math.max(.01,old.height*sy)};
+          Object.assign(node,structuredClone(old));
+          (g.transforms??=new Map()).set(old.id,box);
+          Arrows.transform(node,box);
+        }else if(scalesProportionally(old)){const ratio=Math.min(sx,sy);node.width=old.width*ratio;node.height=old.height*ratio;
           if(west)node.x+=old.width*sx-node.width;if(north)node.y+=old.height*sy-node.height;
         }else{
           node.width=Math.max(.05,old.width*sx);node.height=Math.max(.05,old.height*sy);
@@ -856,14 +937,42 @@
   function endGesture(event,cancel=false){
     if(!gesture)return;const g=gesture;gesture=null;if(g.preview)g.preview.remove();canvas.classList.remove('panning');$('marquee').hidden=true;
     if(g.type==='pan'){flushCamera();return;}
+    if(g.type==='draw-arrow'){
+      if(cancel){setTool(null);return;}
+      const start=g.tail,end=g.moved?arrowPoint(worldPoint(event),event):{x:start.x+6,y:start.y};
+      setTool(null);
+      if(Math.hypot(start.x-end.x,start.y-end.y)>.01)
+        command({op:'add',node:{type:'arrow',start,end}},{selectAdded:true});
+      return;
+    }
+    if(g.type==='edit-arrow'&&!cancel){
+      if(g.moved){
+        editArrow(g,worldPoint(event),event);
+        const n=nodeById(g.nodes[0].id);
+        if(Arrows.ends.includes(g.part) && Math.hypot(n.start.x-n.end.x,n.start.y-n.end.y)<.01){
+          Object.assign(n,g.nodes[0]);renderGeometry();
+        }else command({op:'update',id:n.id,changes:g.changes});
+      }
+      showSnap();return;
+    }
+    showSnap();
     if(cancel&&g.type==='create'){setTool(null);return;}
     if(!cancel&&g.type==='create'){const end=worldPoint(event);add(g.tool,g.moved?{x:Math.min(g.start.x,end.x),y:Math.min(g.start.y,end.y)}:g.start,g.moved?{width:Math.max(.2,Math.abs(end.x-g.start.x)),height:Math.max(.2,Math.abs(end.y-g.start.y))}:null);return;}
     if(cancel&&g.nodes){for(const old of g.nodes)Object.assign(nodeById(old.id),old);renderGeometry();updateToolbar();return;}
     if(!cancel && !g.moved && g.video)togglePlayback(g.video);
-    if(g.moved&&['move','resize'].includes(g.type))command({op:'transform',nodes:g.nodes.map(({id})=>{
-      const {x,y,width,height}=nodeById(id);
-      return {id,x,y,width,height};
-    })});
+    if(g.moved&&['move','resize'].includes(g.type)){
+      const nodes=g.nodes.map(old=>{
+        const {id,x,y,width,height}=nodeById(old.id);
+        if(old.type==='arrow'){
+          // The final bounds can include a reroute. Commit the original
+          // transform of the free endpoints, leaving locks to their targets.
+          Object.assign(nodeById(id),old);
+          return {id,...g.transforms.get(id)};
+        }
+        return {id,x,y,width,height};
+      });
+      command({op:'transform',nodes});
+    }
     if(g.moved)render();else renderSelection();
   }
   for (const type of ['selectstart', 'dragstart']) canvas.addEventListener(type,event=>{
@@ -1035,8 +1144,8 @@
     if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='g'&&selection.size){event.preventDefault();command({op:event.shiftKey?'ungroup':'group',ids:[...selection]});return;}
     if((event.key==='Backspace'||event.key==='Delete')&&selection.size){event.preventDefault();command({op:'remove',ids:[...selection]});return;}
     if(event.metaKey||event.ctrlKey||event.altKey)return;
-    const key=event.key.toLowerCase();if(key==='t')setTool('text');else if(key==='r')setTool('rectangle');else if(key==='o')setTool('ellipse');else if(key==='d')setTool('diamond');else if(key==='f'){fit();renderSelection();}
-    else if(event.key.startsWith('Arrow')&&selection.size){event.preventDefault();const delta=event.shiftKey?1:.1;const dx=event.key==='ArrowLeft'?-delta:event.key==='ArrowRight'?delta:0,dy=event.key==='ArrowUp'?-delta:event.key==='ArrowDown'?delta:0;const nodes=selected().map(n=>({id:n.id,x:n.x+dx,y:n.y+dy,width:n.width,height:n.height}));for(const n of nodes)Object.assign(nodeById(n.id),n);renderGeometry();command({op:'transform',nodes});}
+    const key=event.key.toLowerCase();if(key==='t')setTool('text');else if(key==='r')setTool('rectangle');else if(key==='o')setTool('ellipse');else if(key==='d')setTool('diamond');else if(key==='a')setTool('arrow');else if(key==='f'){fit();renderSelection();}
+    else if(event.key.startsWith('Arrow')&&selection.size){event.preventDefault();const delta=event.shiftKey?1:.1;const dx=event.key==='ArrowLeft'?-delta:event.key==='ArrowRight'?delta:0,dy=event.key==='ArrowUp'?-delta:event.key==='ArrowDown'?delta:0;const nodes=selected().map(n=>({id:n.id,x:n.x+dx,y:n.y+dy,width:n.width,height:n.height}));command({op:'transform',nodes});}
   });
   document.addEventListener('keyup',event=>{if(event.code==='Space'){spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';}});
   window.addEventListener('blur',()=>{spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';});

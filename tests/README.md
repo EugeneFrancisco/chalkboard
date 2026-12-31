@@ -109,6 +109,8 @@ This checks the rendered line after every letter in a diamond, circle and rectan
 
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_clipboard.py` for Enter-to-edit, keyboard and context-menu copy and paste, pointer placement after camera changes, mixed text and Excel selections, and undo. It defaults to Chromium and WebKit and accepts engine names as arguments.
 
+Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_arrows.py chromium webkit firefox` with the installed engines you want to check. It compares live and saved routes, then exercises drawing, snapping, styles, segment and endpoint dragging, undo, reload, paste and cancellation. The shared cases in `test_arrows.py` cover all 16 pairs of locked sides and free tips in multiple directions.
+
 Run the Office browser check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_office.py`. It uses the bundled Word and Excel documents to check inline rendering, mouse and keyboard sheet switching, collapsing and reopening the workbook, and source-file integrity.
 
 Run the PDF check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_pdf.py`. It checks page navigation, scroll view, reload persistence, recovery after a source change, and the number of rendered pages in a long document.

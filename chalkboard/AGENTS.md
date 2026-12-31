@@ -10,7 +10,7 @@ The browser and your commands edit the same board. Use the CLI from a shell tool
 
 - A **workspace** is the directory containing `.chalkboard/`. A **board** shows only what you choose to add.
 - A **node** is one item on a board. Each node has its own ID, position and size. Two nodes can show the same source file in different places. Move, crop or remove one and the file and the other node stay intact.
-- **Board content** includes notes, shapes and graph settings. A graph can store its own rows or read a CSV from the workspace.
+- **Board content** includes notes, shapes, arrows and graph settings. A graph can store its own rows or read a CSV from the workspace.
 - **Source edits** change the file on disk. Saving an eligible Markdown file is a separate, version-checked operation. Board undo cannot reverse it. Word and Excel previews are read-only.
 
 ## Find a board or create one
@@ -104,7 +104,7 @@ chalkboard nodes expand --board research --id NODE_ID --json
 
 Use `nodes add` with one of `--file PATH`, `--text TEXT` or `--shape SHAPE [--label TEXT]`. Optional flags include `--x`, `--y`, `--width`, `--height`, `--font-size` and `--color`.
 
-A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Chalkboard resolves symlinks when adding a source. Targets inside the workspace follow it when the entire directory moves, even if added by absolute path. External targets keep absolute paths. Returned `source.path` is always absolute. A replacement symlink at the saved target appears missing. Moving an individual file requires a new reference. For a graph, use [a JSON command](#graph-nodes).
+A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Chalkboard resolves symlinks when adding a source. Targets inside the workspace follow it when the entire directory moves, even if added by absolute path. External targets keep absolute paths. Returned `source.path` is always absolute. A replacement symlink at the saved target appears missing. Moving an individual file requires a new reference. Use JSON commands for [arrows](#arrow-nodes) and [graphs](#graph-nodes).
 
 Add a shape, then substitute its returned `data.node.id` for `NODE_ID` in the edits you want to make.
 
@@ -181,11 +181,11 @@ print(json.dumps({"op":"paste", "nodes":board["nodes"][-2:], "x":24, "y":12}))' 
   chalkboard command --board research --json -
 ```
 
-Paste ignores old node IDs. Optionally supply `ids` with one unused new node ID per entry in order. Duplicate IDs fail with `NODE_EXISTS`. Copied group members form independent groups, and a lone member loses its group. Source nodes keep the same file references, including missing files. Keep the snapshot's `source.id` and `source.path` together or the command fails with `INVALID_SOURCE`. Board-owned text, shapes and graph settings can be edited independently. The viewer's selection and clipboard stay local to its tab.
+Paste generates fresh IDs. Arrows bind to the copies of any included targets. Other tips become free at their translated positions. Optionally supply `ids` with one unused new node ID per entry in order. Duplicate IDs fail with `NODE_EXISTS`. Copied group members form independent groups, and a lone member loses its group. Source nodes keep the same file references, including missing files. Keep the snapshot's `source.id` and `source.path` together or the command fails with `INVALID_SOURCE`. Board-owned text, shapes, arrows and graph settings can be edited independently. The viewer's selection and clipboard stay local to its tab.
 
 ### Node fields
 
-Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and the update fields below. Use `text`, `shape` or `graph` for board content. Shapes accept `rectangle`, `ellipse`, or `diamond`. Source nodes require a path. IDs and source references are immutable. Omit `id` to generate one or supply `node_` followed by 32 lowercase hex digits, unique within the board. An explicit ID lets later commands in the same batch target the new node.
+Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and the update fields below. Use `text`, `shape`, `arrow` or `graph` for board content. Shapes accept `rectangle`, `ellipse`, or `diamond`. Source nodes require a path. IDs and source references are immutable. Omit `id` to generate one or supply `node_` followed by 32 lowercase hex digits, unique within the board. An explicit ID lets later commands in the same batch target the new node.
 
 | Update fields | Values and meaning |
 | --- | --- |
@@ -202,6 +202,7 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `stroke_width` | Number from 0 to 20 |
 | `horizontal_align` | `left`, `center`, `right` on text or shape nodes |
 | `vertical_align` | `top`, `middle`, `bottom` on text or shape nodes |
+| `start`, `end`, `head`, `double_headed`, `snake`, `bends` | [Arrow settings](#arrow-nodes) |
 | `graph` | Complete [graph settings](#graph-nodes) on graph nodes |
 | `pdf_view` | PDF-only `page` (default) or `scroll`. Other values return `INVALID_NODE`. |
 | `page` | PDF-only integer from 1 to 2147483647, default 1. Invalid values return `INVALID_NODE`. |
@@ -215,6 +216,27 @@ chalkboard snapshot --board research --json
 ```
 
 Crop origins range from 0 to 1, and crop dimensions from 0.001 to 1. Use `{"x":0,"y":0,"width":1,"height":1}` to reset the crop. Cropping preserves source bytes. A crop change may include both node dimensions to reframe the cropped region. Boards support up to 10,000 nodes.
+
+## Arrow nodes
+
+Create an arrow with `start` and `end` in world units. The following batch adds a rectangle and connects its right edge to a free tip. Use fresh IDs if repeating the example.
+
+```sh
+chalkboard command --board research --json '{
+  "op":"batch","commands":[
+    {"op":"add","node":{"type":"shape","id":"node_11111111111111111111111111111111","x":-8,"y":-2,"width":6,"height":4}},
+    {"op":"add","node":{"type":"arrow","id":"node_22222222222222222222222222222222",
+      "start":{"lock":{"id":"node_11111111111111111111111111111111","side":"right","offset":0.5}},
+      "end":{"x":6,"y":3},"snake":true,"double_headed":true,"head":"open"}}
+  ]}'
+chalkboard nodes update --board research --id node_22222222222222222222222222222222 --changes '{"bends":[6]}' --json
+chalkboard snapshot --board research --json
+```
+
+- Each endpoint is either a free `{"x":0,"y":0}` or a `lock` as above. Replace the entire endpoint to move, attach or release it. A lock needs the ID of an existing non-arrow node and a `side` of `left`, `right`, `top` or `bottom`. The `offset` runs from 0 to 1 down a vertical edge or right along a horizontal edge. It defaults to 0.5 and is fixed there on ellipses and diamonds. Rounded rectangle locks follow the corner arc. Removing a target releases its tips in place.
+- The default is a straight line with one `solid` head at `end`. Choose `head` of `solid` or `open`, booleans `double_headed` and `snake`, and optionally `color` and `stroke_width`. Invalid styles or targets return `INVALID_NODE`. Invalid coordinates or offsets return `INVALID_GEOMETRY`.
+- Inspect the resolved endpoint coordinates and `points`, the ordered [x, y] pairs from start through the corners to end. Bounds are derived. Omit bounds on creation. Subsequent bounds transforms move or scale free tips, while locked tips follow their targets. Arrows accept transform dimensions from 0.01 to 2,000,000. Send bounds changes separately from endpoints and bends.
+- For a snake, set `bends` to one signed world-unit offset per interior segment, measured from the start. Use x for a vertical segment and y for a horizontal one, alternating in path order. Above, the vertical segment moves from x = 2 to x = 4. A three-segment snake can take one offset, a five-segment snake can take three. Supply up to 31 offsets. A route that conflicts with the endpoint directions, clearance or attached boxes falls back to automatic routing. Use `[]` to reset. Replacing an endpoint or setting `snake` resets bends unless supplied together.
 
 ## Graph nodes
 

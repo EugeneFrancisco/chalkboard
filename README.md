@@ -70,6 +70,8 @@ chalkboard new research --no-browser
 | Paste nodes | Move the pointer and press Command/Ctrl+V or right-click blank canvas and choose Paste. |
 | Toggle bold or italic on notes and shape labels | Command/Ctrl+B or Command/Ctrl+I, while selected or editing |
 | Finish a text node | Enter; Shift+Enter inserts a newline |
+| Draw an arrow | Press A and drag between two points. Snap to borders or hold Alt/Option to keep a tip free. |
+| Edit an arrow | Select the line, drag round endpoints or open Arrow style to change the heads and choose snake mode. Drag square handles to adjust turns. |
 | Move nodes | Drag selected nodes |
 | Select a region | Drag empty canvas; only fully enclosed nodes qualify |
 | Pan | Two-finger scroll; Space-drag or middle-button drag |

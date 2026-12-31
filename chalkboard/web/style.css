@@ -438,3 +438,34 @@ button.dropdown::after {
 .pdf-page:only-child { margin-block: auto; }
 .pdf-page + .pdf-page { margin-top: 8px; }
 .pdf-page canvas { display: block; width: 100%; height: 100%; }
+
+#arrow-style .style-options:first-child { border: 0; padding-top: 0; }
+#arrow-style button { min-width: 58px; height: 32px; }
+#arrow-style svg { width: 32px; height: 24px; stroke-width: 1.8; }
+#arrow-style-button svg { width: 25px; height: 20px; }
+.node.arrow { pointer-events: none; }
+.node.arrow svg {
+  display: block; width: 100%; height: 100%; overflow: visible;
+  fill: none; stroke-linecap: round; stroke-linejoin: round;
+}
+.node.arrow:not(.creation-preview) .arrow-head { pointer-events: visiblePainted; }
+.node.arrow:not(.creation-preview) .arrow-hit {
+  stroke: transparent; stroke-width: max(5px, calc(14 * var(--screen-px, 1px)));
+  pointer-events: stroke; cursor: move;
+}
+.creation-preview .arrow-hit { display: none; }
+.arrow-handle, #arrow-snap {
+  position: absolute; z-index: 9; transform: translate(-50%, -50%);
+  width: calc(9 * var(--screen-px)); height: calc(9 * var(--screen-px));
+  background: white; border: var(--screen-px) solid var(--accent); border-radius: 20%;
+}
+.arrow-handle::after { content: ""; position: absolute; inset: calc(-4 * var(--screen-px)); }
+.arrow-handle:is([data-arrow=start], [data-arrow=end]) {
+  border-radius: 50%; width: calc(12 * var(--screen-px)); height: calc(12 * var(--screen-px));
+}
+.arrow-handle.locked, .arrow-handle:hover { background: var(--accent); }
+#arrow-snap {
+  pointer-events: none; border-radius: 50%; background: #120a8f24;
+  width: calc(20 * var(--screen-px, 1px)); height: calc(20 * var(--screen-px, 1px));
+  border: calc(2 * var(--screen-px, 1px)) solid var(--accent);
+}

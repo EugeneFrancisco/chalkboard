@@ -20,6 +20,7 @@ import sqlite3
 import tempfile
 import uuid
 
+from . import arrows
 from .office import OFFICE_SUFFIXES
 
 
@@ -50,7 +51,8 @@ MAX_DIMENSION = 100000
 COLLAPSED_WIDTH = 10
 COLLAPSED_HEIGHT = 2
 TEXT_FLAGS = {"bold", "italic", "underline", "strikethrough"}
-NODE_CHANGES = TEXT_FLAGS | {
+ARROW_FIELDS = {"start", "end", "head", "double_headed", "snake", "bends"}
+NODE_CHANGES = TEXT_FLAGS | ARROW_FIELDS | {
     "pdf_view", "page", "graph", "x", "y", "width", "height", "text", "shape",
     "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color",
     "border_color", "border_style", "rounded", "horizontal_align", "vertical_align",
@@ -138,6 +140,72 @@ def _fields(value, allowed, label):
     unknown = value.keys() - allowed
     if unknown:
         _error("INVALID_COMMAND", f"Unknown {label} fields: {', '.join(sorted(unknown))}.")
+
+
+def _endpoint(value):
+    _fields(value, {"x", "y", "lock"}, "endpoint")
+    if "lock" in value:
+        lock = value["lock"]
+        _fields(lock, {"id", "side", "offset"}, "lock")
+        if not isinstance(lock.get("id"), str) or lock.get("side") not in tuple(arrows.SIDES):
+            _error("INVALID_NODE", "A lock needs a target id and a left, right, top or bottom side.")
+        _number(lock.setdefault("offset", .5), "offset", 0, 1)
+    for axis in ("x", "y"):
+        if axis in value or "lock" not in value:
+            _number(value.get(axis), axis, -MAX_COORD, MAX_COORD)
+
+
+def _layout_arrows(nodes, *, removed=(), changed=None):
+    index = {n["id"]: n for n in nodes}
+    for node in nodes:
+        if node["type"] != "arrow":
+            continue
+        if changed is not None and node["id"] not in changed and not any(
+                node[key].get("lock", {}).get("id") in changed for key in arrows.ENDS):
+            continue
+        for key in arrows.ENDS:
+            if lock := node[key].get("lock"):
+                if lock["id"] in removed:
+                    del node[key]["lock"]
+                elif lock["id"] not in index or index[lock["id"]]["type"] == "arrow":
+                    _error("INVALID_NODE", "Lock to an existing non-arrow node on this board.")
+        arrows.layout(node, index)
+
+
+def _update_arrow(node, changes, creating):
+    _fields(changes, ARROW_FIELDS | {"x", "y", "width", "height", "color", "stroke_width"}, "arrow")
+    if creating and not all(key in changes for key in arrows.ENDS):
+        _error("INVALID_NODE", "An arrow needs start and end points.")
+    if "head" in changes and changes["head"] not in ("solid", "open"):
+        _error("INVALID_NODE", "Arrow head must be solid or open.")
+    for key in ("snake", "double_headed"):
+        if key in changes and type(changes[key]) is not bool:
+            _error("INVALID_NODE", f"{key} must be a boolean.")
+    if "bends" in changes:
+        bends = changes["bends"]
+        if not isinstance(bends, list) or len(bends) > 31:
+            _error("INVALID_NODE", "Supply at most 31 interior segment offsets.")
+        for bend in bends:
+            _number(bend, "bend", -2*MAX_COORD, 2*MAX_COORD)
+    elif "start" in changes or "end" in changes or "snake" in changes:
+        node["bends"] = []
+    for key in arrows.ENDS:
+        if key in changes:
+            _endpoint(changes[key])
+    if changes.keys() & {"x", "y", "width", "height"}:
+        if creating or changes.keys() & {"start", "end", "bends"}:
+            _error("INVALID_NODE", "Supply arrow endpoints separately from bounds transforms.")
+        axis = arrows.directions(node)[0][0]
+        for i, (coord, size) in enumerate((("x", "width"), ("y", "height"))):
+            origin = _number(changes.get(coord, node[coord]), coord, -MAX_COORD, MAX_COORD)
+            scale = _number(changes.get(size, node[size]), size, .01, 2*MAX_COORD) / node[size]
+            for key in arrows.ENDS:
+                point = node[key]
+                if "lock" not in point:
+                    value = origin + (point[coord]-node[coord])*scale
+                    point[coord] = _number(value, coord, -MAX_COORD, MAX_COORD)
+            for j in range(int(i != axis), len(node["bends"]), 2):
+                node["bends"][j] *= scale
 
 
 def _validate_graph(graph, root):
@@ -433,6 +501,7 @@ class Store:
                 if not isinstance(child, dict) or child.get("op") in ("batch", "undo", "redo"):
                     _error("INVALID_COMMAND", "Batches cannot contain batch, undo, or redo commands.")
                 self._apply(conn, board, child)
+            return
         elif op == "add":
             _fields(command, {"op", "node"}, "command")
             if len(board["nodes"]) >= MAX_NODES:
@@ -517,6 +586,10 @@ class Store:
         else:
             _error("INVALID_COMMAND", f"Unknown operation: {op!r}.")
 
+        if op in ("add", "update", "remove", "collapse", "expand", "transform", "paste"):
+            changed = {node["id"]} if op in ("add", "update") else None
+            _layout_arrows(board["nodes"], removed=command["ids"] if op == "remove" else (), changed=changed)
+
     @staticmethod
     def _clean_groups(nodes):
         counts = {}
@@ -545,6 +618,9 @@ class Store:
                 _error("INVALID_COMMAND", "Copied nodes must be objects.")
             # Rebuild from validated fields. Discard old IDs and derived viewer metadata.
             spec = {k: v for k, v in entry.items() if k not in ("id", "group_id", "expanded", "expandable", "csv_version")}
+            if spec.get("type") == "arrow":
+                for field in ("x", "y", "width", "height", "points"):
+                    spec.pop(field, None)
             if ids is not None:
                 spec["id"] = ids[index]
             node = self._new_node(conn, spec, pasted=True)
@@ -564,6 +640,19 @@ class Store:
                     groups[group] = "group_" + uuid.uuid4().hex
                 node["group_id"] = groups[group]
             copies.append(node)
+        mapping = {entry["id"]: copy["id"] for entry, copy in zip(entries, copies)
+                   if isinstance(entry.get("id"), str)}
+        for node in copies:
+            if node["type"] == "arrow":
+                for key in arrows.ENDS:
+                    point = node[key]
+                    if lock := point.get("lock"):
+                        if lock["id"] in mapping:
+                            lock["id"] = mapping[lock["id"]]
+                        else:
+                            del point["lock"]
+                            _endpoint(point)
+        _layout_arrows(copies)
         for axis, size in (("x", "width"), ("y", "height")):
             center = _number(command.get(axis), axis, -MAX_COORD, MAX_COORD)
             low = min(n[axis] for n in copies)
@@ -571,6 +660,9 @@ class Store:
             offset = center - (low + high) / 2
             for node in copies:
                 node[axis] = _number(node[axis] + offset, axis, -MAX_COORD, MAX_COORD)
+                if node["type"] == "arrow":
+                    for key in arrows.ENDS:
+                        node[key][axis] = _number(node[key][axis] + offset, axis, -MAX_COORD, MAX_COORD)
         self._clean_groups(copies)
         board["nodes"].extend(copies)
 
@@ -630,7 +722,7 @@ class Store:
             source = {"id": source_id, "path": path, "name": source_path.name}
         else:
             kind = spec.get("type", "text")
-            if kind not in ("text", "shape", "graph"):
+            if kind not in ("text", "shape", "graph", "arrow"):
                 _error("INVALID_NODE", "File, image, PDF, video, and folder nodes require a file path.")
             expandable = False
         spec.pop("type", None)
@@ -640,6 +732,9 @@ class Store:
                 "font_size": 24, "font_family": "Helvetica", "color": "#292d2a",
                 "fill": "transparent", "stroke_width": 2,
                 "collapsed": bool(source and (collapsed or not expandable))}
+        if kind == "arrow":
+            node = dict(id=node_id, type=kind, color="#292d2a", stroke_width=2, collapsed=False,
+                        head="solid", double_headed=False, snake=False, bends=[])
         if kind in ("text", "shape"):
             node["text"] = ""
             node["font_color"] = "#292d2a"
@@ -669,13 +764,18 @@ class Store:
 
     def _update(self, node, changes, creating=False):
         _fields(changes, NODE_CHANGES, "changes")
+        if node["type"] == "arrow":
+            changes = deepcopy(changes)
+            _update_arrow(node, changes, creating)
+        elif changes.keys() & ARROW_FIELDS:
+            _error("INVALID_NODE", "Arrow settings require an arrow node.")
         # Changes replace whole fields, so old geometry and crop need only a shallow copy.
         previous = node.copy()
         for key, value in changes.items():
             if key in ("x", "y"):
                 _number(value, key, -MAX_COORD, MAX_COORD)
             elif key in ("width", "height"):
-                _number(value, key, MIN_DIMENSION, MAX_DIMENSION)
+                _number(value, key, MIN_DIMENSION, 2*MAX_COORD if node["type"] == "arrow" else MAX_DIMENSION)
             elif key == "pdf_view":
                 if node["type"] != "pdf" or value not in ("page", "scroll"):
                     _error("INVALID_NODE", "PDF view must be page or scroll on a PDF node.")
@@ -726,7 +826,7 @@ class Store:
                 if value["x"] + value["width"] > 1.000001 or value["y"] + value["height"] > 1.000001:
                     _error("INVALID_NODE", "Crop must remain within the image.")
             node[key] = deepcopy(value)
-            if key == "color":
+            if key == "color" and node["type"] != "arrow":
                 # Backward-compatible shorthand; new callers can style each channel independently.
                 if "font_color" not in changes:
                     node["font_color"] = value
