@@ -47,6 +47,15 @@ def run(engine):
             expect(projects).to_have_attribute('aria-expanded', 'false')
             expect(fieldwork).to_be_hidden()
 
+            # The system can still report a double-click after a browsing pause.
+            projects.click()
+            expect(fieldwork).to_be_visible()
+            page.wait_for_timeout(300)
+            page.mouse.down(click_count=2)
+            page.mouse.up(click_count=2)
+            expect(projects).to_have_attribute('aria-expanded', 'false')
+            expect(crumbs).to_be_hidden()
+
             projects.click()
             fieldwork.dblclick()
             expect(crumbs.locator('button')).to_have_text([root.name, 'Projects', 'Fieldwork'])

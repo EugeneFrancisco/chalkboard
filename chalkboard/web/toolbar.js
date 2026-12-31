@@ -168,6 +168,7 @@
   $('save-description').onclick = event => { event.preventDefault(); const description=$('description').value; $('description-dialog').close(); board.command({op:'describe',description}); };
 
   const fileList = $('file-list');
+  const folderDoubleClickMs = 200;
   const folderContents = path => board.api(`/api/files?path=${encodeURIComponent(path)}`);
   const selectedRows = () => fileList.querySelectorAll('.file-row[aria-selected=true]');
 
@@ -273,16 +274,23 @@
         if (children.isConnected) pickerStatus(children, error.message);
       }
     }
+    let lastFolderClick = -Infinity;
     row.onclick = event => {
-      if (event.detail > 1) return;
+      const plainFolderClick = entry.directory && !event.shiftKey && !event.ctrlKey && !event.metaKey;
+      // Keep the browser's double-click gesture, but cap its interval for browsing.
+      if (plainFolderClick && event.detail > 1 && event.timeStamp - lastFolderClick <= folderDoubleClickMs) {
+        loadFiles(entry.path, contents);
+        return;
+      }
+      lastFolderClick = plainFolderClick ? event.timeStamp : -Infinity;
+      if (!plainFolderClick && event.detail > 1) return;
       selectRow(row, event);
-      if (entry.directory && !event.shiftKey && !event.ctrlKey && !event.metaKey) toggleFolder();
+      if (plainFolderClick) toggleFolder();
     };
     row.onpointerdown = event => {
       if (event.button !== 0 || !board.beginFileDrag) return;
       pickerDrag = {entry, start:{x:event.clientX, y:event.clientY}, pointerId:event.pointerId, row, drag:null};
     };
-    row.ondblclick = () => { if (entry.directory) loadFiles(entry.path, contents); };
     row.onkeydown = event => {
       if (event.key === 'Enter' && entry.directory) loadFiles(entry.path);
       else if (event.key === ' ') selectRow(row, event);
