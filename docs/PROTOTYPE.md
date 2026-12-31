@@ -23,6 +23,12 @@ Storage version 2 keeps canonical local targets relative to the workspace and ex
 - MP4, M4V, MOV and WebM nodes start paused and use browser decoding. Click to toggle playback or hover to play, pause and seek. Playback position is local to each player. The viewer streams byte ranges for seeking.
 - Board text, shapes, [arrows](NODE_TYPES.md#board-owned-arrows) and image crops are presentation state. The Markdown editor writes to the referenced file.
 
+## Cardstock rendering
+
+A browser worker generates the sheet in board coordinates. At 240 × 180 px it requests 105 subdivisions, scaling with the square root of area up to 384. Each facet edge splits at neighboring crease endpoints. The renderer samples one two-octave displacement field along those segments and fits quadratic curves through their displaced midpoints. Both sides of a fold follow the same curve. Facet gradients and tapered valley shadows use vector paths clipped to the irregular outline.
+
+The worker keeps up to 64 recent subdivisions independent of color. The viewer caches up to 64 SVG images or 8 MiB of encoded image data. Zoom scales the same paths up to 400% without requesting another sheet. Static SVG snapshots preserve stripes and use the base color for cardstock. JSON preserves the settings. See the [browser checks](../tests/README.md#browser-checks) for the worker benchmark.
+
 ## API and concurrent editing
 
 The CLI and HTTP viewer share `Store.command`. SQLite serializes writers across processes. The viewer polls while idle for external edits. Source paths resolve on the server, and referenced contents stay out of board storage.
@@ -39,7 +45,7 @@ Read-only Word and Excel nodes use a dependency-free Office preview adapter. It 
 
 Safe writable Word/Excel integration requires selecting document engines and verifying round-trip fidelity. Unsupported files stay as reference cards. Periodic metadata checks [recover same-filesystem moves and renames](ARCHITECTURE.md#source-changes-and-identity) within the workspace, including after a restart. Cross-volume identity, manual relinking and race-safe file writes remain follow-up work.
 
-The viewer supports trackpad and mouse input with browser APIs. Actual Safari/macOS trackpad behavior needs the owner's validation. System font fallbacks are used; Excalifont assets and Helvetica redistribution are deferred. There is no native desktop file picker and browser file drops do not upload files or provide trustworthy server paths.
+The viewer supports trackpad and mouse input with browser APIs. Actual Safari/macOS trackpad behavior needs the owner's validation. Text and shape labels can use the bundled [Excalifont Regular](../chalkboard/web/vendor/Excalifont-LICENSE.txt). Other menu fonts rely on system availability. There is no native desktop file picker and browser file drops do not upload files or provide trustworthy server paths.
 
 Image cropping uses toolbar and canvas controls. Press T and click for a growing note or drag for a fixed text box. Drag with a shape tool to draw its bounds. Preview body dragging moves its node, while native scrollbars and wheel events scroll content that actually overflows in the gesture direction. When the preview fits, wheel events pan the board instead. New node frames and deletions appear locally before save acknowledgment, with stable client-created IDs, queued commands, and failure reconciliation. Acknowledgments rebase remaining optimistic operations so an older response cannot resurrect a deleted node or overwrite a later move. A failed save restores acknowledged state and retains the failure indicator. Shape creation renders the actual shape during the drag.
 

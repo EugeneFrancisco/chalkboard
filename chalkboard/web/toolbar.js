@@ -26,6 +26,7 @@
     font_color: node => node.font_color || node.color || Design.colors.ink,
     border_color: node => node.border_color || (node.type==='text' ? 'transparent' : node.color || Design.colors.ink),
     fill: node => node.fill || (node.type==='text' ? 'transparent' : Design.colors.white),
+    fill_style: node => node.fill_style || 'solid',
     border_style: node => node.border_style || 'solid',
     stroke_width: node => node.stroke_width ?? 2,
     rounded: node => !!node.rounded
@@ -79,7 +80,7 @@
     font.style.setProperty('--tool-color',styleValues.font_color(first));
     font.classList.toggle('is-mixed',items.some(node=>styleValues.font_color(node)!==styleValues.font_color(first)));
     shape.classList.toggle('is-mixed',items.some(node=>node.shape!==first.shape ||
-      ['border_color','fill','border_style','stroke_width','rounded'].some(field=>styleValues[field](node)!==styleValues[field](first))));
+      ['border_color','fill','fill_style','border_style','stroke_width','rounded'].some(field=>styleValues[field](node)!==styleValues[field](first))));
     const svg = shape.querySelector('svg');
     // Keep a legible short side for extreme aspect ratios, in either direction.
     const size = svg.viewBox.baseVal.width;
@@ -89,12 +90,14 @@
     const borderless = first.stroke_width===0 || styleValues.border_color(first)==='transparent';
     shape.classList.toggle('empty-frame', borderless && styleValues.fill(first)==='transparent');
     if (!stylePanel || stylePanel===$('arrow-style')) return;
+    const shapes = items.filter(node=>node.type==='shape');
     for (const group of stylePanel.querySelectorAll('[data-field]')) {
-      const field = group.dataset.field;
-      const targets = field==='rounded' ? items.filter(node=>node.shape==='rectangle') : items;
+      const {field,style} = group.dataset;
+      const targets = style && style!=='solid' ? shapes : field==='rounded' ? items.filter(node=>node.shape==='rectangle') : items;
       group.hidden = !targets.length;
       for (const button of group.children) {
-        const active = targets.every(node=>String(styleValues[field](node))===button.dataset.value);
+        const active = targets.every(node=>String(styleValues[field](node))===button.dataset.value &&
+          (!style || button.dataset.value==='transparent' || styleValues.fill_style(node)===style));
         button.setAttribute('aria-pressed',String(active));
       }
     }
@@ -104,15 +107,15 @@
     }
   }
   for (const group of document.querySelectorAll('.style-panel .palette')) {
-    const field = group.dataset.field;
+    const {field,style} = group.dataset;
     const colors = Design.palette.map(({name,value,fill})=>({name,value:field==='fill'?fill:value}));
-    if (field!=='font_color') colors.push({name:field==='fill'?'Transparent':'No border',value:'transparent'});
+    if (style==='solid' || field==='border_color') colors.push({name:field==='fill'?'Transparent':'No border',value:'transparent'});
     for (const {name,value} of colors) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.value = value;
-      button.title = name;
-      button.setAttribute('aria-label',name);
+      button.title = style && style!=='solid' ? name+' · '+style : name;
+      button.setAttribute('aria-label',button.title);
       button.style.setProperty('--swatch-color',value);
       group.append(button);
     }
@@ -130,7 +133,8 @@
     let value = button.dataset.value;
     if (field==='rounded') value = value==='true';
     if (field==='stroke_width') value = Number(value);
-    button.onclick = ()=>board.updateSelected({[field]:value});
+    const changes = field==='fill' ? {fill:value,fill_style:button.parentElement.dataset.style} : {[field]:value};
+    button.onclick = ()=>board.updateSelected(changes);
   }
   for (const button of document.querySelectorAll('[data-format]')) {
     button.onclick = ()=>board.toggleTextStyle(button.dataset.format);

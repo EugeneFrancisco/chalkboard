@@ -60,7 +60,7 @@ ARROW_STYLE = {"head", "heads", "double_headed", "snake"}
 ARROW_FIELDS = ARROW_STYLE | {"start", "end", "bends"}
 NODE_CHANGES = TEXT_FLAGS | ARROW_FIELDS | {
     "pdf_view", "page", "powerpoint_view", "slide", "graph", "metrics", "x", "y", "width", "height", "text", "shape",
-    "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color",
+    "font_size", "font_family", "color", "fill", "fill_style", "stroke_width", "crop", "font_color",
     "border_color", "border_style", "rounded", "horizontal_align", "vertical_align", "auto_size",
 }
 
@@ -582,6 +582,7 @@ class Store:
                 node.update(arrows.style(node))
             node.pop("csv_id", None)
             node.pop("lock_scale", None)
+            node.pop("paper_grain", None)
             if "expanded" in node:
                 node["expanded"].pop("font_size", None)
         return {**board, "can_undo": bool(undo), "can_redo": bool(redo)}
@@ -948,6 +949,9 @@ class Store:
             elif key == "border_style":
                 if node["type"] not in ("text", "shape") or value not in ("solid", "dashed", "dotted"):
                     _error("INVALID_NODE", "border_style must be solid, dashed, or dotted on a text or shape node.")
+            elif key == "fill_style":
+                if node["type"] != "shape" or value not in ("solid", "striped", "cardstock"):
+                    _error("INVALID_NODE", "fill_style must be solid, striped, or cardstock on a shape node.")
             elif key == "rounded":
                 if changes.get("shape", node.get("shape")) != "rectangle" or type(value) is not bool:
                     _error("INVALID_NODE", "rounded must be a boolean on a rectangle.")

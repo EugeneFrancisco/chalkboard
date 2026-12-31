@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- Saved 24 px subdivision, seed 98, two cuts. Transparent shading lets each swatch supply its color. -->
+  <defs>
+    <linearGradient id="light" x2="1" y2="1">
+      <stop stop-color="white" stop-opacity=".55"/>
+      <stop offset="1" stop-color="white" stop-opacity=".06"/>
+    </linearGradient>
+    <linearGradient id="shadow" x2=".3" y2="1">
+      <stop stop-color="#302f2c" stop-opacity=".07"/>
+      <stop offset="1" stop-color="#302f2c" stop-opacity=".26"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#light)" d="M15.9 0H24V24H2.4Z"/>
+  <path fill="#302f2c" opacity=".07" d="M11.3 8.3 2.4 24H0V6.5Z"/>
+  <path fill="url(#shadow)" d="M0 0H15.9L11.3 8.3 0 6.5Z"/>
+</svg>

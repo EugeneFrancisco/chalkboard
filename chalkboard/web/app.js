@@ -76,8 +76,15 @@
     $('board-name').title = next.description || 'Edit board description';
     render();
   }
+  // Label fitting caches dimensions and growing notes save their measured width.
+  // Resolve the bundled face alongside the first board request before measuring.
+  const fontReady = document.fonts.load('24px Excalifont').catch(() => toast('Excalifont could not load. Using a system font.'));
   async function loadBoard() {
-    try { const next=await api('/api/board');if(pending){confirmedBoard=structuredClone(next);revision=next.revision;rebase();}else adopt(next);if(!pending&&!saveError)saveState('Saved'); }
+    try {
+      const [next] = await Promise.all([api('/api/board'), fontReady]);
+      if(pending){confirmedBoard=structuredClone(next);revision=next.revision;rebase();}else adopt(next);
+      if(!pending&&!saveError)saveState('Saved');
+    }
     catch (error) { saveState('Disconnected', true); toast(error.message, true); }
   }
   const makeID = prefix => prefix + crypto.randomUUID().replaceAll('-','');
@@ -432,7 +439,11 @@
     if (node.type === 'shape') {
       const svg = element.querySelector('.shape-background');
       const width = node.width * UNIT, height = node.height * UNIT;
-      if (svg && svg.getAttribute('viewBox') !== `0 0 ${width} ${height}`) Design.drawShape(svg,node,width,height);
+      const preview = gesture?.type==='resize' && gesture.moved && selection.has(node.id) && node.fill_style==='cardstock';
+      if (svg && (svg.getAttribute('viewBox') !== `0 0 ${width} ${height}` || svg.hasAttribute('data-preview') !== !!preview)) {
+        svg.toggleAttribute('data-preview',!!preview);
+        Design.drawShape(svg,preview ? {...node,fill_style:'solid'} : node,width,height);
+      }
     }
   }
   function styleText(element,node) {
@@ -623,8 +634,11 @@
     } else if (node.type === 'shape') {
       const svg = document.createElementNS(svgNS,'svg');
       svg.setAttribute('class','shape-background');
+      // Paper edges may extend past the node. Keep the label's viewport clipped.
+      if (node.fill_style==='cardstock') content.before(svg);
+      else content.append(svg);
       Design.drawShape(svg,node,node.width*UNIT,node.height*UNIT);
-      content.append(svg);textContent(node,content);
+      textContent(node,content);
     } else if (node.type === 'video') {
       content.append(...videoPlayer(node));
     } else if (node.type === 'image') {
@@ -998,6 +1012,8 @@
       const next=Object.fromEntries(Object.entries(changes).filter(([key])=>{
         if (['head','heads','double_headed','snake','bends'].includes(key)) return node.type==='arrow';
         if (key==='rounded') return node.shape==='rectangle';
+        if (key==='fill_style') return node.type==='shape';
+        if (key==='fill' && changes.fill_style && changes.fill_style!=='solid') return node.type==='shape';
         if (key==='crop') return node.type==='image';
         return (node.type==='text'||node.type==='shape') && textFields.has(key);
       }));

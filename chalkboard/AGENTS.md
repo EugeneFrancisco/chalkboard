@@ -131,7 +131,7 @@ Add a shape, then substitute its returned `data.node.id` for `NODE_ID` in the ed
 chalkboard nodes add --board research --shape rectangle --label "Review" --x -19 --y 10 --json
 chalkboard nodes move --board research --id NODE_ID --x 1 --y 10 --json
 chalkboard nodes resize --board research --id NODE_ID --width 12 --height 8 --json
-chalkboard nodes update --board research --id NODE_ID --changes '{"text":"Ready for review","font_color":"#171717","fill":"#ffffff","bold":true,"italic":true,"rounded":true,"border_style":"dashed"}' --json
+chalkboard nodes update --board research --id NODE_ID --changes '{"text":"Ready for review","font_family":"Excalifont","font_color":"#171717","fill":"#ffffff","bold":true,"italic":true,"rounded":true,"border_style":"dashed"}' --json
 chalkboard nodes reorder --board research --id NODE_ID --direction front --json
 chalkboard nodes remove --board research --id NODE_ID --json
 ```
@@ -213,11 +213,12 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `text` | Text or shape label, up to 100,000 characters |
 | `auto_size` | Boolean on text nodes only. When true, the viewer resizes the note as you type. False or absent keeps fixed bounds. Other values or node types return `INVALID_NODE`. |
 | `shape` | `rectangle`, `ellipse`, `diamond` on shape nodes |
-| `font_size`, `font_family` | 1–10,000 CSS pixels and a family name up to 200 characters |
+| `font_size`, `font_family` | 1–10,000 CSS pixels and a family name up to 200 characters. Menu values are `Helvetica` (default), `Georgia, serif`, `monospace` and `Excalifont`. The viewer bundles Excalifont and SVG snapshots embed it for handwritten labels. |
 | `bold`, `italic`, `underline`, `strikethrough` | Independent booleans for the entire text node or shape label. Missing flags mean `false`. |
 | `border_style` | `solid` (default), `dashed` or `dotted` on shapes and text boxes |
 | `rounded` | Boolean on rectangles only. Defaults to `false`. Changing to an ellipse or diamond clears this field. |
 | `font_color`, `border_color`, `fill` | Use `#RGB`, `#RRGGBB`, or `#RRGGBBAA`. Border and fill also accept `transparent` |
+| `fill_style` | Shapes only. `solid` (default), `striped` (diagonal lines with transparent gaps), or `cardstock` (crumpled paper). All use the `fill` color. |
 | `color` | Shorthand for font and border colors when their separate fields are omitted |
 | `stroke_width` | Number from 0 to 20 px at zoom 1. Invalid values return `INVALID_GEOMETRY`. Text and shape border presets are thin (1), medium (2, default) and thick (4). Width and border color are independent. |
 | `horizontal_align` | `left`, `center`, `right` on text or shape nodes |
@@ -240,11 +241,19 @@ chalkboard nodes add --board research --text "Compare the two harvests" --width 
 chalkboard command --board research --json '{"op":"add","node":{"type":"text","text":"Notes","auto_size":true,"x":10}}'
 ```
 
-New rectangles default to a white fill and an ink border. Use `"fill":"transparent"` to show content underneath. Invalid formatting flags, border styles or corner settings return `INVALID_NODE`. To create a styled shape and inspect the resulting fields, run
+New rectangles default to a white fill and an ink border. Ellipses and diamonds start transparent. Supply a visible `fill` color to see stripes or cardstock. Invalid formatting flags, border styles, corner settings or fill styles on a shape return `INVALID_NODE`.
+
+Cardstock uses the shape ID as its seed. Moving a shape keeps its folds, resizing recomputes them, and a pasted copy gets a new pattern. To create a styled shape and inspect the resulting fields, run
 
 ```sh
-chalkboard command --board research --json '{"op":"add","node":{"type":"shape","shape":"rectangle","text":"Review","rounded":true,"border_style":"dotted","stroke_width":4,"bold":true,"underline":true}}'
+chalkboard command --board research --json '{"op":"add","node":{"type":"shape","shape":"rectangle","text":"Review","rounded":true,"fill":"#f4dfb5","fill_style":"cardstock","border_style":"dotted","stroke_width":4,"bold":true,"underline":true}}'
 chalkboard snapshot --board research --json
+```
+
+To switch the shape to striped Cadmium Yellow in one edit, substitute its ID for `NODE_ID`.
+
+```sh
+chalkboard nodes update --board research --id NODE_ID --changes '{"fill":"#fff2bf","fill_style":"striped"}' --json
 ```
 
 Crop origins range from 0 to 1, and crop dimensions from 0.001 to 1. Use `{"x":0,"y":0,"width":1,"height":1}` to reset the crop. Cropping preserves source bytes. A crop change may include both node dimensions to reframe the cropped region. Boards support up to 10,000 nodes.
@@ -371,7 +380,7 @@ chalkboard snapshot --board research --output /tmp/research.json --json
 chalkboard snapshot --board research --output /tmp/research.svg --json
 ```
 
-Use a new `.json` or `.svg` path outside `.chalkboard/`. Existing files, symlinks, and referenced sources are protected. Export returns `{output, revision}`. SVG fits all nodes and may embed source images. It shows graphs and training charts as labels, omits live editors and text previews, approximates label wrapping, and fails with `UNSUPPORTED_SNAPSHOT` for cropped images. Use JSON for exact state.
+Use a new `.json` or `.svg` path outside `.chalkboard/`. Existing files, symlinks, and referenced sources are protected. Export returns `{output, revision}`. SVG fits all nodes and may embed source images. It preserves stripes and approximates cardstock with the solid fill color. It shows graphs and training charts as labels, omits live editors and text previews, approximates label wrapping, and fails with `UNSUPPORTED_SNAPSHOT` for cropped images. Use JSON for exact state.
 
 ## Open a viewer for the user
 

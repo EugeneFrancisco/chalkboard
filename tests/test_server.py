@@ -304,7 +304,11 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.store.get_board('demo')['nodes'], [])
 
     def test_static_assets_have_explicit_types_and_security_headers(self):
-        for path, content_type in (('/', 'text/html'), ('/app.js', 'text/javascript'), ('/style.css', 'text/css')):
+        for path, content_type in (
+            ('/', 'text/html'), ('/app.js', 'text/javascript'), ('/style.css', 'text/css'),
+            ('/cardstock-worker.js', 'text/javascript'), ('/cardstock-geometry.js', 'text/javascript'),
+            ('/vendor/Excalifont-Regular.woff2', 'font/woff2'), ('/icons/cardstock.svg', 'image/svg+xml'),
+        ):
             with self.subTest(path=path):
                 status, headers, body = self.request(path=path)
                 self.assertEqual(status, 200)

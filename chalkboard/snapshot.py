@@ -53,6 +53,11 @@ def render_svg(board):
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="{x} {y} {width} {height}" width="{min(4096, width)}" height="{min(4096, height)}">',
              f'<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="white"/>',
              f'<title>{escape(board["name"])} — revision {board["revision"]}</title>']
+    if any(n.get('font_family') == 'Excalifont' and n.get('text') for n in nodes):
+        face = Path(__file__).parent / 'web' / 'vendor' / 'Excalifont-Regular.woff2'
+        encoded = base64.b64encode(face.read_bytes()).decode('ascii')
+        parts.append('<style>@font-face{font-family:Excalifont;'
+                     f'src:url(data:font/woff2;base64,{encoded}) format("woff2")}}</style>')
     for index, n in enumerate(nodes):
         if n["type"] == "arrow":
             parts.append(arrows.svg(n))
@@ -84,6 +89,11 @@ def render_svg(board):
                 label = source.get('name', 'Missing image')
         elif n['type'] in ('shape', 'text'):
             shape = n.get('shape', 'rectangle')
+            if n.get('fill_style') == 'striped':
+                parts.append(f'<defs><pattern id="stripes{index}" patternUnits="userSpaceOnUse" '
+                             f'width="8" height="8" patternTransform="rotate(45)">'
+                             f'<rect x="3" width="2" height="8" fill="{fill}"/></pattern></defs>')
+                fill = f'url(#stripes{index})'
             outline = f'fill="{fill}" stroke="{border}" stroke-width="{stroke_width}"'
             if n.get('border_style') == 'dashed':
                 outline += f' stroke-dasharray="{4*stroke_width} {3*stroke_width}"'

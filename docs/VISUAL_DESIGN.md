@@ -46,6 +46,8 @@ The rectangle creation tool is a fixed square. The shape style button shows a li
 
 Show six tinted fill swatches and transparent as rounded squares, then six border colors as lines and a no-border control. Offer thin (1 px), medium (2 px, default) and thick (4 px) borders independently of color and the solid, dashed and dotted patterns. Show square and rounded corner options only for selections containing rectangles. Keep the panel open for successive choices. Escape closes it without clearing the selection.
 
+Align three rows of fill swatches in seven columns. The first row contains six solid colors and transparent. Stripes and cardstock each use the same six color columns. Each button previews the fill and applies color and style in one undoable edit. Stripes rise to the right with a 2 px line every 8 px on the board. Reuse the [two-crease sample](../chalkboard/web/icons/cardstock.svg) over each cardstock color. Text boxes only have solid swatches. Patterned swatches in mixed selections apply to shapes alone.
+
 Image selections expose Crop. Collapse remains available for eligible file-nodes. Avoid overlapping board shortcuts with an active file editor.
 
 Place slightly slim solid arrows pointing left (undo) and right (redo) at the upper left; avoid curved arrows and a surrounding floating window. They are visible only in board focus and operate only on board history.
@@ -70,7 +72,9 @@ Use **Helvetica**, then Arial and the system sans-serif fallback on platforms
 without Helvetica. Keep the same stack for UI, new text and shapes, graph nodes,
 labels, legends, viewer controls, Markdown and Office previews. Honor explicitly
 chosen fonts. Reserve monospace for code, source and aligned text file previews.
-The font menu offers Helvetica, Georgia and Mono. Use installed system fonts.
+The font menu offers Helvetica, Georgia, Mono and Excalifont. Preview each
+family in the menu. Use the bundled [Excalifont Regular](https://plus.excalidraw.com/excalifont)
+for handwriting and installed system fonts for the other options.
 
 | Role | Size and weight |
 | --- | --- |

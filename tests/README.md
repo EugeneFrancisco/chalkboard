@@ -129,7 +129,16 @@ For board text and shape label editing in WebKit and Chromium, run
 /tmp/chalkboard-browser-venv/bin/python tests/browser_editor_zoom.py
 /tmp/chalkboard-browser-venv/bin/python tests/browser_text_bounds.py
 /tmp/chalkboard-browser-venv/bin/python tests/browser_border_width.py
+/tmp/chalkboard-browser-venv/bin/python tests/browser_cardstock.py --benchmark
 ```
+
+The fill check exercises all three swatch rows, mixed selections, undo, movement, resizing and reload. It verifies clipping, transparency, border patterns and reuse of the same vector image at 400% zoom. The optional `--benchmark` reports median worker time to generate a new sheet, including geometry, shading and SVG encoding. It excludes startup, message transfer and display.
+
+| Linux browser on Xeon E5-2660 | 240 × 180 | 800 × 600 |
+| --- | ---: | ---: |
+| Chromium | 6 ms | 36 ms |
+| WebKit | 10 ms | 34 ms |
+| Firefox | 14 ms | 52 ms |
 
 The shape check inspects the rendered line after every letter in a diamond, circle and rectangle, then exercises Backspace, Enter and reload. The bounds check covers click and drag placement, wrapping, undo, resizing and re-editing. The border check covers presets, mixed selections, auto-sized notes and SVG output. The zoom check verifies that modified wheel events and zoom buttons change the canvas scale while preserving the caret in both editors. Pass engine names such as `webkit` or `firefox` to run specific installed browsers. Linux WebKit can catch layout regressions shared with Safari. Native macOS Safari and trackpad checks still need a Mac.
 
