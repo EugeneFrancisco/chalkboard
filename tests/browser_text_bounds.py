@@ -58,6 +58,14 @@ def run(engine):
             page.keyboard.press('Enter')
             original = saved()
             assert original['auto_size'] and original['text'] == sentence
+            page.get_by_role('combobox', name='Font family').click()
+            page.get_by_role('option', name='Excalifont').click()
+            handwritten = saved()
+            assert handwritten['auto_size'] and handwritten['font_family'] == 'Excalifont'
+            assert handwritten['width'] != original['width']
+            expect(label).to_have_css('font-size', '24px')
+            page.locator('#undo').click()
+            assert saved() == original
             resize(165, 135)
             wrapped(note)
             page.mouse.up()

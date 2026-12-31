@@ -48,8 +48,15 @@ def run(engine):
                 page.keyboard.press('Escape')
                 expect(page.locator('#save-state')).to_have_text('Saved')
                 assert label.inner_text() == 'Monday\nPlan', (engine.name, kind, label.inner_text())
+            page.get_by_role('combobox', name='Font family').click()
+            page.get_by_role('option', name='Excalifont').click()
+            expect(page.locator('#save-state')).to_have_text('Saved')
+            expect(label).to_have_css('font-family', 'Excalifont')
             page.reload()
             expect(page.locator('#save-state')).to_have_text('Saved')
+            expect(label).to_have_css('font-family', 'Excalifont')
+            assert page.evaluate("""[...document.fonts].some(face =>
+                face.family === 'Excalifont' && face.status === 'loaded')""")
             for kind, _, _ in shapes:
                 assert page.locator('.node.' + kind + ' .node-text-value').inner_text() == 'Monday\nPlan'
             browser.close()

@@ -733,6 +733,42 @@ class StoreTests(unittest.TestCase):
         self.assertTrue(restored['rounded'])
         self.assertEqual(restored['fill'], 'transparent')
 
+    def test_shape_fill_history_and_paste(self):
+        before = self.command({'op': 'add', 'node': {'type': 'shape', 'fill': '#fc9'}})
+        original = before['nodes'][0]
+        self.assertNotIn('fill_style', original)
+        self.assertNotIn('paper_grain', original)
+        reopened = Store(self.root)
+        reopened.init()
+        self.assertEqual(reopened.get_board('demo'), before)
+        update = {'op': 'update', 'id': original['id']}
+        settings = {'fill_style': 'cardstock', 'paper_grain': 18.5}
+        paper = self.command({**update, 'changes': settings})['nodes'][0]
+        self.assertEqual(paper, {**original, **settings})
+        self.assertEqual(reopened.get_board('demo')['nodes'], [paper])
+        self.assertEqual(self.command({'op': 'undo'})['nodes'], [original])
+        self.assertEqual(self.command({'op': 'redo'})['nodes'], [paper])
+        pasted = self.command({'op': 'paste', 'nodes': [paper], 'x': 8, 'y': 4})['nodes'][-1]
+        self.assertNotEqual(pasted['id'], paper['id'])
+        for key, value in settings.items():
+            self.assertEqual(pasted[key], value)
+        for style in ('striped', 'solid'):
+            changed = self.command({**update, 'changes': {'fill_style': style}})['nodes'][0]
+            self.assertEqual(changed, {**paper, 'fill_style': style})
+
+    def test_shape_fill_validation(self):
+        for changes in ({'fill_style': 'striped'}, {'paper_grain': 12}):
+            self.assert_unchanged_after_error({'op': 'add', 'node': {'type': 'text', **changes}})
+        for value in (0, 100):
+            node = self.command({'op': 'add', 'node': {'type': 'shape', 'paper_grain': value}})['nodes'][-1]
+            self.assertEqual(node['paper_grain'], value)
+        for field, values in [('paper_grain', [-1, 101, True, None, '12', float('nan')]),
+                              ('fill_style', ['stripe', [], None])]:
+            for value in values:
+                with self.subTest(field=field, value=value), self.assertRaises(ChalkboardError) as error:
+                    self.command({'op': 'update', 'id': node['id'], 'changes': {field: value}})
+                self.assertEqual(error.exception.code, 'INVALID_NODE')
+
     def test_style_validation_and_transparency(self):
         text = self.add_text()
         for changes in ({'rounded':True}, {'bold':1}, {'italic':'true'}, {'underline':None},

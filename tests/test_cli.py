@@ -205,10 +205,10 @@ class CliTests(unittest.TestCase):
     def test_svg_snapshot_preserves_shape_and_text_styles(self):
         self.initialize()
         nodes = [
-            {'type':'shape', 'rounded':True, 'border_style':'dashed', 'text':'Label', 'bold':True},
-            {'type':'shape', 'shape':'ellipse', 'border_style':'dotted'},
-            {'type':'shape', 'shape':'diamond', 'border_style':'dashed'},
-            {'type':'text', 'text':'Note', 'italic':True, 'underline':True, 'strikethrough':True},
+            {'type':'shape', 'rounded':True, 'border_style':'dashed', 'text':'Label', 'bold':True, 'font_family':'Excalifont'},
+            {'type':'shape', 'shape':'ellipse', 'border_style':'dotted', 'fill':'#fc9', 'fill_style':'striped'},
+            {'type':'shape', 'shape':'diamond', 'border_style':'dashed', 'fill':'#abcdef80', 'fill_style':'cardstock'},
+            {'type':'text', 'text':'Note', 'italic':True, 'underline':True, 'strikethrough':True, 'font_family':'Excalifont'},
         ]
         batch = {'op':'batch', 'commands':[{'op':'add', 'node':node} for node in nodes]}
         result = self.run_cli('command', '--board', 'demo', '-', input=json.dumps(batch))
@@ -219,9 +219,18 @@ class CliTests(unittest.TestCase):
         rect = svg.find('.//{*}rect[@stroke-dasharray]')
         self.assertGreater(float(rect.get('rx')), 0)
         self.assertEqual(rect.get('stroke-dasharray'), '8 6')
-        self.assertEqual(svg.find('.//{*}ellipse').get('stroke-linecap'), 'round')
+        ellipse = svg.find('.//{*}ellipse')
+        self.assertEqual(ellipse.get('stroke-linecap'), 'round')
+        stripes = svg.find('.//{*}pattern')
+        self.assertEqual(ellipse.get('fill'), f"url(#{stripes.get('id')})")
+        self.assertEqual(stripes.get('patternTransform'), 'rotate(45)')
+        self.assertEqual(stripes.find('{*}rect').get('fill'), '#fc9')
+        self.assertEqual(svg.find('.//{*}polygon').get('fill'), '#abcdef80')
         self.assertEqual(svg.find('.//{*}polygon').get('stroke-dasharray'), '8 6')
         label, note = svg.findall('.//{*}text')
+        self.assertEqual([label.get('font-family'), note.get('font-family')], ['Excalifont'] * 2)
+        face = (REPO / 'chalkboard/web/vendor/Excalifont-Regular.woff2').read_bytes()
+        self.assertEqual(output.read_bytes().count(b'data:font/woff2;base64,' + base64.b64encode(face)), 1)
         self.assertEqual(label.get('font-weight'), 'bold')
         self.assertEqual(note.get('font-style'), 'italic')
         self.assertEqual(note.get('text-decoration'), 'underline line-through')
@@ -238,6 +247,7 @@ class CliTests(unittest.TestCase):
         output = self.root / 'wrapped.svg'
         self.run_cli('snapshot', '--board', 'demo', '--output', str(output))
         labels = ET.parse(output).findall('.//{*}text')
+        self.assertNotIn(b'data:font/woff2', output.read_bytes())
         self.assertGreater(len(labels), 1)
         self.assertEqual(' '.join(row.text for row in labels), note['text'])
         self.assertLess(float(labels[0].get('font-size')), 24)

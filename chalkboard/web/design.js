@@ -13,6 +13,81 @@ const Design = (() => {
     document.documentElement.style.setProperty('--'+name, value);
   }
 
+  function stripeFill(svg,color,miniature) {
+    const pattern = document.createElementNS(svg.namespaceURI,'pattern');
+    const pitch = miniature ? 4 : 8;
+    pattern.id = 'stripes-'+ ++serial;
+    pattern.setAttribute('patternUnits','userSpaceOnUse');
+    pattern.setAttribute('width',pitch);
+    pattern.setAttribute('height',pitch);
+    pattern.setAttribute('patternTransform','rotate(45)');
+    const line = document.createElementNS(svg.namespaceURI,'path');
+    line.setAttribute('d',`M${pitch/2} 0v${pitch}`);
+    line.setAttribute('stroke',color);
+    line.setAttribute('stroke-width',pitch/4);
+    pattern.append(line);
+    svg.append(pattern);
+    return `url(#${pattern.id})`;
+  }
+
+  // Keep recent canvases across label edits, resizing, and undo. The worker
+  // owns the subdivision cache and only starts on the first cardstock node.
+  const papers = new Map(), pending = new Map();
+  let worker, pixels = 0;
+  function cardstock(svg,node,width,height,inset) {
+    const {id,shape,rounded=false,fill=colors.white,paper_grain=12} = node;
+    const spec = {id,width,height,inset,shape,rounded,fill,paper_grain};
+    const key = JSON.stringify(spec);
+    svg.paperKey = key;
+    const apply = ({canvas,path}) => {
+      if (svg.paperKey !== key || !svg.parentElement) return;
+      const border = document.createElementNS(svg.namespaceURI,'path');
+      border.setAttribute('d',path);
+      border.setAttribute('fill','none');
+      if (shape==='diamond') border.setAttribute('stroke-linejoin','round');
+      strokeShape(border,node,node.stroke_width ?? 2);
+      svg.replaceChildren(border);
+      svg.before(canvas);
+    };
+    const cached = papers.get(key);
+    if (cached) {
+      papers.delete(key);
+      papers.set(key,cached);
+      apply(cached);
+      return;
+    }
+    if (!worker) {
+      worker = new Worker('/cardstock-worker.js');
+      worker.onerror = () => {
+        pending.clear();
+        worker.terminate();
+        worker = null;
+        window.Chalkboard?.toast('Cardstock could not load. Showing solid fills.',true);
+      };
+      worker.onmessage = ({data:{key,path,bitmap}}) => {
+        const canvas = document.createElement('canvas');
+        canvas.className = 'cardstock';
+        canvas.setAttribute('aria-hidden','true');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext('bitmaprenderer').transferFromImageBitmap(bitmap);
+        const result = {canvas,path};
+        papers.set(key,result);
+        pixels += canvas.width*canvas.height;
+        while (papers.size > 64 || pixels > 4*1024*1024) {
+          const oldest = papers.keys().next().value;
+          const {canvas} = papers.get(oldest);
+          pixels -= canvas.width*canvas.height;
+          papers.delete(oldest);
+        }
+        pending.get(key)?.(result);
+        pending.delete(key);
+      };
+    }
+    if (!pending.has(key)) worker.postMessage({...spec,key});
+    pending.set(key,apply);
+  }
+
   // Share shape geometry while keeping small toolbar outlines legible.
   function drawShape(svg, node, width, height, iconSize = 0) {
     const weight = node.stroke_width ?? 2;
@@ -32,13 +107,22 @@ const Design = (() => {
     } else {
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     }
+    svg.paperKey = null;
+    if (svg.previousElementSibling?.classList.contains('cardstock')) svg.previousElementSibling.remove();
+    svg.querySelector('pattern')?.remove();
     let shape = svg.firstElementChild;
     if (shape?.localName !== tag) {
       shape = document.createElementNS(svg.namespaceURI, tag);
       svg.replaceChildren(shape);
     }
     for (const [key,value] of Object.entries(attrs)) shape.setAttribute(key,value);
-    shape.setAttribute('fill', node.fill || (node.type === 'text' ? 'transparent' : colors.white));
+    const fill = node.fill || (node.type === 'text' ? 'transparent' : colors.white);
+    shape.setAttribute('fill', node.fill_style==='striped' && fill!=='transparent' ? stripeFill(svg,fill,iconSize) : fill);
+    strokeShape(shape,node,stroke,iconSize);
+    if (!iconSize && node.fill_style==='cardstock' && fill!=='transparent') cardstock(svg,node,width,height,inset);
+  }
+
+  function strokeShape(shape,node,stroke,iconSize) {
     shape.setAttribute('stroke', node.border_color || (node.type === 'text' ? 'transparent' : node.color || colors.ink));
     shape.setAttribute('stroke-width', stroke);
     shape.removeAttribute('stroke-linecap');

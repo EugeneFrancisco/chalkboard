@@ -26,6 +26,7 @@
     font_color: node => node.font_color || node.color || Design.colors.ink,
     border_color: node => node.border_color || (node.type==='text' ? 'transparent' : node.color || Design.colors.ink),
     fill: node => node.fill || (node.type==='text' ? 'transparent' : Design.colors.white),
+    fill_style: node => node.fill_style || 'solid',
     border_style: node => node.border_style || 'solid',
     stroke_width: node => node.stroke_width ?? 2,
     rounded: node => !!node.rounded
@@ -74,12 +75,22 @@
       button.setAttribute('aria-pressed',String(styles.every(n=>String(n[field])===button.dataset.value)));
     }
   }
+  const grain = $('paper-grain'), syncGrain = Design.slider(grain);
+  function showGrain(mixed=false) {
+    syncGrain();
+    const value = mixed ? 'Mixed' : grain.value+'%';
+    grain.setAttribute('aria-valuetext',value);
+    $('grain-control').querySelector('output').value = value;
+  }
+  grain.oninput = () => showGrain();
+  grain.onchange = () => board.updateSelected({paper_grain:grain.valueAsNumber});
+
   function refreshStyles(items) {
     const first = items[0], font = $('font-color-button'), shape = $('shape-style-button');
     font.style.setProperty('--tool-color',styleValues.font_color(first));
     font.classList.toggle('is-mixed',items.some(node=>styleValues.font_color(node)!==styleValues.font_color(first)));
     shape.classList.toggle('is-mixed',items.some(node=>node.shape!==first.shape ||
-      ['border_color','fill','border_style','stroke_width','rounded'].some(field=>styleValues[field](node)!==styleValues[field](first))));
+      ['border_color','fill','fill_style','border_style','stroke_width','rounded'].some(field=>styleValues[field](node)!==styleValues[field](first))));
     const svg = shape.querySelector('svg');
     // Keep a legible short side for extreme aspect ratios, in either direction.
     const size = svg.viewBox.baseVal.width;
@@ -89,9 +100,17 @@
     const borderless = first.stroke_width===0 || styleValues.border_color(first)==='transparent';
     shape.classList.toggle('empty-frame', borderless && styleValues.fill(first)==='transparent');
     if (!stylePanel || stylePanel===$('arrow-style')) return;
+    const shapes = items.filter(node=>node.type==='shape');
+    const papers = shapes.filter(node=>node.fill_style==='cardstock');
+    $('grain-control').hidden = !papers.length;
+    if (papers.length && !grain.matches(':active')) {
+      const level = papers[0].paper_grain ?? 12;
+      grain.value = level;
+      showGrain(papers.some(node=>(node.paper_grain ?? 12)!==level));
+    }
     for (const group of stylePanel.querySelectorAll('[data-field]')) {
       const field = group.dataset.field;
-      const targets = field==='rounded' ? items.filter(node=>node.shape==='rectangle') : items;
+      const targets = field==='fill_style' ? shapes : field==='rounded' ? items.filter(node=>node.shape==='rectangle') : items;
       group.hidden = !targets.length;
       for (const button of group.children) {
         const active = targets.every(node=>String(styleValues[field](node))===button.dataset.value);
@@ -138,6 +157,7 @@
   // Pointer choices keep keyboard input on the board or in the active label.
   for (const element of document.querySelectorAll('.style-tool,.style-panel')) {
     element.onmousedown = event=>{
+      if (event.target===grain) return;
       event.preventDefault();
       if (!stylePanel && !board.getState().editing) $('canvas').focus({preventScroll:true});
     };

@@ -36,7 +36,6 @@ Start with the [first packaged release checklist](UPDATES.md#first-packaged-rele
 | Failures | Persistence failure UI, source conflict window details, optimistic-state reconciliation, missing-source restoration |
 | Word/Excel | Open source engine candidates, licenses/footprint, supported extensions/features, fidelity criteria, edit/save granularity |
 | Node UI | Image format support, crop UI, folder window interactions, minimum readable shape label size and overflow in very small shapes |
-| Fonts/colors | Excalifont acquisition/distribution if a handwriting option is needed. See [visual design](VISUAL_DESIGN.md) for current fonts and palette. |
 | API | Compatibility and schema evolution for the [current interface](../chalkboard/AGENTS.md) |
 | Snapshots | Additional formats, dimensions, loading policy, revision consistency, and whether to expose viewer bounds, zoom, selection, and focus |
 | Agent integrations | [User-level setup](ARCHITECTURE.md#user-level-agent-setup) supports Codex and Claude Code. Decide which additional agents and integration protocols to support and validate their guide discovery. |
