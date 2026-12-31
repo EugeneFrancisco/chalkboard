@@ -2,7 +2,7 @@
 
 ## Scope and architecture
 
-The first prototype delivers the real CLI and a local browser canvas. It uses Python 3.10+ standard-library modules (`argparse`, `sqlite3`, `http.server`) and plain browser JavaScript/CSS. There are no runtime dependencies, no frontend build, and no platform-specific file APIs. Linux execution is validated; macOS and Windows validation remains pending.
+The first prototype delivers the real CLI and a local browser canvas. It uses Python 3.10+ standard-library modules (`argparse`, `sqlite3`, `http.server`) and plain browser JavaScript/CSS. There are no runtime dependencies or frontend build. Linux uses an optional `statx` lookup for file creation time. Linux execution is validated; macOS and Windows validation remains pending.
 
 The installed package or development checkout supplies the executable code and web assets. Each `.chalkboard/` holds local state, metadata, runtime records and generated guides. Initialization refreshes `.chalkboard/AGENTS.md` from the packaged [source](../chalkboard/AGENTS.md). See [Updates and releases](UPDATES.md) for the upgrade workflow and release checklist, and the [README](../README.md) for running through SSH from a Mac.
 
@@ -35,7 +35,7 @@ PowerPoint nodes request individual slides from the local `.pptx` package in pre
 
 Read-only Word and Excel nodes use a dependency-free Office preview adapter. It reads selected entries from `.docx` and `.xlsx` files and sends structured preview data through the authenticated source routes. Word renders body text, basic formatting, and tables. Excel fetches one worksheet on demand. Layout fidelity, worksheet number formats, charts, embedded media, formula recalculation, and legacy `.doc`/`.xls` support remain future work.
 
-Safe writable Word/Excel integration requires selecting document engines and verifying round-trip fidelity. Unsupported files stay as reference cards. Source freshness uses periodic metadata checks and browser reloads. Source renames/moves, cross-volume identity, relinking, and race-safe file writes remain follow-up work.
+Safe writable Word/Excel integration requires selecting document engines and verifying round-trip fidelity. Unsupported files stay as reference cards. Periodic metadata checks [recover same-filesystem moves and renames](ARCHITECTURE.md#source-changes-and-identity) within the workspace, including after a restart. Cross-volume identity, manual relinking and race-safe file writes remain follow-up work.
 
 The viewer supports trackpad and mouse input with browser APIs. Actual Safari/macOS trackpad behavior needs the owner's validation. System font fallbacks are used; Excalifont assets and Helvetica redistribution are deferred. There is no native desktop file picker and browser file drops do not upload files or provide trustworthy server paths.
 

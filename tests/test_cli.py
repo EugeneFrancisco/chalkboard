@@ -120,6 +120,22 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.run_cli('nodes', 'list', '--board', 'demo'), [])
         self.assertEqual(source.read_text(), 'underlying source')
 
+    def test_snapshot_recovers_an_offline_move_without_a_viewer(self):
+        self.initialize()
+        source = self.root / 'data.txt'
+        source.write_text('example')
+        node = self.run_cli('nodes', 'add', '--board', 'demo', '--file', source.name)['node']
+        folder = self.root / 'archive'
+        folder.mkdir()
+        moved = source.rename(folder / source.name)
+        snapshot = self.run_cli('snapshot', '--board', 'demo')
+        recovered = snapshot['nodes'][0]
+        self.assertEqual(snapshot['revision'], 1)
+        self.assertEqual(recovered['id'], node['id'])
+        self.assertEqual(recovered['source']['id'], node['source']['id'])
+        self.assertEqual(recovered['source']['path'], str(moved.resolve()))
+        self.assertTrue(recovered['source']['exists'])
+
     def test_text_shape_update_and_undo_redo(self):
         self.initialize()
         text = self.run_cli('nodes', 'add', '--board', 'demo', '--text', 'Hello')

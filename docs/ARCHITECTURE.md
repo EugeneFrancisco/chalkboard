@@ -67,7 +67,9 @@ Document engines must preserve unsupported content or refuse unsafe writes. Rend
 
 ## Source changes and identity
 
-Monitor filesystem events for edits, renames, moves, and deletions. Paths alone are insufficient identity. **Proposed approach:** combine application source IDs, filesystem identity where available, directory event correlation, and reconciliation when events are lost. Account for atomic replacement by external editors, which may change filesystem identity at the same path.
+The source registry maps each stable source ID to its current path across boards and history. Workspace references record device, inode, file type and creation time where available. On filesystems without creation times, a matching modification time helps guard against inode reuse. Only metadata is stored. Previous paths validate references copied before a move.
+
+Board reads check the saved locations. A missing identity triggers one workspace search for the affected sources, outside the layout write transaction. The search skips symlinks, excluded directories and ambiguous hard links. On a match the server verifies the location again under a write lock. Otherwise a regular replacement at the original path can establish a new identity. The viewer retries failed searches with increasing delays of up to 30 seconds and checks the saved path on every poll. Existing previews remain mounted for at least three seconds after a failed lookup, until a later poll confirms the loss.
 
 A missing source leaves a persistent node showing `{Filename} can’t be found.` in a light gray square. A rename or move should preserve node identity when tracking can resolve it. Tracking outside watched roots, cross-volume moves, ambiguous replacement, and manual relinking remain open.
 

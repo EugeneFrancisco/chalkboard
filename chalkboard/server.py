@@ -477,7 +477,11 @@ class ViewerHandler(BaseHTTPRequestHandler):
             if path == '/api/markdown':
                 if not origin:
                     raise ChalkboardError('INVALID_ORIGIN', 'A viewer origin is required.', 403)
-                self.respond(save_markdown(self.server.store.root, self.node(query), command))
+                node = self.node(query)
+                result = save_markdown(self.server.store.root, node, command)
+                # Capture the replacement inode before acknowledging the save.
+                self.server.store.refresh_after_save([node], replaced=True)
+                self.respond(result)
                 return
             revision = command.pop('expected_revision', None)
             result = self.server.store.command(self.board_name(query), command, expected_revision=revision)

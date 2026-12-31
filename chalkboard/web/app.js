@@ -14,9 +14,27 @@
   const activeWorksheets = new Map();
   let nodeClipboard = null, pointer = null;
   const renderedSignatures = new WeakMap();
+  const missingSince = new WeakMap();
+  let awaitingSources = false;
+  // A move can straddle polls. Keep the mounted preview through another
+  // lookup, without claiming a missing source is available to an editor.
+  function retainPreview(element, node) {
+    if (!sourceMissing(node) && node.csv_version !== 'missing') {
+      missingSince.delete(element);
+      return false;
+    }
+    if (element.classList.contains('missing')) return false;
+    if (!missingSince.has(element)) missingSince.set(element, performance.now());
+    return performance.now() - missingSince.get(element) < 3000;
+  }
   // Keep the chart and its active gestures mounted across appends and settings changes.
-  const contentSignature = node => isMetric(node) && !node.collapsed && !sourceMissing(node)
-    ? JSON.stringify([node.type,node.source.path]) : JSON.stringify({...node,pdf_view:undefined,page:undefined,powerpoint_view:undefined,slide:undefined,x:undefined,y:undefined,width:undefined,height:undefined});
+  function contentSignature(node) {
+    if (isMetric(node) && !node.collapsed && !sourceMissing(node)) return JSON.stringify([node.type,node.source.path]);
+    // Media URLs use node IDs. A path-only move needs no new download.
+    const source = !node.collapsed && !sourceMissing(node) && ['image','video'].includes(node.type)
+      ? {...node.source, path:undefined, name:undefined} : node.source;
+    return JSON.stringify({...node,source,pdf_view:undefined,page:undefined,powerpoint_view:undefined,slide:undefined,x:undefined,y:undefined,width:undefined,height:undefined});
+  }
   const svgNS = 'http://www.w3.org/2000/svg';
   const textExtensions = /\.(txt|md|py|js|ts|jsx|tsx|json|csv|log|yaml|yml|toml|ini|cfg|css|html|xml|sh|rs|go|c|cpp|h|sql|r)$/i;
   const apiURL = (path, params = {}) => {
@@ -457,7 +475,10 @@
     video.ontimeupdate = () => { seek.value = video.currentTime; syncProgress(); };
     seek.oninput = () => { video.currentTime = seek.valueAsNumber; syncProgress(); };
     video.onerror = () => {
-      if (video.isConnected) video.parentElement.textContent = 'Video unavailable';
+      if (video.isConnected) {
+        renderedSignatures.delete(video.closest('.node'));
+        video.parentElement.textContent = 'Video unavailable';
+      }
     };
     return [video, controls];
   }
@@ -520,7 +541,13 @@
       image.onload=()=>layoutCroppedImage(image,nodeById(node.id)||node);
       content.append(image);
       if(image.complete)layoutCroppedImage(image,node);
-      image.onerror = () => { if (image.isConnected) { content.textContent = 'Image unavailable'; content.classList.add('node-placeholder'); } };
+      image.onerror = () => {
+        if (!image.isConnected) return;
+        // A move can race the initial download. Retry on the next render.
+        renderedSignatures.delete(element);
+        content.textContent = 'Image unavailable';
+        content.classList.add('node-placeholder');
+      };
     } else {
       const header = appendFileHeader(content, node);
       if(node.type==='pdf'||node.type==='powerpoint'){
@@ -701,20 +728,30 @@
     const wanted=new Set(board.nodes.map(node=>node.id));
     for(const [id,element] of existing)if(!wanted.has(id)){element.documentView?.destroy();element.metrics?.destroy();element.remove();}
     let cursor=nodesElement.firstChild;
+    awaitingSources=false;
     for(const node of board.nodes){
       let element=existing.get(node.id);
-      if(!element||(node.type!=='arrow' && renderedSignatures.get(element)!==contentSignature(node))){
+      const retained=element && retainPreview(element,node);
+      if(retained){
+        awaitingSources=true;
+        styleNode(element,node);
+      }else if(!element||(node.type!=='arrow' && renderedSignatures.get(element)!==contentSignature(node))){
         element?.documentView?.destroy();element?.metrics?.destroy();
         const replacement=createNode(node);
         if(element?.isConnected){if(cursor===element)cursor=element.nextSibling;element.replaceWith(replacement);}
         element=replacement;
       }else{
         styleNode(element,node);
+        if(node.source && !node.collapsed && ['image','video'].includes(node.type)){
+          element.setAttribute('aria-label',node.source.name);
+          const image=element.querySelector('img');
+          if(image)image.alt=node.source.name;
+        }
         if(node.type==='shape'||node.type==='text')fitLabel(element.querySelector('.node-text'),node);
         if(node.type==='image'&&!node.collapsed){const image=element.querySelector('img');if(image){image.onload=()=>layoutCroppedImage(image,nodeById(node.id)||node);layoutCroppedImage(image,node);}}
       }
-      element.metrics?.show(node);
-      element.documentView?.show(node.slide??node.page,node.powerpoint_view??node.pdf_view);
+      if(!retained)element.metrics?.show(node);
+      if(!retained)element.documentView?.show(node.slide??node.page,node.powerpoint_view??node.pdf_view);
       if(element===cursor)cursor=cursor.nextSibling;
       else nodesElement.insertBefore(element,cursor);
     }
@@ -1073,7 +1110,15 @@
     if(!editing || !event.target.closest('[contenteditable="true"]'))event.preventDefault();
   });
   canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',event=>endGesture(event,true));
-  canvas.addEventListener('dblclick',event=>{if(markdownEdit)return;event.preventDefault();if(window.Chalkboard?.interactionLocked)return;const el=event.target.closest('.node');if(!el)return;const n=nodeById(el.dataset.id);if(!n)return;if(el.metrics)return el.metrics.choose();if(n.type==='graph')return Graphs.edit(n);if(isMarkdown(n))return startMarkdown(n,event);if(n.type==='folder')document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:n.source.path,folderContents:true}}));else startEdit(n.id);});
+  async function openFolder(node) {
+    // The user may open a folder before the next idle board poll.
+    try {
+      const source = node.source.pending ? node.source : await api('/api/source-info?id=' + encodeURIComponent(node.id));
+      if (!source.exists) return toast(`${source.name} can’t be found.`);
+      document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:source.path,folderContents:true}}));
+    } catch (error) { toast(error.message); }
+  }
+  canvas.addEventListener('dblclick',event=>{if(markdownEdit)return;event.preventDefault();if(window.Chalkboard?.interactionLocked)return;const el=event.target.closest('.node');if(!el)return;const n=nodeById(el.dataset.id);if(!n)return;if(el.metrics)return el.metrics.choose();if(n.type==='graph')return Graphs.edit(n);if(isMarkdown(n))return startMarkdown(n,event);if(n.type==='folder')openFolder(n);else startEdit(n.id);});
   $('zoom-controls').addEventListener('mousedown',event=>{
     if(editing)event.preventDefault(); // Keep the caret in the active board label.
   });
@@ -1155,7 +1200,7 @@
     }
     if(items.length>1)menuAction('Group nodes',()=>command({op:'group',ids:items.map(n=>n.id)}));
     if(items.some(n=>n.group_id))menuAction('Ungroup nodes',()=>command({op:'ungroup',ids:items.map(n=>n.id)}));
-    if(items.length===1&&items[0].type==='folder')menuAction('View folder contents',()=>document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:items[0].source.path,folderContents:true}})));
+    if(items.length===1&&items[0].type==='folder')menuAction('View folder contents',()=>openFolder(items[0]));
     for(const [label,direction] of [['Bring forward','up'],['Send backward','down'],['Bring to front','front'],['Send to back','back']])menuAction(label,()=>command({op:'reorder',ids:items.map(n=>n.id),direction}));
     const line=document.createElement('hr');menu.append(line);
     menuAction(`Remove ${items.length===1?'node':`${items.length} nodes`}`,()=>command({op:'remove',ids:items.map(n=>n.id)}),{danger:true});
@@ -1274,8 +1319,8 @@
     try{
       const next=await api('/api/board');
       if(!pending&&!gesture&&!arrowDraft&&!editing&&!markdownEdit){
-        const sourceChanged=JSON.stringify(next.nodes.map(n=>[n.source,n.csv_version]))!==JSON.stringify(board.nodes.map(n=>[n.source,n.csv_version]));
-        if(next.revision!==revision||sourceChanged)adopt(next);if(!saveError)saveState('Saved');
+        const sourceChanged=JSON.stringify(next.nodes.map(n=>[n.source,n.graph?.file,n.csv_version]))!==JSON.stringify(board.nodes.map(n=>[n.source,n.graph?.file,n.csv_version]));
+        if(next.revision!==revision||sourceChanged||awaitingSources)adopt(next);if(!saveError)saveState('Saved');
       }
     }catch(_){saveState('Disconnected',true);}finally{polling=false;}
   },2000);
