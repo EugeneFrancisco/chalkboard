@@ -9,6 +9,7 @@ The later, detailed click rules in the original specification govern: a single c
 | Single click on a node | Select it; remain in board focus |
 | Double click on an editable node | Enter node focus / edit mode |
 | Enter with one text node or shape selected | Enter its editor, selecting existing text or placing an empty cursor |
+| Double click the toolbar font size | Select the entire number so typing replaces it |
 | Command/Ctrl+C or Copy in the node menu | Copy the current selection in board focus |
 | Command/Ctrl+V or Paste on blank canvas | Center copies on the current pointer or the original right-click position |
 | Escape from node focus | Return keyboard ownership to the board |
@@ -56,7 +57,7 @@ A solid blue dot indicates a nearby lock while drawing or moving an endpoint. Ho
 
 In snake mode, drag a square handle across its segment to shift the bend, including over a node the arrow is locked to. Dragging a sufficiently long end segment adds turns to keep the tip fixed. Changing the endpoints or choosing snake mode again resets the route. Escape cancels a drag.
 
-Clicking the text tool arms a crosshair; the next canvas click places an empty text node and enters editing. Clicking a shape tool arms a crosshair; dragging draws its bounds. Escape cancels the active placement tool. Toolbar clicks alone do not immediately insert nodes.
+Clicking the text tool arms a crosshair; the next canvas click places an empty text node and enters editing. Clicking a shape tool arms a crosshair; dragging draws its bounds. Escape cancels the active placement tool and returns keyboard focus to the canvas. Toolbar clicks alone do not immediately insert nodes.
 
 A `Crop image` context action appears only for exactly one eligible expanded image; it opens the same crop tool as the top toolbar. Re-entering crop preserves the current image content scale and visible crop position, exposing the omitted source margins around it. Two-finger pan, pinch, and the zoom controls can bring offscreen margins into view while cropping. Applying a changed crop reframes the node to the selected source region without scaling the photo; cancel restores the unchanged presentation. Reframing and crop metadata save together as one undoable board operation, and source bytes remain unchanged.
 

@@ -202,6 +202,7 @@
   $('collapse').onclick = () => { board.finishEdit(); const ids = board.selected().filter(node => node.source&&!node.collapsed).map(node=>node.id); if(ids.length) board.command({op:'collapse',ids}); };
   $('more').onclick = () => { const rect=$('more').getBoundingClientRect(); board.toggleMenu(rect.left,rect.bottom+8); };
   $('font-family').onchange = () => board.updateSelected({font_family:$('font-family').value});
+  $('font-size').ondblclick = event => event.currentTarget.select();
   $('font-size').onchange = () => {
     const value=Number($('font-size').value);
     if(Number.isFinite(value)&&value>=1&&value<=10000) board.updateSelected({font_size:value});
@@ -568,8 +569,11 @@
     if(crop&&(event.key==='Escape'||event.key==='Enter')){event.preventDefault();event.stopImmediatePropagation();if(event.key==='Escape')endCrop();else $('apply-crop').click();return;}
     if(stylePanel && event.key==='Escape'){
       event.preventDefault();event.stopImmediatePropagation();
-      if(stylePanel.contains(document.activeElement))styleTrigger.focus();
       closeStyles();
+      if(!board.getState().editing)$('canvas').focus({preventScroll:true});
+    }else if(event.key==='Escape' && event.target.matches('#toolbar [role=combobox]')){
+      // The dropdown handles Escape locally, before the board's key handler.
+      $('canvas').focus({preventScroll:true});
     }
   },true);
   refresh();

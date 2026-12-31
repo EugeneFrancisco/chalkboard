@@ -715,24 +715,25 @@
     const proportional = selected().every(scalesProportionally);
     const handleLayout = proportional ? 'proportional' : 'free';
     if(box.dataset.handleLayout!==handleLayout){
-    box.dataset.handleLayout=handleLayout;box.replaceChildren();
-    // The whole selected border is a resize target, rather than only a tiny
-    // midpoint handle. Images and videos retain proportional corner handles.
-    if (!proportional) for (const edge of ['n','e','s','w']) {
-      const target=document.createElement('div');target.className='resize-edge';target.dataset.corner=edge;
-      const vertical=edge==='e'||edge==='w',thickness=8/camera.zoom;
-      Object.assign(target.style,{position:'absolute',pointerEvents:'auto',zIndex:'1',
-        cursor:vertical?'ew-resize':'ns-resize',width:vertical?`${thickness}px`:'100%',
-        height:vertical?'100%':`${thickness}px`,left:edge==='e'?'100%':'0',
-        top:edge==='s'?'100%':'0',transform:vertical?'translateX(-50%)':'translateY(-50%)'});
-      box.append(target);
-    }
-    for (const corner of (proportional?['nw','ne','sw','se']:['nw','n','ne','e','se','s','sw','w'])) {
-      const handle = document.createElement('div'); handle.className='resize-handle'; handle.dataset.corner=corner;
-      handle.style.left=corner.includes('w')?'0':corner.includes('e')?'100%':'50%';handle.style.top=corner.includes('n')?'0':corner.includes('s')?'100%':'50%';handle.style.cursor=corner==='n'||corner==='s'?'ns-resize':corner==='e'||corner==='w'?'ew-resize':corner==='nw'||corner==='se'?'nwse-resize':'nesw-resize';
-      handle.style.zIndex='2';
-      box.append(handle);
-    }
+      // Keep hit targets mounted during movement and asynchronous acknowledgments.
+      box.dataset.handleLayout=handleLayout;
+      const frame=box.querySelector('.selection-frame');
+      frame.replaceChildren();
+      if (!proportional) for (const edge of ['n','e','s','w']) {
+        const target=document.createElement('div');
+        target.className='resize-edge';
+        target.dataset.corner=edge;
+        frame.append(target);
+      }
+      for (const corner of (proportional?['nw','ne','sw','se']:['nw','n','ne','e','se','s','sw','w'])) {
+        const handle = document.createElement('div');
+        handle.className='resize-handle';
+        handle.dataset.corner=corner;
+        handle.style.left=corner.includes('w')?'0':corner.includes('e')?'100%':'50%';
+        handle.style.top=corner.includes('n')?'0':corner.includes('s')?'100%':'50%';
+        handle.style.cursor=corner==='n'||corner==='s'?'ns-resize':corner==='e'||corner==='w'?'ew-resize':corner==='nw'||corner==='se'?'nwse-resize':'nesw-resize';
+        frame.append(handle);
+      }
     }
     if (selection.size > 1) for (const n of selected()) {
       const outline=document.createElement('div'); outline.className='selection-outline';
@@ -745,10 +746,6 @@
     const box = $('selection-box');
     world.style.setProperty('--screen-px',`${1/camera.zoom}px`);
     if (box.hidden) return;
-    box.style.borderWidth = `${1/camera.zoom}px`;
-    // Keep hit targets mounted during movement and asynchronous acknowledgments.
-    for(const target of box.querySelectorAll('.resize-edge')){const vertical=['e','w'].includes(target.dataset.corner);target.style[vertical?'width':'height']=`${8/camera.zoom}px`;}
-    for(const handle of box.querySelectorAll('.resize-handle')){handle.style.width=handle.style.height=`${8/camera.zoom}px`;handle.style.borderWidth=`${1/camera.zoom}px`;}
     for (const outline of world.getElementsByClassName('selection-outline')) {
       outline.style.borderWidth = `${.6/camera.zoom}px`;
     }
@@ -1176,7 +1173,12 @@
         return;
       }
     }
-    if(event.key==='Escape'){hideMenu();setTool(null);if(gesture)endGesture(event,true);else setSelection([]);return;}
+    if(event.key==='Escape'){
+      setTool(null);
+      if(gesture)endGesture(event,true);
+      canvas.focus({preventScroll:true});
+      return;
+    }
     if(event.code==='Space'){event.preventDefault();spaceHeld=true;canvas.style.cursor='grab';return;}
     if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='z'){event.preventDefault();command({op:event.shiftKey?'redo':'undo'});return;}
     if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='a'){event.preventDefault();setSelection(board.nodes.map(n=>n.id));return;}

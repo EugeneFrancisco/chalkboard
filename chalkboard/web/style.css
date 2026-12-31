@@ -215,9 +215,29 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 .node.editing .node-content { outline: 1px dashed var(--accent); outline-offset: 5px; }
 .node.editing .node-text { cursor: text; }
 .node-text-value[contenteditable=true] { -webkit-user-select: text; user-select: text; cursor: text; outline: none; }
-#selection-box { position: absolute; border: 1px solid var(--accent); pointer-events: none; z-index: 8; }
+/* Include the full handles in the area WebKit repaints on deselection.
+   The inner frame keeps the border and resize targets at the node bounds. */
+#selection-box {
+  --handle-radius: calc(4 * var(--screen-px));
+  --handle-size: calc(2 * var(--handle-radius));
+  position: absolute; z-index: 8; pointer-events: none; contain: paint;
+  box-sizing: content-box; padding: var(--handle-radius); margin: calc(-1 * var(--handle-radius));
+}
+.selection-frame { position: absolute; inset: var(--handle-radius); border: var(--screen-px) solid var(--accent); }
 .selection-outline { position: absolute; border: 1px solid var(--accent); pointer-events: none; z-index: 7; }
-.resize-handle { position: absolute; width: 9px; height: 9px; border: 1px solid var(--accent); background: #fff; border-radius: 1px; pointer-events: auto; transform: translate(-50%, -50%); }
+.resize-edge, .resize-handle { position: absolute; pointer-events: auto; }
+.resize-edge:is([data-corner=n], [data-corner=s]) {
+  left: 0; top: 0; width: 100%; height: var(--handle-size); margin-top: calc(-1 * var(--handle-radius)); cursor: ns-resize;
+}
+.resize-edge:is([data-corner=w], [data-corner=e]) {
+  left: 0; top: 0; height: 100%; width: var(--handle-size); margin-left: calc(-1 * var(--handle-radius)); cursor: ew-resize;
+}
+.resize-edge[data-corner=s] { top: 100%; }
+.resize-edge[data-corner=e] { left: 100%; }
+.resize-handle {
+  width: var(--handle-size); height: var(--handle-size); margin: calc(-1 * var(--handle-radius));
+  border: var(--screen-px) solid var(--accent); background: #fff; border-radius: 1px;
+}
 #marquee { position: absolute; background: #120a8f12; border: 1px solid var(--accent); pointer-events: none; z-index: 6; }
 #menu { display: block; padding: 4px; min-width: 205px; border-radius: 9px; box-shadow: var(--shadow); z-index: 50; }
 #menu button { display: flex; justify-content: flex-start; width: 100%; font-size: 13px; height: 32px; text-align: left; border-radius: 5px; padding: 0 10px; }

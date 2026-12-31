@@ -107,6 +107,8 @@ For shape label editing in WebKit and Chromium, run
 
 This checks the rendered line after every letter in a diamond, circle and rectangle, then exercises Backspace, Enter and reload. Pass engine names such as `webkit` or `firefox` to run specific installed browsers. Linux WebKit can catch layout regressions shared with Safari. Native macOS Safari and trackpad checks still need a Mac.
 
+Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_selection.py` in WebKit and Chromium to check that all resize handles fit inside the selection overlay and that pressing the blank canvas restores the original pixels at several zoom levels. It also checks canvas focus after Escape and font-size replacement by double-clicking and typing.
+
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_clipboard.py` for Enter-to-edit, keyboard and context-menu copy and paste, pointer placement after camera changes, mixed text and Excel selections, and undo. It defaults to Chromium and WebKit and accepts engine names as arguments.
 
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_folders.py` for inline expansion, keyboard navigation, double-click entry, nested selection and drag placement. It defaults to Chromium and WebKit and accepts engine names as arguments.
