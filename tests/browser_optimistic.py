@@ -105,7 +105,7 @@ def run():
 
                 print('File title, icon and image body appear while add is still waiting on the server')
                 page.get_by_role('button',name='Add files or folders',exact=True).click()
-                page.get_by_role('option').filter(has_text='notes.md').click()
+                page.get_by_role('treeitem').filter(has_text='notes.md').click()
                 arm();page.locator('#add-files').click()
                 assert entered.wait(2)
                 frame=page.locator('.node.file').filter(has_text='notes.md')
@@ -131,7 +131,7 @@ def run():
 
                 print('Picker drag reveals actual photo before drop, restores picker, and cancels without adding')
                 page.get_by_role('button',name='Add files or folders',exact=True).click()
-                row=page.get_by_role('option').filter(has_text='dog.jpg')
+                row=page.get_by_role('treeitem').filter(has_text='dog.jpg')
                 rect=row.bounding_box()
                 arm()
                 page.mouse.move(rect['x']+80,rect['y']+rect['height']/2);page.mouse.down()
@@ -153,7 +153,7 @@ def run():
                 release.set();saved()
                 assert len(state()['nodes'])==3
                 count=len(state()['nodes'])
-                row=page.get_by_role('option').filter(has_text='dog.jpg')
+                row=page.get_by_role('treeitem').filter(has_text='dog.jpg')
                 rect=row.bounding_box()
                 page.mouse.move(rect['x']+80,rect['y']+rect['height']/2);page.mouse.down();page.mouse.move(1150,800,steps=8)
                 expect(page.locator('.file-drag-preview')).to_be_visible()
@@ -167,14 +167,14 @@ def run():
                 folder=store.command('latency',{'op':'add','node':{'file':str(root/'folder'),'x':-20,'y':10}})['nodes'][-1]
                 page.wait_for_selector(f'.node[data-id="{folder["id"]}"]',timeout=8000)
                 loc(folder['id']).dblclick()
-                expect(page.get_by_role('option').filter(has_text='dog.jpg')).to_be_visible()
-                row=page.get_by_role('option').filter(has_text='dog.jpg');rect=row.bounding_box()
+                expect(page.get_by_role('treeitem').filter(has_text='dog.jpg')).to_be_visible()
+                row=page.get_by_role('treeitem').filter(has_text='dog.jpg');rect=row.bounding_box()
                 page.mouse.move(rect['x']+80,rect['y']+rect['height']/2);page.mouse.down();page.mouse.move(1080,850,steps=7)
                 expect(page.locator('.file-drag-preview img')).to_have_js_property('naturalWidth',1500)
                 page.mouse.up();expect(page.locator('#files-dialog')).to_be_visible()
                 saved();assert len(state()['nodes'])==5
                 page.locator('#file-breadcrumbs').get_by_role('button',name=root.name,exact=True).click()
-                folder_row=page.get_by_role('option').filter(has_text='folder')
+                folder_row=page.get_by_role('treeitem').filter(has_text='folder')
                 rect=folder_row.bounding_box()
                 page.mouse.move(rect['x']+80,rect['y']+rect['height']/2);page.mouse.down();page.mouse.move(1120,780,steps=7)
                 expect(page.locator('.file-drag-preview.folder')).to_be_visible()

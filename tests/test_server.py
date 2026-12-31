@@ -262,8 +262,14 @@ class ServerTests(unittest.TestCase):
         status, _, _ = self.request(path='/../../etc/passwd')
         self.assertEqual(status, 404)
 
-    def test_icon_assets_are_authenticated_pngs_and_cannot_traverse(self):
-        for name in ('folder', 'image', 'word', 'excel', 'text', 'code', 'generic'):
+    def test_icon_assets_are_authenticated_and_cannot_traverse(self):
+        status, _, _ = self.request(path='/icons/folder.svg', authenticated=False)
+        self.assertEqual(status, 401)
+        status, headers, body = self.request(path='/icons/folder.svg')
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Content-Type'], 'image/svg+xml')
+        self.assertTrue(body.startswith(b'<svg'))
+        for name in ('image', 'word', 'excel', 'text', 'code', 'generic'):
             with self.subTest(icon=name):
                 status, _, _ = self.request(path='/icons/' + name + '.png', authenticated=False)
                 self.assertEqual(status, 401)
@@ -271,7 +277,7 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(headers['Content-Type'], 'image/png')
                 self.assertTrue(body.startswith(b'\x89PNG\r\n\x1a\n'))
-        for path in ('/icons/../server.py', '/icons/unknown.png', '/icons/folder.png/anything'):
+        for path in ('/icons/../server.py', '/icons/unknown.png', '/icons/folder.svg/anything'):
             status, _, _ = self.request(path=path)
             self.assertEqual(status, 404)
         status, headers, body = self.request(path='/toolbar.js')

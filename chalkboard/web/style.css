@@ -239,14 +239,19 @@ dialog::backdrop { background: #25362022; -webkit-backdrop-filter: blur(3px); ba
 #file-breadcrumbs button { min-width: auto; height: 27px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
 #file-breadcrumbs button:disabled { opacity: 1; color: var(--muted); }
 .breadcrumb-separator { color: #a5ae9c; }
-#file-list { height: min(390px, 45vh); overflow: auto; padding: 0 12px 8px; }
-.file-row { display: flex; align-items: center; gap: 11px; width: 100%; padding: 7px 11px; border-radius: 6px; min-height: 41px; cursor: default; border: 1px solid transparent; outline-offset: -2px; }
+.file-list { height: min(390px, 45vh); overflow: auto; padding: 0 12px 8px; }
+.file-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 10px 3px min(60%, calc(8px + var(--depth, 0) * 20px)); border-radius: 6px; min-height: 33px; cursor: default; border: 1px solid transparent; outline-offset: -2px; }
 .file-row:hover { background: var(--hover); }
 .file-row[aria-selected=true] { background: var(--accent-light); border-color: #c5ceff; }
-.file-row-icon { width: 26px; height: 26px; object-fit: contain; pointer-events: none; flex: none; }
+.file-row-icon { width: 24px; height: 24px; object-fit: contain; pointer-events: none; flex: none; }
 .file-row-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.file-row-open { color: var(--muted); min-width: 28px; height: 27px; }
-.file-row-open svg { width: 15px; height: 15px; }
+.file-disclosure { width: 14px; height: 14px; flex: none; color: var(--muted); margin-right: -3px; pointer-events: none; }
+.file-row[aria-expanded=true] .file-disclosure { transform: rotate(90deg); }
+.file-row:not([aria-expanded]) .file-row-icon { margin-left: 19px; }
+@media (prefers-reduced-motion: no-preference) {
+  .file-disclosure { transition: transform 120ms ease-out; }
+}
+.file-branch > :is(.empty-folder, .picker-overflow) { text-align: left; padding: 8px 10px 8px min(65%, calc(28px + var(--depth) * 20px)); }
 .empty-folder, .picker-overflow { padding: 36px 10px; text-align: center; color: var(--muted); font-size: 12px; }
 .picker-overflow { padding: 12px; }
 .dialog-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 13px 17px; background: #fafbf8; }

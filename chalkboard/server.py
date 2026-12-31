@@ -332,12 +332,13 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self.respond(asset.read_bytes(), content_type=types[asset.suffix] + '; charset=utf-8')
             elif path.startswith('/icons/'):
                 name = path[len('/icons/'):]
-                if '/' in name or not name.endswith('.png') or not name.replace('-', '').replace('_', '').replace('.png', '').isalnum():
+                if not re.fullmatch(r'[a-zA-Z0-9_-]+\.(png|svg)', name):
                     raise ChalkboardError('NOT_FOUND', 'Unknown icon.', 404)
                 asset = WEB / 'icons' / name
                 if not asset.is_file():
                     raise ChalkboardError('NOT_FOUND', 'Unknown icon.', 404)
-                self.respond(asset.read_bytes(), content_type='image/png')
+                content_type = 'image/svg+xml' if asset.suffix == '.svg' else 'image/png'
+                self.respond(asset.read_bytes(), content_type=content_type)
             elif path == '/api/board':
                 board = self.server.store.get_board(self.board_name(query))
                 self.respond(public_board(board, self.server.store.root))

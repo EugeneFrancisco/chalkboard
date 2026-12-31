@@ -4,7 +4,7 @@
   const board = window.Chalkboard;
   if (!board) return;
   let styleTrigger = null, stylePanel = null;
-  let picker = null, pickerRequest = 0, crop = null, pickerDrag = null, suspendedCloses = 0, suppressPickerClick = false, pickerClickTimer = null;
+  let pickerAnchor = null, pickerRequest = 0, crop = null, pickerDrag = null, suspendedCloses = 0, suppressPickerClick = false;
   const clamp = (number, lower, upper) => Math.max(lower, Math.min(upper, number));
 
   function closeStyles() {
@@ -167,15 +167,140 @@
   };
   $('save-description').onclick = event => { event.preventDefault(); const description=$('description').value; $('description-dialog').close(); board.command({op:'describe',description}); };
 
-  function pickerStatus(message) {
-    const row=document.createElement('div');row.className='empty-folder';row.textContent=message;$('file-list').replaceChildren(row);
+  const fileList = $('file-list');
+  const folderContents = path => board.api(`/api/files?path=${encodeURIComponent(path)}`);
+  const selectedRows = () => fileList.querySelectorAll('.file-row[aria-selected=true]');
+
+  function pickerStatus(container, message) {
+    const status = document.createElement('div');
+    status.className = 'empty-folder';
+    status.textContent = message;
+    container.replaceChildren(status);
   }
   function updatePickerSelection() {
-    const count=picker?.selected.size || 0;
-    $('add-files').disabled=!count;
-    $('add-files').textContent=count>1?`Add selected (${count})`:'Add selected';
-    for(const row of $('file-list').querySelectorAll('.file-row')) row.setAttribute('aria-selected',String(picker.selected.has(row.dataset.path)));
+    const count = selectedRows().length;
+    $('add-files').disabled = !count;
+    $('add-files').textContent = count > 1 ? `Add selected (${count})` : 'Add selected';
   }
+  function selectRow(row, event) {
+    const additive = event.metaKey || event.ctrlKey;
+    if (!additive) {
+      for (const selected of selectedRows()) selected.setAttribute('aria-selected', 'false');
+    }
+    if (event.shiftKey && pickerAnchor?.isConnected) {
+      // Expansion changes row indices. Resolve the range in visible order.
+      const rows = [...fileList.querySelectorAll('.file-row')];
+      const start = rows.indexOf(pickerAnchor), end = rows.indexOf(row);
+      for (const item of rows.slice(Math.min(start, end), Math.max(start, end) + 1)) {
+        item.setAttribute('aria-selected', 'true');
+      }
+    } else {
+      row.setAttribute('aria-selected', String(!additive || row.getAttribute('aria-selected') !== 'true'));
+      pickerAnchor = row;
+    }
+    updatePickerSelection();
+  }
+
+  function renderEntries(container, data, depth = 0, parent = null) {
+    container.replaceChildren();
+    if (!data.entries.length) pickerStatus(container, 'This folder is empty.');
+    for (const [index, entry] of data.entries.entries()) {
+      container.append(pickerRow(entry, index, data.entries.length, depth, parent));
+    }
+    if (data.truncated) {
+      const note = document.createElement('div');
+      note.className = 'picker-overflow';
+      note.textContent = 'Showing the first 2,000 items.';
+      container.append(note);
+    }
+  }
+
+  function pickerRow(entry, index, size, depth, parent) {
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    row.fileEntry = entry;
+    row.dataset.path = entry.path;
+    row.dataset.directory = String(entry.directory);
+    row.setAttribute('role', 'treeitem');
+    row.setAttribute('aria-level', depth + 1);
+    row.setAttribute('aria-posinset', index + 1);
+    row.setAttribute('aria-setsize', size);
+    row.setAttribute('aria-selected', 'false');
+    row.tabIndex = depth === 0 && index === 0 ? 0 : -1;
+    row.onfocus = () => {
+      const previous = fileList.querySelector('.file-row[tabindex="0"]');
+      if (previous) previous.tabIndex = -1;
+      row.tabIndex = 0;
+    };
+    if (entry.directory) {
+      row.setAttribute('aria-expanded', 'false');
+      row.innerHTML = '<svg class="file-disclosure" aria-hidden="true" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
+    const image = document.createElement('img');
+    image.className = 'file-row-icon';
+    image.src = board.fileIcon(entry.name, entry.directory ? 'folder' : 'file');
+    image.alt = '';
+    image.draggable = false;
+    const label = document.createElement('span');
+    label.className = 'file-row-name';
+    label.textContent = entry.name;
+    row.append(image, label);
+
+    // Keep the row under the pointer for the second click. Each request owns
+    // only its branch, so a late response cannot reopen a collapsed folder.
+    let branch = null, contents = null;
+    async function toggleFolder() {
+      if (branch) {
+        branch.remove();
+        branch = contents = null;
+        row.setAttribute('aria-expanded', 'false');
+        if (!pickerAnchor?.isConnected) pickerAnchor = null;
+        updatePickerSelection();
+        return;
+      }
+      row.setAttribute('aria-expanded', 'true');
+      const children = document.createElement('div');
+      children.className = 'file-branch';
+      children.style.setProperty('--depth', depth + 1);
+      row.after(children);
+      branch = children;
+      pickerStatus(children, 'Loading…');
+      contents = folderContents(entry.path);
+      try {
+        const result = await contents;
+        if (children.isConnected) renderEntries(children, result, depth + 1, row);
+      } catch (error) {
+        if (children.isConnected) pickerStatus(children, error.message);
+      }
+    }
+    row.onclick = event => {
+      if (event.detail > 1) return;
+      selectRow(row, event);
+      if (entry.directory && !event.shiftKey && !event.ctrlKey && !event.metaKey) toggleFolder();
+    };
+    row.onpointerdown = event => {
+      if (event.button !== 0 || !board.beginFileDrag) return;
+      pickerDrag = {entry, start:{x:event.clientX, y:event.clientY}, pointerId:event.pointerId, row, drag:null};
+    };
+    row.ondblclick = () => { if (entry.directory) loadFiles(entry.path, contents); };
+    row.onkeydown = event => {
+      if (event.key === 'Enter' && entry.directory) loadFiles(entry.path);
+      else if (event.key === ' ') selectRow(row, event);
+      else if (event.key === 'ArrowRight' && entry.directory) {
+        if (branch) branch.querySelector('.file-row')?.focus();
+        else toggleFolder();
+      } else if (event.key === 'ArrowLeft') {
+        if (branch) toggleFolder();
+        else parent?.focus();
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        const rows = [...fileList.querySelectorAll('.file-row')];
+        rows[rows.indexOf(row) + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+      } else return;
+      event.preventDefault();
+    };
+    return row;
+  }
+
   function renderPicker(data) {
     $('picker-title').textContent=data.root_name || data.root?.split('/').pop() || 'Workspace';
     const crumbs=$('file-breadcrumbs');crumbs.replaceChildren();
@@ -188,52 +313,23 @@
       else button.onclick=()=>loadFiles(crumb.path);
       crumbs.append(button);
     }
-    const list=$('file-list');list.replaceChildren();
-    for(const [index,entry] of data.entries.entries()){
-      const row=document.createElement('div');row.className='file-row';row.dataset.path=entry.path;row.dataset.directory=String(entry.directory);row.tabIndex=0;
-      row.setAttribute('role','option');row.setAttribute('aria-selected','false');
-      const image=document.createElement('img');image.className='file-row-icon';image.src=board.fileIcon(entry.name,entry.directory?'folder':'file');image.alt='';image.draggable=false;
-      const label=document.createElement('span');label.className='file-row-name';label.textContent=entry.name;row.append(image,label);
-      const select=event=>{
-        if(event.shiftKey&&picker.lastIndex!==null){const lower=Math.min(index,picker.lastIndex),upper=Math.max(index,picker.lastIndex);if(!event.metaKey&&!event.ctrlKey)picker.selected.clear();for(const item of data.entries.slice(lower,upper+1))picker.selected.add(item.path);}
-        else if(event.metaKey||event.ctrlKey){if(picker.selected.has(entry.path))picker.selected.delete(entry.path);else picker.selected.add(entry.path);}
-        else {picker.selected.clear();picker.selected.add(entry.path);}
-        picker.lastIndex=index;updatePickerSelection();
-      };
-      row.onclick=event=>{if(row.dataset.suppressClick==='true'){delete row.dataset.suppressClick;return;}select(event);};
-      row.addEventListener('pointerdown',event=>{
-        if(event.button!==0||event.target.closest('button')||!board.beginFileDrag)return;
-        pickerDrag={entry,start:{x:event.clientX,y:event.clientY},pointerId:event.pointerId,row,snapshot:picker,drag:null};
-      });
-      row.ondblclick=()=>{if(entry.directory)loadFiles(entry.path);};
-      row.onkeydown=event=>{
-        if(event.key==='Enter'&&entry.directory){event.preventDefault();loadFiles(entry.path);}
-        else if(event.key===' '){event.preventDefault();select(event);}
-        else if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const target=event.key==='ArrowDown'?row.nextElementSibling:row.previousElementSibling;if(target?.classList.contains('file-row'))target.focus();}
-      };
-      if(entry.directory){
-        const open=document.createElement('button');open.type='button';open.className='file-row-open';open.title=`Open ${entry.name}`;open.setAttribute('aria-label',`Open ${entry.name}`);open.innerHTML='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m7 4 6 6-6 6"/></svg>';
-        open.onclick=event=>{event.stopPropagation();loadFiles(entry.path);};row.append(open);
-      }
-      list.append(row);
-    }
-    if(!data.entries.length)pickerStatus('This folder is empty.');
-    if(data.truncated){const note=document.createElement('div');note.className='picker-overflow';note.textContent='Showing the first 2,000 items.';list.append(note);}
-    updatePickerSelection();
+    renderEntries(fileList, data);
   }
-  async function loadFiles(path='') {
-    const request=++pickerRequest;
-    picker={...(picker||{}),selected:new Set(),lastIndex:null};
-    $('add-files').disabled=true;pickerStatus('Loading…');
-    try{
-      const data=await board.api(`/api/files?path=${encodeURIComponent(path)}`);
-      if(request!==pickerRequest||!$('files-dialog').open)return;
-      picker={data,selected:new Set(),lastIndex:null};renderPicker(data);
-    }catch(error){if(request===pickerRequest&&$('files-dialog').open)pickerStatus(error.message);}
+  async function loadFiles(path = '', contents = null) {
+    const request = ++pickerRequest;
+    pickerAnchor = null;
+    pickerStatus(fileList, 'Loading…');
+    updatePickerSelection();
+    try {
+      const data = await (contents || folderContents(path));
+      if (request === pickerRequest && $('files-dialog').open) renderPicker(data);
+    } catch (error) {
+      if (request === pickerRequest && $('files-dialog').open) pickerStatus(fileList, error.message);
+    }
   }
   function openFiles(path='') {
     board.finishEdit();board.setTool(null);closeStyles();
-    $('picker-title').textContent=picker?.data?.root_name || 'Workspace';
+    $('picker-title').textContent='Workspace';
     Design.openDialog($('files-dialog'));
     loadFiles(path);
   }
@@ -242,30 +338,40 @@
   $('files-close').onclick=()=>$('files-dialog').close();
   document.addEventListener('chalkboard:open-files',event=>openFiles(event.detail?.path||''));
   $('add-files').onclick=()=>{
-    const entries=picker?.data?.entries.filter(entry=>picker.selected.has(entry.path))||[];if(!entries.length)return;
+    const entries = Array.from(selectedRows(), row => row.fileEntry);
+    if (!entries.length) return;
     $('files-dialog').close();board.addPaths(entries);
   };
-  $('files-dialog').addEventListener('close',()=>{if(suspendedCloses){suspendedCloses--;return;}pickerRequest++;picker=null;});
+  $('files-dialog').addEventListener('close', () => {
+    if (suspendedCloses) { suspendedCloses--; return; }
+    if ($('files-dialog').open) return;
+    pickerRequest++;
+    pickerAnchor = null;
+    fileList.replaceChildren();
+  });
 
   function suspendPicker() {
     const dialog=$('files-dialog'),rect=dialog.getBoundingClientRect(),clone=dialog.cloneNode(true);
     clone.removeAttribute('id');clone.removeAttribute('open');clone.className='picker-fade-out';
     clone.querySelectorAll('[id]').forEach(element=>element.removeAttribute('id'));
     Object.assign(clone.style,{left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`,height:`${rect.height}px`,opacity:'1',transform:'scale(1)'});
-    document.body.append(clone);requestAnimationFrame(()=>{clone.style.opacity='0';clone.style.transform='scale(.985)';});setTimeout(()=>clone.remove(),160);
+    clone.inert = true;
+    document.body.append(clone);
+    clone.querySelector('.file-list').scrollTop = fileList.scrollTop;
+    requestAnimationFrame(()=>{clone.style.opacity='0';clone.style.transform='scale(.985)';});setTimeout(()=>clone.remove(),160);
     suspendedCloses++;dialog.close();
   }
   function restorePicker(current) {
-    picker=current.snapshot;delete current.row.dataset.suppressClick;suppressPickerClick=true;
-    clearTimeout(pickerClickTimer);pickerClickTimer=setTimeout(()=>{suppressPickerClick=false;},1500);
+    suppressPickerClick=true;
     Design.openDialog($('files-dialog'));
-    updatePickerSelection();
+    fileList.scrollTop=current.scrollTop;
+    current.row.focus({preventScroll:true});
   }
   document.addEventListener('pointermove',event=>{
     const current=pickerDrag;if(!current||event.pointerId!==current.pointerId)return;
     if(!current.drag){
       if(Math.hypot(event.clientX-current.start.x,event.clientY-current.start.y)<6)return;
-      event.preventDefault();current.row.dataset.suppressClick='true';suspendPicker();
+      event.preventDefault();current.scrollTop=fileList.scrollTop;suspendPicker();
       current.drag=board.beginFileDrag(current.entry,event);
     }
     event.preventDefault();current.drag.move(event);
@@ -277,8 +383,15 @@
     if(cancel)current.drag.cancel();else current.drag.drop(event);
     restorePicker(current);
   }
-  document.addEventListener('pointerup',event=>{finishPickerDrag(event);if(suppressPickerClick){clearTimeout(pickerClickTimer);pickerClickTimer=setTimeout(()=>{suppressPickerClick=false;},300);}},true);
-  document.addEventListener('click',event=>{if(suppressPickerClick){suppressPickerClick=false;event.preventDefault();event.stopImmediatePropagation();}},true);
+  // Suppress only the click synthesized from a drop, even on a fast second gesture.
+  document.addEventListener('pointerdown', () => { suppressPickerClick = false; }, true);
+  document.addEventListener('pointerup', event => finishPickerDrag(event), true);
+  document.addEventListener('click', event => {
+    if (!suppressPickerClick || event.detail === 0) return;
+    suppressPickerClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
   document.addEventListener('pointercancel',event=>finishPickerDrag(event,true),true);
   window.addEventListener('blur',()=>{if(pickerDrag)finishPickerDrag(null,true);});
 

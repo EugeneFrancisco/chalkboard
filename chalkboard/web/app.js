@@ -407,8 +407,8 @@
 
   function fileIcon(name='', type='file') {
     let kind = 'generic';
-    if (type === 'folder') kind = 'folder';
-    else if (type === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg|tiff?|heic|avif)$/i.test(name)) kind = 'image';
+    if (type === 'folder') return '/icons/folder.svg';
+    if (type === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg|tiff?|heic|avif)$/i.test(name)) kind = 'image';
     else if (/\.(docx?|odt|rtf)$/i.test(name)) kind = 'word';
     else if (/\.(xlsx?|ods|csv|tsv)$/i.test(name)) kind = 'excel';
     else if (/\.(py|ipynb|[cm]?js|tsx?|jsx|rs|go|java|[ch]|cpp|cs|rb|php|swift|sh|sql|html?|css|json|ya?ml|toml|xml|r)$/i.test(name)) kind = 'code';

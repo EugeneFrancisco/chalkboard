@@ -62,7 +62,7 @@ def run():
                 assert single.locator('.office-tabs').bounding_box()['width'] < costs.bounding_box()['width'] + 10
 
                 page.get_by_role('button', name='Add files or folders', exact=True).click()
-                page.get_by_role('option').filter(has_text='sample.xlsx').click()
+                page.get_by_role('treeitem').filter(has_text='sample.xlsx').click()
                 page.get_by_role('button', name='Add selected', exact=True).click()
                 workbook = page.get_by_role('group', name='sample.xlsx', exact=True)
                 expect(workbook.get_by_role('table', name='Measurements')).to_contain_text('run-01')

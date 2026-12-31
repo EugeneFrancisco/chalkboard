@@ -106,6 +106,12 @@ Use `nodes add` with one of `--file PATH`, `--text TEXT` or `--shape SHAPE [--la
 
 A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Chalkboard resolves symlinks when adding a source. Targets inside the workspace follow it when the entire directory moves, even if added by absolute path. External targets keep absolute paths. Returned `source.path` is always absolute. A replacement symlink at the saved target appears missing. Moving an individual file requires a new reference. For a graph, use [a JSON command](#graph-nodes).
 
+To browse a nested folder, pass a directory entry’s `path` back to [`GET /api/files`](#http-clients). Browsing leaves the board unchanged. To place a folder on the board, use its path with `--file`. For example, this adds the current workspace directory as a folder card.
+
+```sh
+chalkboard nodes add --board research --file . --x -5 --y -1 --json
+```
+
 Add a shape, then substitute its returned `data.node.id` for `NODE_ID` in the edits you want to make.
 
 ```sh

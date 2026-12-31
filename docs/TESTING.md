@@ -60,7 +60,7 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 - Adding nodes references sources without copying their contents into `.chalkboard/`.
 - Multiple nodes may reference one file; presentation is independent and source edits update every instance.
 - Moving/resizing/cropping/collapsing/removing nodes leaves source bytes intact. Removing the last node never deletes the file.
-- CLI-added external files remain valid references. The Finder-style UI picker is scoped to the workspace and its subdirectories, with a fixed directory title, breadcrumb navigation, selectable folders/files, dedicated PNG icons, and one Add selected button. Escaping the workspace through paths or symlinks is rejected.
+- CLI-added external files remain valid references. The Finder-style UI picker is scoped to the workspace and its subdirectories, with a fixed directory title, breadcrumb navigation, selectable folders/files, an SVG folder icon, PNG file icons, and one Add selected button. Escaping the workspace through paths or symlinks is rejected.
 - Native vertical and horizontal scrolling, including scrollbar pointer dragging, changes preview scroll position while node geometry stays fixed. Dragging the body or header still moves the node; dragging the native scrollbar does not.
 - External edits refresh visible nodes promptly under a defined target.
 - Source rename/move preserves node identity when resolvable; deletion displays the required missing-file square/message.
@@ -77,7 +77,7 @@ Adapters that cannot preserve a fixture must refuse unsafe writes or expose a de
 
 ## Folder-to-board pointer drags
 
-Both toolbar-opened and folder-node-opened picker windows share the drag behavior. Assert the pointer threshold, rapid fade/dismissal, visible rendered node following the pointer before drop, exact drop coordinates, and restoration of the same folder window afterward. Images use actual preview content when available; every type has a frame immediately. Cancelling a drag creates no node. Test file and folder entries, and retain click selection/double-click folder navigation.
+Both toolbar-opened and folder-node-opened picker windows share the drag behavior. Assert the pointer threshold, rapid fade/dismissal, visible rendered node following the pointer before drop, exact drop coordinates, and restoration of the same folder window afterward. Images use actual preview content when available; every type has a frame immediately. Cancelling a drag creates no node. Test files and folders at several depths. A single click selects a folder and toggles its children without changing breadcrumbs. A double-click enters it. Check that a drag preserves expansion and scroll position and that Add selected includes nested selections. Verify that folder icons remain sharp at maximum zoom.
 
 ## Lifecycle, recovery, and agent parity
 
