@@ -798,7 +798,7 @@ class Store:
             source_id = reference.get("id")
             if not isinstance(source_id, str):
                 _error("INVALID_SOURCE", "The copied source does not match this workspace.")
-            row = conn.execute("SELECT id,path FROM source_ids WHERE id=? AND "
+            row = conn.execute("SELECT id,path FROM source_locations WHERE id=? AND "
                                "(path=? OR EXISTS (SELECT 1 FROM source_alias WHERE id=? AND path=?))",
                                (source_id, path, source_id, path)).fetchone()
             if row is None:

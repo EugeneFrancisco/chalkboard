@@ -19,6 +19,14 @@ def run(engine):
         image.write_bytes(PNG)
         store = Store(root)
         store.init()
+        # A removed node still has a source ID in the shared workspace.
+        previous = root / image.name
+        previous.write_bytes(PNG)
+        store.create_board('previous')
+        prior = store.command('previous', {'op': 'add', 'node': {'file': str(previous)}})['nodes'][0]
+        store.command('previous', {'op': 'remove', 'ids': [prior['id']]})
+        previous.unlink()
+        store.init()
         store.create_board('moves')
         store.command('moves', {'op': 'add', 'node': {'file': str(image)}})
         store.command('moves', {'op': 'add', 'node': {'file': str(folder), 'x': -12}})
@@ -28,6 +36,14 @@ def run(engine):
         photo = page.locator('.node.image')
         with running_viewer(root, 'moves') as server:
             page.goto(server.url)
+            eventually(lambda: page.evaluate("document.querySelector('.node.image img')?.naturalWidth > 0"))
+            original = photo.locator('img').element_handle()
+            # Move one level up to the earlier node's path. Keep the decoded
+            # image mounted, then force a fresh download from the resolved path.
+            image = image.rename(previous)
+            eventually(lambda: page.evaluate("path => Chalkboard.getState().board.nodes[0].source.path === path", str(image)))
+            assert original.evaluate('img => img.isConnected && img.naturalWidth > 0')
+            page.reload()
             eventually(lambda: page.evaluate("document.querySelector('.node.image img')?.naturalWidth > 0"))
             original = photo.locator('img').element_handle()
             # Leave the workspace for a whole poll to force an unsuccessful lookup.

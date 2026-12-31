@@ -71,6 +71,70 @@ class MovingFilesTests(unittest.TestCase):
         image.touch()
         self.assertNotEqual(self.add(image)['source']['id'], first['source']['id'])
 
+    def test_move_up_to_previously_used_path_after_remove_reinit_and_new_board(self):
+        destination = self.root / 'picture.png'
+        destination.write_bytes(b'previous photo')
+        old = self.add(destination)
+        self.store.command('one', {'op': 'remove', 'ids': [old['id']]})
+        destination.unlink()
+        self.store.init()
+        self.store.create_board('fresh')
+        nested = self.root / 'photos'
+        nested.mkdir()
+        photo = nested / destination.name
+        photo.write_bytes(b'current photo')
+        first = self.add(photo, 'fresh')
+        self.store.command('fresh', {'op': 'remove', 'ids': [first['id']]})
+        current = self.add(photo, 'fresh')
+        photo.rename(destination)
+
+        self.store = Store(self.root)
+        recovered = self.snapshot('fresh')['nodes'][0]
+        self.assertTrue(recovered['source']['exists'])
+        self.assertEqual(recovered['source']['path'], str(destination))
+        self.assertEqual(recovered['source']['id'], current['source']['id'])
+        self.assertEqual(self.add(destination, 'two')['source']['id'], current['source']['id'])
+        self.store.init()
+        self.assertEqual(Store(self.root).get_board('fresh')['revision'], 3)
+        restored = self.store.command('one', {'op': 'undo'})['nodes'][0]
+        self.assertEqual(restored['source'], old['source'])
+        pasted = self.store.command('two', {'op': 'paste', 'nodes': [current], 'x': 1, 'y': 1})
+        self.assertEqual(pasted['nodes'][-1]['source']['path'], str(destination))
+        # Once the older board has adopted the same file, it must not
+        # take over the preferred ID when it polls after the new board.
+        destination.rename(photo)
+        for board in ('fresh', 'one'):
+            self.assertEqual(self.snapshot(board)['nodes'][0]['source']['path'], str(photo))
+        self.assertEqual(self.add(photo, 'two')['source']['id'], current['source']['id'])
+        photo.rename(destination)
+        self.assertEqual(self.add(destination, 'two')['source']['id'], current['source']['id'])
+
+    def test_two_tracked_files_can_exchange_locations_across_boards(self):
+        first, second = self.root / 'one.txt', self.root / 'two.txt'
+        first.write_text('first')
+        second.write_text('second')
+        original = self.add(first)
+        other = self.add(second, 'two')
+        temporary = first.rename(self.root / 'swap')
+        second.rename(first)
+        temporary.rename(second)
+        for board, node, path in [('one', original, second), ('two', other, first)]:
+            actual = self.snapshot(board)['nodes'][0]['source']
+            self.assertEqual(actual['id'], node['source']['id'])
+            self.assertEqual(actual['path'], str(path))
+        self.assertEqual(self.add(first)['source']['id'], other['source']['id'])
+        self.assertEqual(self.add(second)['source']['id'], original['source']['id'])
+
+    def test_register_moved_source_before_poll_at_used_destination(self):
+        original, destination = self.root / 'file.png', self.root / 'target.png'
+        original.touch()
+        destination.touch()
+        self.add(destination)
+        source = self.add(original, 'two')['source']
+        original.replace(destination)
+        self.assertEqual(self.add(destination)['source']['id'], source['id'])
+        self.assertEqual(self.snapshot('two')['nodes'][0]['source']['path'], str(destination))
+
     def test_original_identity_wins_if_old_name_is_reused_before_poll(self):
         path = self.root / 'report.txt'
         path.write_text('original')

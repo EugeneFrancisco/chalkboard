@@ -36,6 +36,8 @@ Maintenance refreshes the packaged [client guide](../chalkboard/AGENTS.md) and t
 
 **Before moving individual files**, run `init` or open the workspace with the updated application while sources are present. Version 2 gains optional identity and previous-path tables. On macOS the updated viewer or `init` also records local file bookmarks for existing sources, including those referenced only in history. Maintenance records identities for existing references and assigns source IDs to older linked CSV graphs, including history. Layout and revisions stay intact. Older builds read paths from their original snapshots and cannot follow subsequent moves. Files already missing before their first identity check need to be restored at the last known path or added again.
 
+If a previously tracked file turned into a missing node after moving to a path used by an older node, leave it at the destination. Open the existing board with the updated viewer. The first read adds support for multiple source IDs at a reused path and retries the lookup using the saved identity.
+
 **Older installations cannot open version 2.** Today both command names use the same `.chalkboard/` in a given directory. A different port only separates listeners. Until workspace isolation exists, test incompatible builds in disposable project copies. Include the files needed for the test and check for external references before editing sources.
 
 ## Rules for implementing updates

@@ -146,17 +146,25 @@ class SourceTracker:
     @staticmethod
     def needs_setup(conn):
         table = "source_bookmarks" if macos_bookmarks.available else "source_identity"
-        return not conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone()
+        return conn.execute("SELECT count(*) FROM sqlite_master WHERE name IN (?, 'source_locations')",
+                            (table,)).fetchone()[0] != 2
 
     def setup(self, conn):
         """Add optional metadata to v2, including references only in history."""
         conn.execute("CREATE INDEX IF NOT EXISTS source_by_id ON source_ids(id)")
+        # source_ids maps a path to the preferred ID for new nodes. A move
+        # can land on a path still referenced by another board or its history.
+        # Keep those other IDs resolvable without changing the v2 path index.
+        conn.execute("CREATE TABLE IF NOT EXISTS source_displaced (id TEXT PRIMARY KEY, path TEXT NOT NULL)")
+        conn.execute("CREATE VIEW IF NOT EXISTS source_locations AS "
+                     "SELECT id,path,1 AS preferred FROM source_ids UNION ALL "
+                     "SELECT id,path,0 FROM source_displaced")
         conn.execute("CREATE TABLE IF NOT EXISTS source_identity (id TEXT PRIMARY KEY, identity TEXT NOT NULL)")
         conn.execute("CREATE INDEX IF NOT EXISTS by_identity ON source_identity(identity)")
         conn.execute("CREATE TABLE IF NOT EXISTS source_alias (id TEXT, path TEXT, PRIMARY KEY(id,path))")
         if macos_bookmarks.available:
             conn.execute("CREATE TABLE IF NOT EXISTS source_bookmarks (id TEXT PRIMARY KEY, data BLOB NOT NULL)")
-        rows = conn.execute("SELECT id,path FROM source_ids LEFT JOIN source_identity USING(id) "
+        rows = conn.execute("SELECT id,path FROM source_locations LEFT JOIN source_identity USING(id) "
                             "WHERE identity IS NULL").fetchall()
         for source_id, path in rows:
             self.remember(conn, source_id, path)
@@ -164,7 +172,7 @@ class SourceTracker:
         if macos_bookmarks.available:
             # Seed existing references only while the original is still there.
             # Never attach a new occupant of the old path before reconciliation.
-            rows = conn.execute("SELECT id,path,identity FROM source_ids JOIN source_identity USING(id) "
+            rows = conn.execute("SELECT id,path,identity FROM source_locations JOIN source_identity USING(id) "
                                 "LEFT JOIN source_bookmarks USING(id) WHERE data IS NULL").fetchall()
             for source_id, path, key in rows:
                 if _trackable(path) and _identity(self.root / path) == key:
@@ -186,30 +194,43 @@ class SourceTracker:
                     self._bookmark(conn, source_id, path, key)
 
     def register(self, conn, path):
-        row = conn.execute("SELECT id FROM source_ids WHERE path=?", (path,)).fetchone()
-        if row:
-            self.remember(conn, row[0], path)
-            return row[0]
-        # A user can add the moved file on another board before the next poll.
-        if _trackable(path):
-            key = _identity(self.root / path)
-            rows = conn.execute("SELECT id,path FROM source_ids JOIN source_identity USING(id) "
+        preferred = conn.execute("SELECT id,identity FROM source_ids LEFT JOIN source_identity USING(id) "
+                                 "WHERE path=?", (path,)).fetchone()
+        # Someone may add the file between a move and the next poll. Check
+        # the actual file before treating a reused path as an atomic rewrite.
+        key = _identity(self.root / path) if _trackable(path) else None
+        if key and (not preferred or preferred["identity"] != key):
+            rows = conn.execute("SELECT DISTINCT path FROM source_locations JOIN source_identity USING(id) "
                                 "WHERE identity=?", (key,)).fetchall()
-            if len(rows) == 1 and _identity(self.root / rows[0][1]) != key:
-                source_id, old = rows[0]
-                self._move(conn, source_id, old, path)
-                return source_id
-        source_id = "source_" + uuid.uuid4().hex
-        conn.execute("INSERT INTO source_ids VALUES (?,?)", (path, source_id))
+            if len(rows) == 1 and _identity(self.root / rows[0]["path"]) != key:
+                return self._move(conn, key, rows[0]["path"], path)[0]
+        if preferred:
+            source_id = preferred["id"]
+        else:
+            source_id = "source_" + uuid.uuid4().hex
+            conn.execute("INSERT INTO source_ids VALUES (?,?)", (path, source_id))
         self.remember(conn, source_id, path)
         return source_id
 
-    def _move(self, conn, source_id, old, new):
-        # A clipboard may still contain the old (id, path) pair.
-        conn.execute("INSERT OR IGNORE INTO source_alias VALUES (?,?)", (source_id, old))
-        conn.execute("UPDATE source_ids SET path=? WHERE id=? AND path=?", (new, source_id, old))
-
-        self.remember(conn, source_id, new)
+    def _move(self, conn, key, old, new):
+        # IDs that already share this exact file travel together. Preserve
+        # their preference order regardless of which board noticed the move.
+        ids = [row[0] for row in conn.execute(
+            "SELECT id FROM source_locations JOIN source_identity USING(id) "
+            "WHERE identity=? AND path=? ORDER BY preferred DESC,id", (key, old))]
+        preferred = ids[0]
+        # A previous occupant may itself have moved. Retain its identity and
+        # last path for independent recovery, including during a path swap.
+        conn.execute("DELETE FROM source_ids WHERE id=?", (preferred,))
+        conn.execute("DELETE FROM source_displaced WHERE id=?", (preferred,))
+        conn.execute("INSERT INTO source_displaced SELECT id,path FROM source_ids WHERE path=?", (new,))
+        conn.execute("INSERT OR REPLACE INTO source_ids(path,id) VALUES (?,?)", (new, preferred))
+        conn.executemany("UPDATE source_displaced SET path=? WHERE id=?", ((new, sid) for sid in ids[1:]))
+        for source_id in ids:
+            # A clipboard may still contain the old (id, path) pair.
+            conn.execute("INSERT OR IGNORE INTO source_alias VALUES (?,?)", (source_id, old))
+            self.remember(conn, source_id, new)
+        return ids
 
     def _search(self, conn, missing):
         # Share a failed lookup across concurrent preview requests. Retry on
@@ -249,7 +270,7 @@ class SourceTracker:
             batch = ids[start:start + 500]
             params = ",".join("?" for _ in batch)
             for source_id, path, key in conn.execute(
-                    "SELECT id,path,identity FROM source_ids LEFT JOIN source_identity USING(id) "
+                    "SELECT id,path,identity FROM source_locations LEFT JOIN source_identity USING(id) "
                     f"WHERE id IN ({params})", batch):
                 rows[source_id] = (path, key)
 
@@ -282,15 +303,18 @@ class SourceTracker:
         # another viewer (or an editor) changed them while we searched.
         conn.execute("BEGIN IMMEDIATE")
         latest = self._locations(conn, updates)
+        moved = set()
         for source_id, (old, key) in latest.items():
+            if source_id in moved:
+                continue
             if rows[source_id] != (old, key):
                 rows[source_id] = (old, key)
                 continue
             new, observed = found.get(key, (None, None))
-            if (new and _identity(self.root / old) != key and _identity(self.root / new) == observed
-                    and not conn.execute("SELECT 1 FROM source_ids WHERE path=?", (new,)).fetchone()):
-                self._move(conn, source_id, old, new)
-                rows[source_id] = (new, observed)
+            if new and _identity(self.root / old) != key and _identity(self.root / new) == observed:
+                for moved_id in self._move(conn, key, old, new):
+                    rows[moved_id] = (new, observed)
+                    moved.add(moved_id)
             elif source_id in changed:
                 self.remember(conn, source_id, old)
 
