@@ -5,11 +5,12 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from chalkboard import sources
+from chalkboard import macos_bookmarks, sources
 from chalkboard.server import public_board
 from chalkboard.store import Store
 
@@ -48,7 +49,8 @@ class MovingFilesTests(unittest.TestCase):
         # An unrelated file with the same basename must not be picked.
         (self.root / image.name).write_text('different')
         self.store = Store(self.root)
-        with patch.object(sources, '_find', wraps=sources._find) as find:
+        with patch.object(macos_bookmarks, 'available', False), \
+                patch.object(sources, '_find', wraps=sources._find) as find:
             after = self.snapshot()
             self.assertEqual(find.call_count, 1)
             self.assertEqual(self.snapshot(), after)
@@ -163,6 +165,104 @@ class MovingFilesTests(unittest.TestCase):
             self.assertEqual(find.call_count, 1)
         outside.rename(original)
         self.assertTrue(self.snapshot()['nodes'][0]['source']['exists'])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS Core Foundation')
+    def test_native_mac_bookmarks_follow_local_moves_without_scanning(self):
+        self.assertTrue(macos_bookmarks.available)
+        folder = self.root / 'Photos'
+        folder.mkdir()
+        photo = folder / 'original image.png'
+        photo.touch()
+        self.add(folder)
+        self.add(photo)
+        destination = self.root / 'Archive'
+        destination.mkdir()
+        moved = photo.rename(destination / photo.name)
+        renamed = folder.rename(destination / 'old photos')
+        self.store = Store(self.root)
+        with patch.object(sources, '_find', side_effect=AssertionError('unexpected directory scan')):
+            nodes = self.snapshot()['nodes']
+            self.assertEqual([Path(n['source']['path']) for n in nodes], [renamed, moved])
+            self.assertTrue(all(n['source']['exists'] for n in nodes))
+
+    def test_bookmark_backfill_and_recovery_after_metadata_change(self):
+        photo = self.root / 'photo.png'
+        photo.write_bytes(b'first')
+        with patch.object(macos_bookmarks, 'available', False):
+            node = self.add(photo)
+        with patch.object(sources, 'macos_bookmarks') as bookmarks:
+            bookmarks.available = True
+            bookmarks.create.side_effect = lambda path, folder: os.fsencode(path)
+            self.store.init()
+            bookmarks.create.assert_called_with(photo, folder=False)
+            destination = self.root / 'Archive'
+            destination.mkdir()
+            moved = photo.rename(destination / photo.name)
+            self.store = Store(self.root)
+            bookmarks.resolve.return_value = moved
+            # Simulate a change to the volume identifier across a remount.
+            with closing(sqlite3.connect(self.store.db_path)) as db, db:
+                key = db.execute('SELECT identity FROM source_identity').fetchone()[0].split(':')
+                key[1] = str(int(key[1]) + 1)
+                db.execute('UPDATE source_identity SET identity=?', (':'.join(key),))
+            with patch.object(sources, '_find', side_effect=AssertionError('unexpected directory scan')):
+                result = self.snapshot()['nodes'][0]
+            self.assertEqual(result['source']['path'], str(moved))
+            self.assertEqual(result['source']['id'], node['source']['id'])
+            bookmarks.resolve.assert_called_once_with(os.fsencode(photo))
+            bookmarks.create.assert_called_with(moved, folder=False)
+            self.assertEqual(self.snapshot()['nodes'][0], result)
+            bookmarks.resolve.assert_called_once()
+            # A replacement must refresh the bookmark before a second move.
+            temporary = self.root / 'editor.tmp'
+            temporary.write_bytes(b'updated')
+            temporary.replace(moved)
+            bookmarks.create.reset_mock()
+            self.snapshot()
+            bookmarks.create.assert_called_once_with(moved, folder=False)
+            final = moved.rename(self.root / 'second.png')
+            bookmarks.resolve.return_value = final
+            self.assertEqual(self.snapshot()['nodes'][0]['source']['path'], str(final))
+            bookmarks.resolve.assert_called_with(os.fsencode(moved))
+
+    def test_bookmark_cannot_escape_workspace_or_redirect_to_private_files(self):
+        with patch.object(sources, 'macos_bookmarks') as bookmarks:
+            bookmarks.available = True
+            bookmarks.create.return_value = b'bookmark'
+            self.store.init()
+            photo = self.root / 'photo.png'
+            photo.touch()
+            self.add(photo)
+            outside = photo.rename(self.parent / photo.name)
+            private = self.store.directory / 'private.png'
+            private.touch()
+            folder = self.root / 'wrong-kind'
+            folder.mkdir()
+            for target in (outside, private, folder, None):
+                with self.subTest(target=target):
+                    bookmarks.resolve.return_value = target
+                    self.store = Store(self.root)
+                    self.assertFalse(self.snapshot()['nodes'][0]['source']['exists'])
+            # An unresolvable bookmark still permits ordinary identity recovery.
+            returned = outside.rename(self.root / 'returned.png')
+            self.store = Store(self.root)
+            self.assertEqual(self.snapshot()['nodes'][0]['source']['path'], str(returned))
+
+    def test_mac_scan_recovers_older_rounded_creation_time(self):
+        photo = self.root / 'photo.png'
+        photo.touch()
+        stamp = 1700000000123456789
+        rounded = int((stamp / 1e9) * 1e9)
+        self.assertNotEqual(rounded, stamp)
+        with patch.object(macos_bookmarks, 'available', False), patch.object(sources.sys, 'platform', 'darwin'):
+            with patch.object(sources, '_birth', return_value=rounded):
+                self.add(photo)
+            moved = photo.rename(self.root / 'updated.png')
+            with patch.object(sources, '_birth', return_value=stamp):
+                self.assertEqual(self.snapshot()['nodes'][0]['source']['path'], str(moved))
+            moved.rename(self.root / 'other.png')
+            with patch.object(sources, '_birth', return_value=stamp + 10**9):
+                self.assertFalse(self.snapshot()['nodes'][0]['source']['exists'])
 
     def test_simultaneous_viewers_recover_one_path_without_layout_changes(self):
         path = self.root / 'notes.txt'

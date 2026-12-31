@@ -2,7 +2,7 @@
 
 ## Scope and architecture
 
-The first prototype delivers the real CLI and a local browser canvas. It uses Python 3.10+ standard-library modules (`argparse`, `sqlite3`, `http.server`) and plain browser JavaScript/CSS. There are no runtime dependencies or frontend build. Linux uses an optional `statx` lookup for file creation time. Linux execution is validated; macOS and Windows validation remains pending.
+The first prototype delivers the real CLI and a local browser canvas. It uses Python 3.10+ standard-library modules (`argparse`, `sqlite3`, `http.server`) and plain browser JavaScript/CSS. There are no runtime dependencies or frontend build. Linux uses an optional `statx` lookup for file creation time. macOS uses Core Foundation file bookmarks when available. Linux execution is validated; macOS and Windows validation remains pending.
 
 The installed package or development checkout supplies the executable code and web assets. Each `.chalkboard/` holds local state, metadata, runtime records and generated guides. Initialization refreshes `.chalkboard/AGENTS.md` from the packaged [source](../chalkboard/AGENTS.md). See [Updates and releases](UPDATES.md) for the upgrade workflow and release checklist, and the [README](../README.md) for running through SSH from a Mac.
 

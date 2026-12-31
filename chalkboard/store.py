@@ -360,8 +360,7 @@ class Store:
                 _error("SCHEMA_VERSION", "Run chalkboard init or chalkboard view to upgrade this workspace.", 409)
             if version not in (1, SCHEMA_VERSION):
                 _error("SCHEMA_VERSION", "This board bundle uses an unsupported storage version.", 409)
-            if version == SCHEMA_VERSION and not conn.execute(
-                    "SELECT 1 FROM sqlite_master WHERE name='source_identity'").fetchone():
+            if version == SCHEMA_VERSION and self.sources.needs_setup(conn):
                 with conn:
                     conn.execute("BEGIN IMMEDIATE")
                     self._setup_tracking(conn)

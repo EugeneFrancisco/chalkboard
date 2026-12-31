@@ -64,7 +64,7 @@ The outer `x` and `y` place the graph on the board. Inside `graph`, they name CS
 
 After moving a file or folder within the workspace, run the snapshot command below. Chalkboard looks up moved references automatically, including files inside moved folders and linked CSV graphs. Inspect the current `source.path` or workspace-relative `graph.file`. Source and node IDs, layout, revision and undo history survive a move. If no move is found, a replacement at the same path is accepted. A missing source keeps its last path and reports `exists: false`.
 
-For an existing workspace, run `chalkboard init --json` or open a viewer after updating and before moving files. Automatic recovery requires an observed filesystem identity. It cannot track a move outside the workspace, across volumes, or through a replacement symlink.
+For an existing workspace, run `chalkboard init --json` or open a viewer after updating and before moving files. On macOS this also records file bookmarks for Finder moves. Automatic recovery requires an observed filesystem identity. It cannot track a move outside the workspace, across volumes, or through a replacement symlink.
 
 ```sh
 chalkboard snapshot --board research --json

@@ -10,6 +10,8 @@ import threading
 import time
 import uuid
 
+from . import macos_bookmarks
+
 
 EXCLUDED_DIRECTORIES = {".chalkboard", ".git", "__pycache__"}
 
@@ -68,9 +70,42 @@ def _identity(path):
     return f"{status.st_ino}:{status.st_dev}:{int(folder)}:{stamp}"
 
 
+def _candidate(root, path, *, folder):
+    """Validate both a native bookmark result and a directory scan hit."""
+    try:
+        relative = path.relative_to(root)
+        if not _trackable(relative):
+            return None
+        key = _identity(path)  # Reject symlinks, including parent components.
+        if not key:
+            return None
+        status = path.lstat()
+        if stat.S_ISDIR(status.st_mode) != folder or (not folder and status.st_nlink > 1):
+            return None
+        str(relative).encode("utf-8")  # Skip names SQLite cannot store.
+        return str(relative), key
+    except (OSError, ValueError):
+        return None
+
+
+def _matches(saved, current):
+    if saved == current:
+        return True
+    if sys.platform != "darwin":
+        return False
+    # Pre-3.12 Python saved st_birthtime via a float. Allow for its rounding
+    # when recovering an already moved file after switching Python versions.
+    prefix, stamp = saved.rsplit(":", 1)
+    other, now = current.rsplit(":", 1)
+    return (prefix == other and stamp.isdecimal() and now.isdecimal()
+            and abs(int(stamp) - int(now)) < 1000)
+
+
 def _find(root, wanted):
     """One walk for all missing sources. Never traverse links or match by name."""
-    inodes = {int(key.split(':', 1)[0]) for key in wanted}
+    inodes = {}
+    for key in wanted:
+        inodes.setdefault(int(key.split(":", 1)[0]), []).append(key)
     found = {}
     stack = [root]
     while stack:
@@ -83,20 +118,18 @@ def _find(root, wanted):
                     try:
                         if entry.is_dir(follow_symlinks=False):
                             stack.append(entry.path)
-                        if entry.inode() not in inodes or entry.is_symlink():
+                        if entry.is_symlink():
                             continue
-                        path = Path(entry.path)
-                        key = _identity(path)
-                        if key in wanted:
-                            # A hard-linked file has no unique new location.
-                            status = entry.stat(follow_symlinks=False)
-                            if stat.S_ISREG(status.st_mode) and status.st_nlink > 1:
-                                continue
-                            relative = str(path.relative_to(root))
-                            relative.encode("utf-8")  # Skip names SQLite cannot store.
-                            found[key] = relative
-                            if len(found) == len(wanted):
-                                return found
+                        # On macOS compare stat IDs throughout, even for a
+                        # filesystem whose directory records give different IDs.
+                        inode = (entry.stat(follow_symlinks=False).st_ino
+                                 if sys.platform == "darwin" else entry.inode())
+                        for key in inodes.get(inode, ()):
+                            hit = _candidate(root, Path(entry.path), folder=key.split(":")[2] == "1")
+                            if hit and _matches(key, hit[1]):
+                                found[key] = hit
+                                if len(found) == len(wanted):
+                                    return found
                     except (OSError, UnicodeError):
                         continue
         except OSError:
@@ -110,22 +143,47 @@ class SourceTracker:
         self._lock = threading.Lock()
         self._misses = {}
 
+    @staticmethod
+    def needs_setup(conn):
+        table = "source_bookmarks" if macos_bookmarks.available else "source_identity"
+        return not conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone()
+
     def setup(self, conn):
         """Add optional metadata to v2, including references only in history."""
         conn.execute("CREATE INDEX IF NOT EXISTS source_by_id ON source_ids(id)")
         conn.execute("CREATE TABLE IF NOT EXISTS source_identity (id TEXT PRIMARY KEY, identity TEXT NOT NULL)")
         conn.execute("CREATE INDEX IF NOT EXISTS by_identity ON source_identity(identity)")
         conn.execute("CREATE TABLE IF NOT EXISTS source_alias (id TEXT, path TEXT, PRIMARY KEY(id,path))")
+        if macos_bookmarks.available:
+            conn.execute("CREATE TABLE IF NOT EXISTS source_bookmarks (id TEXT PRIMARY KEY, data BLOB NOT NULL)")
         rows = conn.execute("SELECT id,path FROM source_ids LEFT JOIN source_identity USING(id) "
                             "WHERE identity IS NULL").fetchall()
         for source_id, path in rows:
             self.remember(conn, source_id, path)
+
+        if macos_bookmarks.available:
+            # Seed existing references only while the original is still there.
+            # Never attach a new occupant of the old path before reconciliation.
+            rows = conn.execute("SELECT id,path,identity FROM source_ids JOIN source_identity USING(id) "
+                                "LEFT JOIN source_bookmarks USING(id) WHERE data IS NULL").fetchall()
+            for source_id, path, key in rows:
+                if _trackable(path) and _identity(self.root / path) == key:
+                    self._bookmark(conn, source_id, path, key)
+
+    def _bookmark(self, conn, source_id, path, key):
+        data = macos_bookmarks.create(self.root / path, folder=key.split(":")[2] == "1")
+        if data:
+            conn.execute("INSERT OR REPLACE INTO source_bookmarks VALUES (?,?)", (source_id, data))
+        else:
+            conn.execute("DELETE FROM source_bookmarks WHERE id=?", (source_id,))
 
     def remember(self, conn, source_id, path):
         if _trackable(path):
             key = _identity(self.root / path)
             if key:
                 conn.execute("INSERT OR REPLACE INTO source_identity VALUES (?,?)", (source_id, key))
+                if macos_bookmarks.available:
+                    self._bookmark(conn, source_id, path, key)
 
     def register(self, conn, path):
         row = conn.execute("SELECT id FROM source_ids WHERE path=?", (path,)).fetchone()
@@ -146,13 +204,14 @@ class SourceTracker:
         self.remember(conn, source_id, path)
         return source_id
 
-    @staticmethod
-    def _move(conn, source_id, old, new):
+    def _move(self, conn, source_id, old, new):
         # A clipboard may still contain the old (id, path) pair.
         conn.execute("INSERT OR IGNORE INTO source_alias VALUES (?,?)", (source_id, old))
         conn.execute("UPDATE source_ids SET path=? WHERE id=? AND path=?", (new, source_id, old))
 
-    def _search(self, missing):
+        self.remember(conn, source_id, new)
+
+    def _search(self, conn, missing):
         # Share a failed lookup across concurrent preview requests. Retry on
         # the following poll, then back off for persistently missing files.
         with self._lock:
@@ -160,7 +219,20 @@ class SourceTracker:
             due = {key for key in missing if self._misses.get(key, (0, 0))[0] <= now}
             if not due:
                 return {}
-            found = _find(self.root, due)
+            found = {}
+            if macos_bookmarks.available:
+                for key in due:
+                    source_id, old = missing[key]
+                    row = conn.execute("SELECT data FROM source_bookmarks WHERE id=?", (source_id,)).fetchone()
+                    if not row:
+                        continue
+                    path = macos_bookmarks.resolve(row[0])
+                    if path and path != self.root / old:
+                        hit = _candidate(self.root, path, folder=key.split(":")[2] == "1")
+                        if hit:
+                            found[key] = hit
+            if unresolved := due - found.keys():
+                found.update(_find(self.root, unresolved))
             for key in due:
                 if found.get(key):
                     self._misses.pop(key, None)
@@ -184,7 +256,7 @@ class SourceTracker:
         return rows
 
     def _reconcile(self, conn, rows, replaced):
-        missing, changed = set(), set()
+        missing, changed = {}, set()
         for source_id, (path, key) in rows.items():
             if not _trackable(path):
                 continue
@@ -199,9 +271,9 @@ class SourceTracker:
             # Check whether the original moved before accepting a replacement.
             # A known application save or an mtime-only change needs no scan.
             if key and not replaced and (not current or key.split(":")[:2] != current.split(":")[:2]):
-                missing.add(key)
+                missing[key] = (source_id, path)
 
-        found = self._search(missing) if missing else {}
+        found = self._search(conn, missing) if missing else {}
         updates = changed | {sid for sid, (_, key) in rows.items() if key in found}
         if not updates:
             return
@@ -214,11 +286,11 @@ class SourceTracker:
             if rows[source_id] != (old, key):
                 rows[source_id] = (old, key)
                 continue
-            new = found.get(key)
-            if (new and _identity(self.root / old) != key and _identity(self.root / new) == key
+            new, observed = found.get(key, (None, None))
+            if (new and _identity(self.root / old) != key and _identity(self.root / new) == observed
                     and not conn.execute("SELECT 1 FROM source_ids WHERE path=?", (new,)).fetchone()):
                 self._move(conn, source_id, old, new)
-                rows[source_id] = (new, key)
+                rows[source_id] = (new, observed)
             elif source_id in changed:
                 self.remember(conn, source_id, old)
 

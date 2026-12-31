@@ -104,7 +104,7 @@ Stop a foreground viewer with Ctrl+C or a background viewer with `chalkboard pre
 
 **Upgrade in the original location before moving a project.** Move the entire directory, including the hidden `.chalkboard/` folder. References inside it follow the workspace. External sources keep their absolute paths.
 
-**Moving files inside the workspace.** After updating, open your existing workspace or run `chalkboard init` once while the files are still in place. You can then move or rename files and folders on the same filesystem, even while the viewer is closed. Chalkboard looks for them when you reopen the board or when the viewer next refreshes. During a brief interruption it keeps the previous preview on screen. Deleted files and files moved outside the workspace eventually show a missing-file message.
+**Moving files inside the workspace.** After updating, open your existing workspace or run `chalkboard init` once while the files are still in place. You can then move or rename files and folders on the same filesystem, even while the viewer is closed. Chalkboard looks for them when you reopen the board or when the viewer next refreshes. On macOS it asks the system to resolve saved file bookmarks before scanning the workspace. During a brief interruption it keeps the previous preview on screen. Deleted files and files moved outside the workspace eventually show a missing-file message.
 
 Editors that save by replacing a file at the same path are supported. If an editor replaces a file and you move it before Chalkboard sees the replacement, the new file may need to be added again.
 
