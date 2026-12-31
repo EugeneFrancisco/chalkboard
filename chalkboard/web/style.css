@@ -245,11 +245,13 @@ dialog::backdrop { background: #25362022; -webkit-backdrop-filter: blur(3px); ba
 .file-row[aria-selected=true] { background: var(--accent-light); border-color: #c5ceff; }
 .file-row-icon { width: 24px; height: 24px; object-fit: contain; pointer-events: none; flex: none; }
 .file-row-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.file-disclosure { width: 14px; height: 14px; flex: none; color: var(--muted); margin-right: -3px; pointer-events: none; }
-.file-row[aria-expanded=true] .file-disclosure { transform: rotate(90deg); }
+.file-disclosure { min-width: 24px; height: 24px; padding: 0; margin: 0 -8px 0 -5px; color: var(--muted); }
+.file-disclosure:hover { background: #292d2a10; }
+.file-disclosure svg { width: 14px; height: 14px; }
+.file-row[aria-expanded=true] .file-disclosure svg { transform: rotate(90deg); }
 .file-row:not([aria-expanded]) .file-row-icon { margin-left: 19px; }
 @media (prefers-reduced-motion: no-preference) {
-  .file-disclosure { transition: transform 120ms ease-out; }
+  .file-disclosure svg { transition: transform 120ms ease-out; }
 }
 .file-branch > :is(.empty-folder, .picker-overflow) { text-align: left; padding: 8px 10px 8px min(65%, calc(28px + var(--depth) * 20px)); }
 .empty-folder, .picker-overflow { padding: 36px 10px; text-align: center; color: var(--muted); font-size: 12px; }

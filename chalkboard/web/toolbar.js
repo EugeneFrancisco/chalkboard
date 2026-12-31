@@ -168,7 +168,6 @@
   $('save-description').onclick = event => { event.preventDefault(); const description=$('description').value; $('description-dialog').close(); board.command({op:'describe',description}); };
 
   const fileList = $('file-list');
-  const folderDoubleClickMs = 200;
   const folderContents = path => board.api(`/api/files?path=${encodeURIComponent(path)}`);
   const selectedRows = () => fileList.querySelectorAll('.file-row[aria-selected=true]');
 
@@ -233,9 +232,25 @@
       if (previous) previous.tabIndex = -1;
       row.tabIndex = 0;
     };
+    let disclosure;
     if (entry.directory) {
+      row.setAttribute('aria-label', entry.name);
       row.setAttribute('aria-expanded', 'false');
-      row.innerHTML = '<svg class="file-disclosure" aria-hidden="true" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      disclosure = document.createElement('button');
+      disclosure.type = 'button';
+      disclosure.className = 'file-disclosure';
+      disclosure.tabIndex = -1;
+      disclosure.setAttribute('aria-label', `Toggle contents of ${entry.name}`);
+      disclosure.setAttribute('aria-expanded', 'false');
+      disclosure.innerHTML = '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      disclosure.onclick = event => {
+        event.stopPropagation();
+        row.focus({preventScroll:true});
+        toggleFolder();
+      };
+      disclosure.ondblclick = event => event.stopPropagation();
+      row.append(disclosure);
+      row.ondblclick = () => loadFiles(entry.path);
     }
     const image = document.createElement('img');
     image.className = 'file-row-icon';
@@ -247,48 +262,36 @@
     label.textContent = entry.name;
     row.append(image, label);
 
-    // Keep the row under the pointer for the second click. Each request owns
-    // only its branch, so a late response cannot reopen a collapsed folder.
-    let branch = null, contents = null;
+    // Each request owns only its branch, so a late response cannot reopen a collapsed folder.
+    let branch = null;
     async function toggleFolder() {
+      row.setAttribute('aria-expanded', String(!branch));
+      disclosure.setAttribute('aria-expanded', String(!branch));
       if (branch) {
         branch.remove();
-        branch = contents = null;
-        row.setAttribute('aria-expanded', 'false');
+        branch = null;
         if (!pickerAnchor?.isConnected) pickerAnchor = null;
         updatePickerSelection();
         return;
       }
-      row.setAttribute('aria-expanded', 'true');
       const children = document.createElement('div');
       children.className = 'file-branch';
       children.style.setProperty('--depth', depth + 1);
       row.after(children);
       branch = children;
       pickerStatus(children, 'Loading…');
-      contents = folderContents(entry.path);
       try {
-        const result = await contents;
+        const result = await folderContents(entry.path);
         if (children.isConnected) renderEntries(children, result, depth + 1, row);
       } catch (error) {
         if (children.isConnected) pickerStatus(children, error.message);
       }
     }
-    let lastFolderClick = -Infinity;
     row.onclick = event => {
-      const plainFolderClick = entry.directory && !event.shiftKey && !event.ctrlKey && !event.metaKey;
-      // Keep the browser's double-click gesture, but cap its interval for browsing.
-      if (plainFolderClick && event.detail > 1 && event.timeStamp - lastFolderClick <= folderDoubleClickMs) {
-        loadFiles(entry.path, contents);
-        return;
-      }
-      lastFolderClick = plainFolderClick ? event.timeStamp : -Infinity;
-      if (!plainFolderClick && event.detail > 1) return;
-      selectRow(row, event);
-      if (plainFolderClick) toggleFolder();
+      if (event.detail <= 1) selectRow(row, event);
     };
     row.onpointerdown = event => {
-      if (event.button !== 0 || !board.beginFileDrag) return;
+      if (event.button !== 0 || event.target.closest('button') || !board.beginFileDrag) return;
       pickerDrag = {entry, start:{x:event.clientX, y:event.clientY}, pointerId:event.pointerId, row, drag:null};
     };
     row.onkeydown = event => {
@@ -323,13 +326,13 @@
     }
     renderEntries(fileList, data);
   }
-  async function loadFiles(path = '', contents = null) {
+  async function loadFiles(path = '') {
     const request = ++pickerRequest;
     pickerAnchor = null;
     pickerStatus(fileList, 'Loading…');
     updatePickerSelection();
     try {
-      const data = await (contents || folderContents(path));
+      const data = await folderContents(path);
       if (request === pickerRequest && $('files-dialog').open) renderPicker(data);
     } catch (error) {
       if (request === pickerRequest && $('files-dialog').open) pickerStatus(fileList, error.message);
