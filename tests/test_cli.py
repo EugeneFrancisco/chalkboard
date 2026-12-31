@@ -226,6 +226,23 @@ class CliTests(unittest.TestCase):
         self.assertEqual(note.get('font-style'), 'italic')
         self.assertEqual(note.get('text-decoration'), 'underline line-through')
 
+    def test_text_resize_wraps_svg_without_changing_source_label(self):
+        self.initialize()
+        note = {'type': 'text', 'text': 'First second third fourth fifth', 'auto_size': True}
+        board = self.run_cli('command', '--board', 'demo', json.dumps({'op': 'add', 'node': note}))
+        node = self.run_cli('nodes', 'resize', '--board', 'demo', '--id', board['nodes'][0]['id'],
+                            '--width', '5', '--height', '2')['node']
+        self.assertFalse(node['auto_size'])
+        self.assertEqual(node['text'], note['text'])
+        self.assertEqual(node['font_size'], 24)
+        output = self.root / 'wrapped.svg'
+        self.run_cli('snapshot', '--board', 'demo', '--output', str(output))
+        labels = ET.parse(output).findall('.//{*}text')
+        self.assertGreater(len(labels), 1)
+        self.assertEqual(' '.join(row.text for row in labels), note['text'])
+        self.assertLess(float(labels[0].get('font-size')), 24)
+        self.assertLess(float(labels[-1].get('y')), 48)
+
     def test_svg_snapshot_sanitizes_xml_control_characters(self):
         self.initialize()
         self.run_cli('nodes', 'add', '--board', 'demo', '--text', 'Visible\x01text\x0bnext <&>')

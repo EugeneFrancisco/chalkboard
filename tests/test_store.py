@@ -52,6 +52,37 @@ class StoreTests(unittest.TestCase):
     def center(node):
         return (node['x'] + node['width'] / 2, node['y'] + node['height'] / 2)
 
+    def test_text_bounds_follow_resize_and_undo_but_not_moves(self):
+        note = self.add_text(auto_size=True)
+        moved = self.command({'op': 'transform', 'nodes': [
+            {'id': note['id'], 'x': 5, 'width': note['width'], 'height': note['height']}
+        ]})['nodes'][0]
+        self.assertTrue(moved['auto_size'])
+        resized = self.command({'op': 'transform', 'nodes': [
+            {'id': note['id'], 'width': 4}
+        ]})['nodes'][0]
+        self.assertFalse(resized['auto_size'])
+        self.assertEqual(self.command({'op': 'undo'})['nodes'], [moved])
+        self.assertEqual(self.command({'op': 'redo'})['nodes'], [resized])
+        update = {'op': 'update', 'id': note['id']}
+        measured = self.command({**update, 'changes': {
+            'text': 'Longer note', 'width': 12, 'auto_size': True
+        }})['nodes'][0]
+        self.assertTrue(measured['auto_size'])
+        pasted = self.command({'op': 'paste', 'x': 2, 'y': 3, 'nodes': [measured]})['nodes'][-1]
+        self.assertTrue(pasted['auto_size'])
+        self.assertFalse(self.command({**update, 'changes': {'height': 4}})['nodes'][0]['auto_size'])
+        self.assert_unchanged_after_error({**update, 'changes': {'auto_size': 1}})
+        self.assert_unchanged_after_error({'op': 'add', 'node': {'type': 'shape', 'auto_size': False}})
+
+    def test_opening_text_without_sizing_flag_preserves_board(self):
+        self.add_text('An older note', width=3)
+        before = self.store.get_board('demo')
+        self.assertNotIn('auto_size', before['nodes'][0])
+        reopened = Store(self.root)
+        reopened.init()
+        self.assertEqual(reopened.get_board('demo'), before)
+
     def test_paste_snapshot_keeps_sources_geometry_and_independent_groups(self):
         note = self.add_text('Original', x=-5, y=-4, width=4, bold=True)
         image = self.add_image(x=1, y=0, width=14, height=8,

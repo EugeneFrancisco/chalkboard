@@ -56,7 +56,7 @@ ARROW_FIELDS = ARROW_STYLE | {"start", "end", "bends"}
 NODE_CHANGES = TEXT_FLAGS | ARROW_FIELDS | {
     "pdf_view", "page", "graph", "x", "y", "width", "height", "text", "shape",
     "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color",
-    "border_color", "border_style", "rounded", "horizontal_align", "vertical_align",
+    "border_color", "border_style", "rounded", "horizontal_align", "vertical_align", "auto_size",
 }
 
 
@@ -814,6 +814,9 @@ class Store:
                 if node["type"] not in ("text", "shape"):
                     _error("UNSUPPORTED_ACTION", "File contents cannot be changed through board state.")
                 _string(value, key)
+            elif key == "auto_size":
+                if node["type"] != "text" or type(value) is not bool:
+                    _error("INVALID_NODE", "auto_size must be a boolean on a text node.")
             elif key == "shape":
                 if node["type"] != "shape" or value not in ("rectangle", "ellipse", "diamond"):
                     _error("INVALID_NODE", "shape must be rectangle, ellipse, or diamond on a shape node.")
@@ -854,6 +857,11 @@ class Store:
                     node["border_color"] = value
         if "shape" in changes and node["shape"] != "rectangle":
             node.pop("rounded", None)
+        # Moves may send the unchanged dimensions. Only a resize fixes the
+        # box, unless the editor explicitly supplied its measured size.
+        if (node.get("auto_size") and "auto_size" not in changes
+                and any(node[k] != previous[k] for k in ("width", "height"))):
+            node["auto_size"] = False
         crop_changed = "crop" in changes and changes["crop"] != previous.get("crop", {"x": 0, "y": 0, "width": 1, "height": 1})
         crop_reframe = crop_changed and "width" in changes and "height" in changes
         if (not creating and not crop_reframe and node["type"] in ("image", "video")

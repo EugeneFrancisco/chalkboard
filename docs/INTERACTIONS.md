@@ -27,7 +27,7 @@ In board focus, dragging on empty canvas draws a selection rectangle. Include a 
 
 Board dragging and selection must not select browser text or leave blue selection ranges. Text selection is enabled only inside the active editor. Native document preview scrollbars and wheel scrolling operate inside the preview when it actually overflows in the gesture direction, without moving its node. When the preview fits and cannot scroll in that direction, two-finger scrolling pans the board instead. Pinch/Ctrl-wheel zoom continues to affect the board. Overflowing previews retain native scrolling at their scroll limits. Dragging the preview body or its header moves the node; distinguish actual scrollbar targets from body drags.
 
-Two-finger trackpad movement pans; pinching zooms. Pan and zoom change the viewport transform, not node world coordinates. Selected nodes can be dragged to reposition them. Mouse-only pan controls, selection modifiers, and Linux shortcut equivalents remain open.
+Two-finger trackpad movement pans and pinching zooms. While editing board text or a shape label, pinching, Ctrl/Command-wheel and the canvas zoom buttons zoom the board and preserve the caret or text selection. Pan and zoom leave node world coordinates unchanged. Selected nodes can be dragged to reposition them. Mouse-only pan controls, selection modifiers, and Linux shortcut equivalents remain open.
 
 ## Context menus and grouping
 
@@ -47,7 +47,7 @@ The `Group Nodes` action is available for multi-selection. Selecting one member 
 
 Corner handles change width and height independently for window resizing. Each edge changes one dimension. The opposite edge or corner stays fixed. A multi-selection resizes its node windows and repositions the nodes around the shared anchor. Images and videos in a mixed selection scale proportionally within their allotted bounds. A selection containing only images and videos scales proportionally.
 
-Expanded text file previews display their preferred font size while there is room for 20 monospace characters across and four lines down, allowing for the header and padding. Below either threshold, the rendered text shrinks to fit and returns to its preferred size as space allows. Shape labels wrap and shrink to fit their shape.
+Expanded text file previews display their preferred font size while there is room for 20 monospace characters across and four lines down, allowing for the header and padding. Below either threshold, the rendered text shrinks to fit and returns to its preferred size as space allows. Resizing a text node fixes its bounds. Its text wraps and shrinks to fit just like a shape label. Moving it preserves its sizing mode.
 
 ## Placement and stacking
 
@@ -57,7 +57,7 @@ A solid blue dot indicates a nearby lock while drawing or moving an endpoint. Ho
 
 In snake mode, drag a square handle across its segment to shift the bend, including over a node the arrow is locked to. Dragging a sufficiently long end segment adds turns to keep the tip fixed. Changing the endpoints or choosing snake mode again resets the route. Escape cancels a drag.
 
-Clicking the text tool arms a crosshair; the next canvas click places an empty text node and enters editing. Clicking a shape tool arms a crosshair; dragging draws its bounds. Escape cancels the active placement tool and returns keyboard focus to the canvas. Toolbar clicks alone do not immediately insert nodes.
+The text tool arms a crosshair. Click to start a note that grows as you type, or drag in either direction to set the typing area. A horizontal drag reserves one line of height. Both click and drag enter editing on release. Choose a shape tool and drag to draw its bounds. Escape cancels the active placement tool and returns keyboard focus to the canvas. Toolbar clicks alone do not immediately insert nodes.
 
 A `Crop image` context action appears only for exactly one eligible expanded image; it opens the same crop tool as the top toolbar. Re-entering crop preserves the current image content scale and visible crop position, exposing the omitted source margins around it. Two-finger pan, pinch, and the zoom controls can bring offscreen margins into view while cropping. Applying a changed crop reframes the node to the selected source region without scaling the photo; cancel restores the unchanged presentation. Reframing and crop metadata save together as one undoable board operation, and source bytes remain unchanged.
 

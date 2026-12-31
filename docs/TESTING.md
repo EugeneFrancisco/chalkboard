@@ -47,11 +47,11 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 
 ## Board-owned content
 
-- Text grows horizontally while typing. Window resizing clips text within its bounds in board focus. Shift+Enter adds a line break and Enter returns to board focus.
+- Click to start a note and check that it grows horizontally while typing. Drag in either direction or resize a note to set fixed bounds. Check live wrapping, shrink-to-fit, re-editing, font changes, undo and reload. Pinch and use the zoom buttons while editing both notes and shapes, then keep typing at the same caret. Shift+Enter adds a line break and Enter returns to board focus.
 - Text toolbar clicks arm a crosshair, a canvas click places text, and shape tools drag out bounds; Escape cancels placement. Typing while creation is waiting on network latency must not lose characters or trigger board shortcuts.
 - Double-click text editing allows replacement/editing of the existing text without shifting its horizontal or vertical alignment.
 - Shapes resize through their handles, keep their dimensions when text changes, wrap text, shrink overflowing text, and grow it again when space permits under the selected font-fit policy.
-- Verify the shape icon tracks live resizing in both directions, including the 3:1 cap. Border patterns work on every shape, and corner options affect only rectangles. Check the preview, saved node, undo/redo and SVG snapshot.
+- Verify the shape icon tracks live resizing in both directions, including the 3:1 cap. Border patterns and thickness presets work on text and every shape, and corner options affect only rectangles. Check the preview, saved node, undo/redo and SVG snapshot.
 - Toggle bold and italic with Command/Ctrl+B and Command/Ctrl+I during typing and in board focus. Combine underline and strikethrough from the A menu. Verify caret retention, shape text fitting and persistence after delayed creation.
 - Contextual controls stay within the same expanding main toolbar. Font, border, and fill colors are independent, and horizontal/vertical alignment round-trip through state. Text and shape edits persist as board state without creating source files in the user directory.
 

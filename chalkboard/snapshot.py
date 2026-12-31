@@ -5,12 +5,33 @@ import base64
 from html import escape as html_escape
 from pathlib import Path
 import re
+import textwrap
 from . import arrows
 
 
 def escape(text):
     clean = re.sub(r"[^\x09\x0A\x0D\x20-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]", "", str(text))
     return html_escape(clean)
+
+
+def _fit_label(lines, font, width, height):
+    """Approximate browser wrapping without requiring installed font metrics."""
+    def wrap(size):
+        columns = max(1, int(width / (.55 * size)))
+        wrapper = textwrap.TextWrapper(width=columns, break_on_hyphens=False)
+        return [row for line in lines for row in (wrapper.wrap(line) or [''])]
+
+    rows = wrap(font)
+    if len(rows) * font * 1.28 <= height:
+        return rows, font
+    low, high = 1, int(font)
+    while low < high:
+        size = (low + high + 1) // 2
+        if len(wrap(size)) * size * 1.28 <= height:
+            low = size
+        else:
+            high = size - 1
+    return wrap(low), low
 
 
 def render_svg(board):
@@ -86,12 +107,21 @@ def render_svg(board):
         font = n.get('font_size', 24)
         family = escape(n.get('font_family', 'Helvetica, Arial, sans-serif'))
         lines = label.splitlines()
+        pad_x = pad_y = 8
+        if lines and n['type'] in ('shape', 'text'):
+            fraction = {'ellipse': .16, 'diamond': .25}.get(n.get('shape'))
+            if fraction:
+                pad_x, pad_y = w * fraction, h * fraction
+            else:
+                pad_x = pad_y = stroke_width + 3
+            if not n.get('auto_size'):
+                lines, font = _fit_label(lines, font, w - 2 * pad_x, h - 2 * pad_y)
         horizontal = n.get('horizontal_align', 'center' if n['type'] == 'shape' else 'left')
         vertical = n.get('vertical_align', 'middle' if n['type'] == 'shape' else 'top')
-        text_x = w / 2 if horizontal == 'center' else w - 8 if horizontal == 'right' else 8
+        text_x = w / 2 if horizontal == 'center' else w - pad_x if horizontal == 'right' else pad_x
         anchor = {'left': 'start', 'center': 'middle', 'right': 'end'}[horizontal]
         total_height = len(lines) * font * 1.28
-        text_y = (h - total_height) / 2 + font if vertical == 'middle' else h - 8 - total_height + font if vertical == 'bottom' else font + 8
+        text_y = (h - total_height) / 2 + font if vertical == 'middle' else h - pad_y - total_height + font if vertical == 'bottom' else font + pad_y
         style = ''
         if n.get('bold'):
             style += ' font-weight="bold"'

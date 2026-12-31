@@ -198,6 +198,7 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `x`, `y` | Finite numbers between −1,000,000 and 1,000,000 |
 | `width`, `height` | Finite numbers from 0.01 to 100,000, subject to media proportions |
 | `text` | Text or shape label, up to 100,000 characters |
+| `auto_size` | Boolean on text nodes only. When true, the viewer resizes the note as you type. False or absent keeps fixed bounds. Other values or node types return `INVALID_NODE`. |
 | `shape` | `rectangle`, `ellipse`, `diamond` on shape nodes |
 | `font_size`, `font_family` | 1–10,000 CSS pixels and a family name up to 200 characters |
 | `bold`, `italic`, `underline`, `strikethrough` | Independent booleans for the entire text node or shape label. Missing flags mean `false`. |
@@ -205,7 +206,7 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `rounded` | Boolean on rectangles only. Defaults to `false`. Changing to an ellipse or diamond clears this field. |
 | `font_color`, `border_color`, `fill` | Use `#RGB`, `#RRGGBB`, or `#RRGGBBAA`. Border and fill also accept `transparent` |
 | `color` | Shorthand for font and border colors when their separate fields are omitted |
-| `stroke_width` | Number from 0 to 20 |
+| `stroke_width` | Number from 0 to 20 px at zoom 1. Invalid values return `INVALID_GEOMETRY`. Text and shape border presets are thin (1), medium (2, default) and thick (4). Width and border color are independent. |
 | `horizontal_align` | `left`, `center`, `right` on text or shape nodes |
 | `vertical_align` | `top`, `middle`, `bottom` on text or shape nodes |
 | `start`, `end`, `heads`, `head`, `snake`, `bends` | [Arrow settings](#arrow-nodes) |
@@ -214,10 +215,19 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `page` | PDF-only integer from 1 to 2147483647, default 1. Invalid values return `INVALID_NODE`. |
 | `crop` | Image-only object with normalized `x`, `y`, `width`, `height`, entirely inside the image |
 
+Text nodes start with transparent fill and border. Fixed boxes wrap and shrink text to fit without changing `font_size`. A canvas click with the text tool sets `auto_size` to true. Dragging out a box or changing its width or height sets it to false. To retain automatic sizing when submitting measured dimensions, include `"auto_size":true` in the same `update`. Commands that only change text do not measure or resize it.
+
+To add a fixed box and a note that will grow when edited in the viewer, run
+
+```sh
+chalkboard nodes add --board research --text "Compare the two harvests" --width 8 --height 4 --json
+chalkboard command --board research --json '{"op":"add","node":{"type":"text","text":"Notes","auto_size":true,"x":10}}'
+```
+
 New rectangles default to a white fill and an ink border. Use `"fill":"transparent"` to show content underneath. Invalid formatting flags, border styles or corner settings return `INVALID_NODE`. To create a styled shape and inspect the resulting fields, run
 
 ```sh
-chalkboard command --board research --json '{"op":"add","node":{"type":"shape","shape":"rectangle","text":"Review","rounded":true,"border_style":"dotted","bold":true,"underline":true}}'
+chalkboard command --board research --json '{"op":"add","node":{"type":"shape","shape":"rectangle","text":"Review","rounded":true,"border_style":"dotted","stroke_width":4,"bold":true,"underline":true}}'
 chalkboard snapshot --board research --json
 ```
 

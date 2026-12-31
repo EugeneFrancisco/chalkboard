@@ -15,7 +15,8 @@ const Design = (() => {
 
   // Share shape geometry while keeping small toolbar outlines legible.
   function drawShape(svg, node, width, height, iconSize = 0) {
-    const stroke = iconSize && node.stroke_width !== 0 ? 2 : node.stroke_width ?? 2;
+    const weight = node.stroke_width ?? 2;
+    const stroke = iconSize && weight ? Math.min(3, Math.max(1, weight)) : weight;
     // Leave a drawable path even when a side is thinner than the stroke.
     const inset = Math.min(stroke/2, width/4, height/4);
     const x = width / 2, y = height / 2;

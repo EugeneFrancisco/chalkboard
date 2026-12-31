@@ -27,6 +27,7 @@
     border_color: node => node.border_color || (node.type==='text' ? 'transparent' : node.color || Design.colors.ink),
     fill: node => node.fill || (node.type==='text' ? 'transparent' : Design.colors.white),
     border_style: node => node.border_style || 'solid',
+    stroke_width: node => node.stroke_width ?? 2,
     rounded: node => !!node.rounded
   };
   // Keep endpoint identity (including its lock) independent of screen order.
@@ -78,7 +79,7 @@
     font.style.setProperty('--tool-color',styleValues.font_color(first));
     font.classList.toggle('is-mixed',items.some(node=>styleValues.font_color(node)!==styleValues.font_color(first)));
     shape.classList.toggle('is-mixed',items.some(node=>node.shape!==first.shape ||
-      ['border_color','fill','border_style','rounded'].some(field=>styleValues[field](node)!==styleValues[field](first))));
+      ['border_color','fill','border_style','stroke_width','rounded'].some(field=>styleValues[field](node)!==styleValues[field](first))));
     const svg = shape.querySelector('svg');
     // Keep a legible short side for extreme aspect ratios, in either direction.
     const size = svg.viewBox.baseVal.width;
@@ -126,7 +127,10 @@
       button.onclick=()=>option.heads ? setArrowSide(option.heads) : board.updateSelected(option);
       continue;
     }
-    button.onclick = ()=>board.updateSelected({[field]:field==='rounded' ? button.dataset.value==='true' : button.dataset.value});
+    let value = button.dataset.value;
+    if (field==='rounded') value = value==='true';
+    if (field==='stroke_width') value = Number(value);
+    button.onclick = ()=>board.updateSelected({[field]:value});
   }
   for (const button of document.querySelectorAll('[data-format]')) {
     button.onclick = ()=>board.toggleTextStyle(button.dataset.format);

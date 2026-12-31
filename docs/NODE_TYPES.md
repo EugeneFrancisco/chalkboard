@@ -36,7 +36,9 @@ Show a collapsed node with a folder icon. Folders have no expanded document view
 
 ## Board-owned text
 
-Text nodes grow horizontally while typing. Window resizing clips the visible text to the node bounds in board focus. Double-click or press Enter with one text node selected to edit and select its existing text. While editing, `Shift+Enter` inserts a line break and `Enter` returns to board focus.
+Text nodes start with a transparent fill and border and top-left alignment. Click to place a note that grows as you type. Drag to set fixed bounds, or resize an existing note to fix its bounds. Fixed notes use the rectangular shape label area and wrap and fit during both editing and display. They keep their dimensions through text and font changes. Older notes without a sizing flag use their saved bounds.
+
+Double-click or press Enter with one text node selected to edit and select its existing text. While editing, `Shift+Enter` inserts a line break and `Enter` returns to board focus.
 
 When selected or editing, append controls in the top toolbar for font family, size, independent font/border/fill colors, and horizontal/vertical alignment. The A menu also toggles bold, italic, underline and strikethrough for the entire note or shape label. Text changes affect board state only.
 
@@ -44,7 +46,7 @@ When selected or editing, append controls in the top toolbar for font family, si
 
 Initially provide square, circle, and diamond tools. In selection mode, expose intuitive draggable borders/handles for resizing and manipulating the shape. Double click reveals an internal editable text region.
 
-Rectangles start with a white fill, ink border and square corners. Rounding uses 15% of the shorter side for the radius. Ellipses and diamonds retain their transparent default fill. All shapes support solid, dashed and dotted borders independently of border color. Existing fills are preserved.
+Rectangles start with a white fill, ink border and square corners. Rounding uses 15% of the shorter side for the radius. Ellipses and diamonds retain their transparent default fill. Shapes and text support thin, medium and thick borders independently of color and the solid, dashed and dotted patterns. Existing fills are preserved.
 
 The shape's dimensions stay fixed while typing. First entry, editing and resizing use the same label area. Rectangles reserve the border width plus 3 px on each side. Diamonds reserve 25% and ellipses 16% per side, measured against the respective axis so a wider shape keeps its vertical space. Labels wrap and shrink only as needed, retaining the chosen font size in board state. Deleting text or enlarging the shape restores the chosen size when space permits.
 

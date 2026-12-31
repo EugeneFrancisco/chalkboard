@@ -98,14 +98,17 @@ For focused wheel/crop refinements, run:
 
 This checks preview overflow versus board panning, fixed content thresholds during edge and corner resizing, pinch zoom, the dot-free canvas, crop reentry at several zooms and aspect ratios, crop gestures in exposed image margins, panning and zooming during crop, Apply, Cancel, Reset, undo, single-image right-click eligibility, and the plain close button and its hover state. All source fixtures and boards are disposable.
 
-For shape label editing in WebKit and Chromium, run
+For board text and shape label editing in WebKit and Chromium, run
 
 ```sh
 /tmp/chalkboard-browser-venv/bin/python -m playwright install webkit chromium
 /tmp/chalkboard-browser-venv/bin/python tests/browser_shape_text.py
+/tmp/chalkboard-browser-venv/bin/python tests/browser_editor_zoom.py
+/tmp/chalkboard-browser-venv/bin/python tests/browser_text_bounds.py
+/tmp/chalkboard-browser-venv/bin/python tests/browser_border_width.py
 ```
 
-This checks the rendered line after every letter in a diamond, circle and rectangle, then exercises Backspace, Enter and reload. Pass engine names such as `webkit` or `firefox` to run specific installed browsers. Linux WebKit can catch layout regressions shared with Safari. Native macOS Safari and trackpad checks still need a Mac.
+The shape check inspects the rendered line after every letter in a diamond, circle and rectangle, then exercises Backspace, Enter and reload. The bounds check covers click and drag placement, wrapping, undo, resizing and re-editing. The border check covers presets, mixed selections, auto-sized notes and SVG output. The zoom check verifies that modified wheel events and zoom buttons change the canvas scale while preserving the caret in both editors. Pass engine names such as `webkit` or `firefox` to run specific installed browsers. Linux WebKit can catch layout regressions shared with Safari. Native macOS Safari and trackpad checks still need a Mac.
 
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_selection.py` in WebKit and Chromium to check that all resize handles fit inside the selection overlay and that pressing the blank canvas restores the original pixels at several zoom levels. It also checks canvas focus after Escape and font-size replacement by double-clicking and typing.
 
