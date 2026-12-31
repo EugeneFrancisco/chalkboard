@@ -369,7 +369,7 @@ class Store:
                     _error("INVALID_COMMAND", "expected_revision must be an integer.")
                 if board["revision"] != expected_revision:
                     _error("STALE_REVISION", "The board changed. Reload its current state before retrying.", 409)
-            _fields(command, {"op", "node", "id", "ids", "changes", "nodes", "description", "commands", "direction"}, "command")
+            _fields(command, {"op", "node", "id", "ids", "changes", "nodes", "description", "commands", "direction", "x", "y"}, "command")
             op = command.get("op")
             before = deepcopy(self._content(board))
             history_action = op in ("undo", "redo")
@@ -441,6 +441,8 @@ class Store:
             if any(existing["id"] == node["id"] for existing in board["nodes"]):
                 _error("NODE_EXISTS", "A node with this ID already exists on the board.", 409)
             board["nodes"].append(node)
+        elif op == "paste":
+            self._paste(conn, board, command)
         elif op == "update":
             _fields(command, {"op", "id", "changes"}, "command")
             node = self._ids(board, [command.get("id")])[0]
@@ -462,7 +464,7 @@ class Store:
             if op == "remove":
                 ids = set(command["ids"])
                 board["nodes"] = [node for node in board["nodes"] if node["id"] not in ids]
-                self._clean_groups(board)
+                self._clean_groups(board["nodes"])
             elif op == "group":
                 if len(nodes) < 2:
                     _error("INVALID_COMMAND", "Select at least two nodes to group.")
@@ -516,19 +518,71 @@ class Store:
             _error("INVALID_COMMAND", f"Unknown operation: {op!r}.")
 
     @staticmethod
-    def _clean_groups(board):
+    def _clean_groups(nodes):
         counts = {}
-        for node in board["nodes"]:
+        for node in nodes:
             group = node.get("group_id")
             if group:
                 counts[group] = counts.get(group, 0) + 1
-        for node in board["nodes"]:
+        for node in nodes:
             if counts.get(node.get("group_id"), 0) < 2:
                 node.pop("group_id", None)
 
-    def _new_node(self, conn, spec):
-        _fields(spec, NODE_CHANGES | {"id", "type", "file", "source"}, "node")
+    def _paste(self, conn, board, command):
+        _fields(command, {"op", "nodes", "ids", "x", "y"}, "command")
+        entries = command.get("nodes")
+        if not isinstance(entries, list) or not entries:
+            _error("INVALID_COMMAND", "Paste needs a nonempty nodes list.")
+        if len(board["nodes"]) + len(entries) > MAX_NODES:
+            _error("NODE_LIMIT", f"Boards support at most {MAX_NODES} nodes.")
+        ids = command.get("ids")
+        if "ids" in command and (not isinstance(ids, list) or len(ids) != len(entries)):
+            _error("INVALID_COMMAND", "Supply one new ID per pasted node.")
+        used = {node["id"] for node in board["nodes"]}
+        copies, groups = [], {}
+        for index, entry in enumerate(entries):
+            if not isinstance(entry, dict):
+                _error("INVALID_COMMAND", "Copied nodes must be objects.")
+            # Rebuild from validated fields. Discard old IDs and derived viewer metadata.
+            spec = {k: v for k, v in entry.items() if k not in ("id", "group_id", "expanded", "expandable", "csv_version")}
+            if ids is not None:
+                spec["id"] = ids[index]
+            node = self._new_node(conn, spec, pasted=True)
+            if node["id"] in used:
+                _error("NODE_EXISTS", "A pasted node ID is already in use.", 409)
+            used.add(node["id"])
+            if "expanded" in entry:
+                saved = entry["expanded"]
+                _fields(saved, {"width", "height"}, "expanded")
+                if "source" not in node:
+                    _error("INVALID_NODE", "Only source nodes have expanded dimensions.")
+                node["expanded"] = {k: _number(saved.get(k), k, MIN_DIMENSION, MAX_DIMENSION)
+                                    for k in ("width", "height")}
+            if "group_id" in entry:
+                group = _string(entry["group_id"], "group_id")
+                if group not in groups:
+                    groups[group] = "group_" + uuid.uuid4().hex
+                node["group_id"] = groups[group]
+            copies.append(node)
+        for axis, size in (("x", "width"), ("y", "height")):
+            center = _number(command.get(axis), axis, -MAX_COORD, MAX_COORD)
+            low = min(n[axis] for n in copies)
+            high = max(n[axis] + n[size] for n in copies)
+            offset = center - (low + high) / 2
+            for node in copies:
+                node[axis] = _number(node[axis] + offset, axis, -MAX_COORD, MAX_COORD)
+        self._clean_groups(copies)
+        board["nodes"].extend(copies)
+
+    def _new_node(self, conn, spec, *, pasted=False):
+        allowed = NODE_CHANGES | {"id", "type", "file", "source"}
+        if pasted:
+            allowed.add("collapsed")
+        _fields(spec, allowed, "node")
         spec = spec.copy()
+        collapsed = spec.pop("collapsed", False)
+        if type(collapsed) is not bool or (collapsed and "source" not in spec and "file" not in spec):
+            _error("INVALID_NODE", "Only source nodes can be collapsed.")
         if "id" in spec:
             node_id = spec.pop("id")
             if not isinstance(node_id, str) or not re.fullmatch(r"node_[0-9a-f]{32}", node_id):
@@ -536,7 +590,19 @@ class Store:
         else:
             node_id = "node_" + uuid.uuid4().hex
         source = None
-        if "file" in spec or "source" in spec:
+        if pasted and "source" in spec:
+            # A pasted reference keeps its canonical target, even if missing or
+            # replaced by a symlink since copy. Never resolve it as a new path.
+            reference = spec.pop("source")
+            if not isinstance(reference, dict) or "file" in spec:
+                _error("INVALID_NODE", "Supply one copied source reference.")
+            path = self._stored_path(Path(_string(reference.get("path"), "file path", 10000)))
+            row = conn.execute("SELECT id FROM source_ids WHERE path=?", (path,)).fetchone()
+            if row is None or row["id"] != reference.get("id"):
+                _error("INVALID_SOURCE", "The copied source does not match this workspace.")
+            kind, expandable = _source_type(Path(path), spec.get("type") == "folder")
+            source = {"id": row["id"], "path": path, "name": (self.root / path).name}
+        elif "file" in spec or "source" in spec:
             if "file" in spec and "source" in spec:
                 _error("INVALID_NODE", "Use either file or source, not both.")
             if "source" in spec:
@@ -573,7 +639,7 @@ class Store:
                 "height": 9 if kind == "video" else 2 if kind == "text" else 5 if kind == "shape" else 8,
                 "font_size": 24, "font_family": "Helvetica", "color": "#292d2a",
                 "fill": "transparent", "stroke_width": 2,
-                "collapsed": bool(source and not expandable)}
+                "collapsed": bool(source and (collapsed or not expandable))}
         if kind in ("text", "shape"):
             node["text"] = ""
             node["font_color"] = "#292d2a"
@@ -594,6 +660,10 @@ class Store:
             node["source"] = source
         if node["collapsed"]:
             node.update(width=COLLAPSED_WIDTH, height=COLLAPSED_HEIGHT)
+        # A snapshot includes the default color even for files and graphs.
+        # Reapplying it as a style command would add font and border overrides.
+        if pasted and kind not in ("text", "shape") and spec.get("color") == node["color"]:
+            del spec["color"]
         self._update(node, spec, creating=True)
         return node
 

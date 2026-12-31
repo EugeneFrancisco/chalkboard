@@ -32,7 +32,8 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 - Board gestures leave no native browser text highlight; editable spans still allow normal text selection.
 - Layer actions move selected nodes forward/backward without changing their relative order, persist across reload, and undo/redo correctly.
 - Single-node context labels omit “all nodes”. Mixed selections show exact eligible counts for collapse and expansion, and apply only to that subset. More reliably toggles open/closed on repeated clicks.
-- Enter on one selected shape enters editing with text highlighted. Shape drawing shows the actual geometry during the pointer gesture and on release before save acknowledgment.
+- Enter on one selected text node or shape enters editing with text highlighted. Shape drawing shows the actual geometry during the pointer gesture and on release before save acknowledgment.
+- Copy one node and a mixed selection by shortcut and context menu. Check group independence, shared sources, relative positions, layer order and one-step undo. After pan and zoom, check the copies center on the pointer for keyboard paste or the blank canvas right-click for menu paste. Editing text keeps native clipboard behavior.
 
 ## Collapse and special presentation
 

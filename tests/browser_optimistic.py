@@ -113,7 +113,21 @@ def run():
                 expect(frame.locator('.file-header img')).to_have_js_property('naturalWidth',64)
                 expect(frame.locator('.file-preview')).to_have_text('Lazy preview source')
                 assert len(state()['nodes'])==1
+                print('Copy a pending file and move its duplicate before either save returns')
+                frame.locator('.file-header').click()
+                page.keyboard.press('Control+c')
+                page.mouse.move(240,760)
+                page.keyboard.press('Control+v')
+                duplicate=page.locator('.node.file.selected')
+                expect(duplicate.locator('.file-preview')).to_have_text('Lazy preview source')
+                pasted_id=duplicate.get_attribute('data-id')
+                drag(duplicate,48,0)
+                assert len(state()['nodes'])==1
                 release.set();saved()
+                original_file,copy_file=state()['nodes'][-2:]
+                assert copy_file['id']==pasted_id and copy_file['source']==original_file['source']
+                assert abs((copy_file['x']+copy_file['width']/2)*24+720-288)<1
+                page.keyboard.press('Delete');saved()
 
                 print('Picker drag reveals actual photo before drop, restores picker, and cancels without adding')
                 page.get_by_role('button',name='Add files or folders',exact=True).click()

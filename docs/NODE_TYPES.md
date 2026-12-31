@@ -36,7 +36,7 @@ Show a collapsed node with a folder icon. Folders have no expanded document view
 
 ## Board-owned text
 
-Text nodes grow horizontally while typing. Window resizing clips the visible text to the node bounds in board focus. Double-click to edit and select the existing text. `Shift+Enter` inserts a line break and `Enter` returns to board focus.
+Text nodes grow horizontally while typing. Window resizing clips the visible text to the node bounds in board focus. Double-click or press Enter with one text node selected to edit and select its existing text. While editing, `Shift+Enter` inserts a line break and `Enter` returns to board focus.
 
 When selected or editing, append controls in the top toolbar for font family, size, independent font/border/fill colors, and horizontal/vertical alignment. The A menu also toggles bold, italic, underline and strikethrough for the entire note or shape label. Text changes affect board state only.
 

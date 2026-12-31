@@ -65,7 +65,9 @@ chalkboard new research --no-browser
 | Action | Input |
 | --- | --- |
 | Select | Single click; Shift-click adds/removes selection |
-| Edit board text or a shape label | Double click; Escape returns to the board |
+| Edit board text or a shape label | Double click or select one node and press Enter to highlight its text. Escape returns to the board. |
+| Copy nodes | Select one or more nodes and press Command/Ctrl+C or right-click the selection and choose Copy. |
+| Paste nodes | Move the pointer and press Command/Ctrl+V or right-click blank canvas and choose Paste. |
 | Toggle bold or italic on notes and shape labels | Command/Ctrl+B or Command/Ctrl+I, while selected or editing |
 | Finish a text node | Enter; Shift+Enter inserts a newline |
 | Move nodes | Drag selected nodes |
@@ -76,6 +78,8 @@ chalkboard new research --no-browser
 | Context actions | Right click for grouping, collapse/expand, layer order, and removal. A single expanded image also offers Crop image. |
 | Undo/redo | Toolbar arrows or Command/Ctrl+Z and Shift+Command/Ctrl+Z in board focus |
 | Add file references | Folder toolbar button opens the server's directory picker |
+
+Paste centers the entire selection at the pointer or the spot you right-clicked. The copies stay selected so you can move them together. File nodes share their original files. The node clipboard lasts until you reload or close the tab.
 
 Use T then click the canvas to type; choose a shape tool then drag its bounds. Open **A** for text color, bold, italic, underline and strikethrough. The miniature shape beside it opens fill, border color, line style and rectangle corner options. Right click to adjust layer order. Two-finger scrolling pans the board when the preview fits in the direction of the gesture. Drag a preview's body or header to move the node. Crop images directly on the board. Files and folders can be dragged from either folder window onto the canvas. Use the × in the window header to close it. File picker paths refer to the machine running the server. Browser drag and drop of files from your Mac cannot provide a Linux source path; use the picker or CLI instead.
 

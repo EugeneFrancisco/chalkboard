@@ -155,6 +155,7 @@ A batch runs 1–500 commands in order. If any command fails, the whole batch fa
 | --- | --- |
 | Create a node | `{"op":"add","node":{"type":"text","text":"Note","x":0,"y":0}}` |
 | Reference a source | `{"op":"add","node":{"file":"report.md","x":12,"y":0}}` |
+| Paste a copy centered at a point | `{"op":"paste","nodes":[{"type":"text","text":"Note","width":6,"height":2}],"x":12,"y":0}` |
 | Update one node | `{"op":"update","id":"NODE_ID","changes":{"x":2,"y":4}}` |
 | Transform several nodes | `{"op":"transform","nodes":[{"id":"NODE_ID","x":2,"y":4,"width":10,"height":8}]}` |
 | Remove nodes | `{"op":"remove","ids":["NODE_ID"]}` |
@@ -165,6 +166,22 @@ A batch runs 1–500 commands in order. If any command fails, the whole batch fa
 | Undo or redo | `{"op":"undo"}` or `{"op":"redo"}` |
 
 Use distinct IDs in each selection. Removing nodes clears any resulting singleton group. Geometry targets only listed nodes. Grouping requires two or more nodes and merges their existing groups. Groups are flat and share a `group_id`. Ungrouping one member dissolves its group. Reordering preserves relative order within the selection. `up` and `down` move one layer.
+
+### Copy and paste nodes
+
+To copy, keep the desired entries from a snapshot's `data.nodes` in back-to-front order. Pass them as the nonempty `nodes` array in `paste`. The required world coordinates `x` and `y` set the center of the combined bounds. The copies appear at the end of the returned board's `nodes` in input order. A single undo removes the whole paste.
+
+This example copies the frontmost two nodes of a nonempty board, or its only node, and centers the copies at `(24, 12)`.
+
+```sh
+chalkboard snapshot --board research --json |
+  python3 -c 'import json, sys
+board = json.load(sys.stdin)["data"]
+print(json.dumps({"op":"paste", "nodes":board["nodes"][-2:], "x":24, "y":12}))' |
+  chalkboard command --board research --json -
+```
+
+Paste ignores old node IDs. Optionally supply `ids` with one unused new node ID per entry in order. Duplicate IDs fail with `NODE_EXISTS`. Copied group members form independent groups, and a lone member loses its group. Source nodes keep the same file references, including missing files. Keep the snapshot's `source.id` and `source.path` together or the command fails with `INVALID_SOURCE`. Board-owned text, shapes and graph settings can be edited independently. The viewer's selection and clipboard stay local to its tab.
 
 ### Node fields
 

@@ -52,6 +52,52 @@ class StoreTests(unittest.TestCase):
     def center(node):
         return (node['x'] + node['width'] / 2, node['y'] + node['height'] / 2)
 
+    def test_paste_snapshot_keeps_sources_geometry_and_independent_groups(self):
+        note = self.add_text('Original', x=-5, y=-4, width=4, bold=True)
+        image = self.add_image(x=1, y=0, width=14, height=8,
+                               crop={'x': .1, 'y': .2, 'width': .8, 'height': .5})
+        self.command({'op': 'group', 'ids': [note['id'], image['id']]})
+        original = self.command({'op': 'collapse', 'ids': [image['id']]})['nodes']
+        (self.root / 'image.png').unlink()
+        self.command({'op': 'update', 'id': note['id'], 'changes': {'text': 'Changed'}})
+        paste = {'op': 'paste', 'nodes': original, 'x': 10, 'y': -5}
+        before = self.store.get_board('demo')['nodes']
+        nodes = self.command(paste)['nodes']
+        self.assertEqual(nodes[:2], before)
+        self.assertEqual(len({n['id'] for n in nodes}), 4)
+        text, card = nodes[2:]
+        self.assertEqual((text['text'], text['bold']), ('Original', True))
+        self.assertEqual(text['group_id'], card['group_id'])
+        self.assertNotEqual(text['group_id'], before[0]['group_id'])
+        for old, new in zip(original, nodes[2:]):
+            self.assertEqual({**old, **{k: new[k] for k in ('id', 'group_id', 'x', 'y')}}, new)
+        self.assertEqual((text['x'] + card['x'] + card['width']) / 2, paste['x'])
+        self.assertEqual((text['y'] + card['y'] + card['height']) / 2, paste['y'])
+        self.assertEqual(card['source'], image['source'])
+        self.assertEqual(card['crop'], image['crop'])
+        self.assertTrue(card['collapsed'])
+        self.assertEqual(self.command({'op': 'undo'})['nodes'], before)
+        self.assertEqual(self.command({'op': 'redo'})['nodes'], nodes)
+        expanded = self.command({'op': 'expand', 'ids': [card['id']]})['nodes'][-1]
+        self.assertEqual((expanded['width'], expanded['height']), (14, 8))
+        self.assertEqual(self.center(expanded), self.center(card))
+        single = self.command({**paste, 'nodes': [original[0]]})['nodes'][-1]
+        self.assertNotIn('group_id', single)
+        self.assertEqual(self.center(single), (10, -5))
+
+    def test_paste_validates_entire_snapshot_before_commit(self):
+        image = self.add_image()
+        note = self.add_text()
+        paste = {'op': 'paste', 'nodes': [note, image], 'x': 0, 'y': 0}
+        for invalid in [
+            {'ids': [note['id'], image['id']]}, {'ids': []}, {'nodes': []}, {'x': False},
+            {'nodes': [note, {**image, 'text': 'File contents'}]},
+            {'nodes': [note, {**image, 'source': {**image['source'], 'path': '/elsewhere'}}]},
+            {'nodes': [note, {**image, 'expanded': {'width': -1, 'height': 10}}]},
+            {'nodes': [{**note, 'collapsed': True}]},
+        ]:
+            self.assert_unchanged_after_error({**paste, **invalid})
+
     def test_pdf_pages_are_independent_board_state(self):
         source = self.root / 'report.PDF'
         source.write_bytes(b'%PDF-1.7')

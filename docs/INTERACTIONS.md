@@ -8,7 +8,9 @@ The later, detailed click rules in the original specification govern: a single c
 | --- | --- |
 | Single click on a node | Select it; remain in board focus |
 | Double click on an editable node | Enter node focus / edit mode |
-| Enter with one shape selected | Enter its editor, selecting existing text or placing an empty cursor |
+| Enter with one text node or shape selected | Enter its editor, selecting existing text or placing an empty cursor |
+| Command/Ctrl+C or Copy in the node menu | Copy the current selection in board focus |
+| Command/Ctrl+V or Paste on blank canvas | Center copies on the current pointer or the original right-click position |
 | Escape from node focus | Return keyboard ownership to the board |
 | Click outside an active editor | Return to board focus |
 | Command/Ctrl+B or Command/Ctrl+I | Toggle bold or italic on selected notes and shape labels. While editing, keep the caret and apply the style to the active label only. |
@@ -27,6 +29,10 @@ Board dragging and selection must not select browser text or leave blue selectio
 Two-finger trackpad movement pans; pinching zooms. Pan and zoom change the viewport transform, not node world coordinates. Selected nodes can be dragged to reposition them. Mouse-only pan controls, selection modifiers, and Linux shortcut equivalents remain open.
 
 ## Context menus and grouping
+
+Copy takes a snapshot of the selected nodes in this viewer tab. Editing or removing the originals leaves the snapshot intact. Reloading clears it. Editors retain native text copy and paste. Right-clicking blank canvas offers Paste even when other nodes are selected. Paste is disabled until nodes have been copied.
+
+Paste centers the combined bounding box at the target. It selects the new nodes, places them in front in their original relative order, preserves spacing and recreates groups independently. Each paste takes one undo step. File nodes share their source references. Board-owned content is independent.
 
 File-nodes expose `Collapse Node` and `Expand Node` when applicable. Type-specific actions are listed in [NODE_TYPES.md](NODE_TYPES.md).
 
