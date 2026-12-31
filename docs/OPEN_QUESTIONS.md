@@ -45,7 +45,8 @@ Start with the [first packaged release checklist](UPDATES.md#first-packaged-rele
 
 ## Explicit future work
 
-- Add TensorBoard, W&B, PyTorch and NumPy adapters. Define preview, editing and agent operations per type. File recognition alone does not render an array.
+- Consider multi-run overlays, following new event shards and non-scalar dashboards beyond the [local training charts](PROTOTYPE.md#training-logs).
+- Add PyTorch and NumPy adapters. Define preview, editing and agent operations per type. File recognition alone does not render an array.
 - Extend the existing text/code previews if a general code editor is needed. Markdown already supports source edits. Graph creation and editing, CSV links and video playback are implemented.
 - Decide whether to support portable board export/import for Git-based sharing. Keep personal history, absolute machine paths and credentials out of any exchange format.
 - Design durable remote access and permission levels. Current [temporary previews](REMOTE_PREVIEWS.md#access-boundaries) allow board edits and eligible Markdown writes. Read-only links, per-user roles and permanent hosting remain open.

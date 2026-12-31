@@ -61,6 +61,29 @@ const Design = (() => {
     button.animate([{scale}, {scale:'1'}], {duration:110, easing:'ease-out'});
   }, true);
 
+  // Keep the native range for pointer, keyboard and assistive input. Only
+  // the drawing shrinks, so dragging to either endpoint stays accurate.
+  function slider(input) {
+    const track = document.createElement('span');
+    track.className = 'slider';
+    track.innerHTML = `<svg height="24" aria-hidden="true" fill="currentColor">
+      <rect y="9" width="100%" height="6" rx="3" opacity=".32"/>
+      <rect y="9" width="0%" height="6" rx="3" opacity=".85"/>
+      <circle cx="0%" cy="12" r="7.5"/>
+    </svg>`;
+    const [, filled, thumb] = track.firstElementChild.children;
+    input.replaceWith(track);
+    track.append(input);
+    function sync() {
+      const min = Number(input.min || 0), max = Number(input.max || 100);
+      const progress = input.disabled || max <= min ? '0%' : 100 * (input.valueAsNumber - min) / (max - min) + '%';
+      filled.setAttribute('width', progress);
+      thumb.setAttribute('cx', progress);
+    }
+    sync();
+    return sync;
+  }
+
   const closeIcon = document.getElementById('files-close').firstElementChild;
   function init(root) {
     root.querySelectorAll('.close-button:empty').forEach(button=>button.append(closeIcon.cloneNode(true)));
@@ -195,5 +218,5 @@ const Design = (() => {
   }
 
   init(document);
-  return {colors, palette, series:[colors.blue,colors.sienna,colors.yellow,colors.red,colors.ink], drawShape, init, sync, openDialog};
+  return {colors, palette, series:[colors.blue,colors.sienna,colors.yellow,colors.red,colors.ink], drawShape, init, sync, slider, openDialog};
 })();

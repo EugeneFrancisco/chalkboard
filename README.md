@@ -131,9 +131,11 @@ PowerPoint `.pptx` files open as read-only slide decks. Right-click and choose *
 
 Word `.docx` and Excel `.xlsx` files open as read-only nodes. Word shows the document body, and Excel shows a grid with tabs for visible worksheets. Add either format through the file picker or CLI. For an existing collapsed Office card, right-click and choose **Expand node**.
 
+For live training curves, add a local TensorBoard `events.out.tfevents.*`, W&B `run-*.wandb` or `wandb-history.jsonl` file. Choose **Metrics** to overlay tags, click a legend swatch to set its color, or use the smoothing and zoom controls. The [humanoid replay](tests/README.md#replay-training-logs) exercises both types without a training job. See [agent commands and limits](chalkboard/AGENTS.md#training-metrics).
+
 Use **Add graph** to plot a table, workspace CSV or function. Double-click a graph to edit it. Double-click a workspace Markdown preview to edit its source. Click outside or press Escape to save and return to reading. Cmd/Ctrl-S saves while editing. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. See the client guide for [previews](chalkboard/AGENTS.md#open-a-viewer-for-the-user) and [snapshots](chalkboard/AGENTS.md#export-a-snapshot).
 
-Unsupported files appear as collapsed reference cards. Deleted files display missing-source placeholders. Moving an individual file currently requires a new reference. Office editing, ML adapters, native file drop, robust move/rename tracking, PNG snapshot capture and permanent remote deployment remain [future work](docs/OPEN_QUESTIONS.md).
+Unsupported files appear as collapsed reference cards. Deleted files display missing-source placeholders. Moving an individual file currently requires a new reference. Office editing, PyTorch and NumPy adapters, native file drop, robust move/rename tracking, PNG snapshot capture and permanent remote deployment remain [future work](docs/OPEN_QUESTIONS.md).
 
 Board state and history live in `.chalkboard/state.sqlite3`. Per-board `metadata.json` files are derived exports regenerated from committed state. Use the CLI/API to change descriptions. The checkout or installed package supplies the program and web assets.
 

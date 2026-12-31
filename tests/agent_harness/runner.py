@@ -40,6 +40,12 @@ def sandbox(root):
     return args + ['--bind', root, root, '--chdir', root]
 
 
+def with_agent_skills(command):
+    # Every bwrap invocation has a fresh HOME. Install in the same sandbox as
+    # Codex, keeping stdout and stdin exclusively for its reply and prompt.
+    return ['/bin/sh', '-c', 'chalkboard setup </dev/null >&2 && exec "$@"', 'agent', *command]
+
+
 def run_agent(root, model, prompt):
     home = Path(os.environ.get('CODEX_HOME', Path.home() / '.codex'))
     # The CLI needs its login. Deny the whole private CLI home to its tools.
@@ -49,12 +55,12 @@ def run_agent(root, model, prompt):
         binary = codex.with_name(name)
         if binary.exists():
             args.extend(['--ro-bind', binary, '/opt/bin-tools/' + name])
-    args.extend([
-        '--ro-bind', home / 'auth.json', '/tmp/home/.codex/auth.json',
+    args.extend(['--ro-bind', home / 'auth.json', '/tmp/home/.codex/auth.json'])
+    args.extend(with_agent_skills([
         '/opt/bin-tools/codex', 'exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check',
         '-c', 'default_permissions="lab"',
         '-c', 'permissions.lab.filesystem={":root"="read",":project_roots"="write","/tmp"="write","/tmp/home/.codex"="deny"}',
-        '-c', 'permissions.lab.network.enabled=true', '--model', model, '-'])
+        '-c', 'permissions.lab.network.enabled=true', '--model', model, '-']))
     result = subprocess.run(args, input=prompt, text=True, capture_output=True, timeout=900)
     if result.returncode:
         raise RuntimeError(result.stderr[-1600:] or 'Codex exited without a reply.')

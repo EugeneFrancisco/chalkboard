@@ -14,7 +14,9 @@
   const activeWorksheets = new Map();
   let nodeClipboard = null, pointer = null;
   const renderedSignatures = new WeakMap();
-  const contentSignature = node => JSON.stringify({...node,pdf_view:undefined,page:undefined,powerpoint_view:undefined,slide:undefined,x:undefined,y:undefined,width:undefined,height:undefined});
+  // Keep the chart and its active gestures mounted across appends and settings changes.
+  const contentSignature = node => isMetric(node) && !node.collapsed && !sourceMissing(node)
+    ? JSON.stringify([node.type,node.source.path]) : JSON.stringify({...node,pdf_view:undefined,page:undefined,powerpoint_view:undefined,slide:undefined,x:undefined,y:undefined,width:undefined,height:undefined});
   const svgNS = 'http://www.w3.org/2000/svg';
   const textExtensions = /\.(txt|md|py|js|ts|jsx|tsx|json|csv|log|yaml|yml|toml|ini|cfg|css|html|xml|sh|rs|go|c|cpp|h|sql|r)$/i;
   const apiURL = (path, params = {}) => {
@@ -61,13 +63,15 @@
     catch (error) { saveState('Disconnected', true); toast(error.message, true); }
   }
   const makeID = prefix => prefix + crypto.randomUUID().replaceAll('-','');
+  const isMetric = node => node.type==='tensorboard' || node.type==='wandb';
   function fileSpec(entry,point) {
     const name=entry.name || String(entry.path).split(/[\\/]/).pop(),directory=!!entry.directory;
-    const kind=entry.kind||(directory?'folder':/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|webp|bmp)$/i.test(name)?'image':
+    const kind=entry.kind||(!directory && Metrics.kind(name))||(directory?'folder':/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|webp|bmp)$/i.test(name)?'image':
       /\.(mp4|m4v|mov|webm)$/i.test(name)?'video':officeKind(name)||(textExtensions.test(name)?'text':'file'));
-    const type=['folder','pdf','powerpoint','image','video'].includes(kind)?kind:'file';
+    const type=['folder','pdf','powerpoint','image','video','tensorboard','wandb'].includes(kind)?kind:'file';
     return {id:makeID('node_'),type,x:point.x,y:point.y,width:type==='video'?16:10,height:type==='video'?9:directory||kind==='file'?2:8,
       ...(type==='powerpoint'?{...deckSize,slide:1,powerpoint_view:'slide'}:{}),
+      ...(isMetric({type})?{width:22,height:14,metrics:{}}:{}),
       ...(type==='pdf'?{width:18,height:27,page:1,pdf_view:'page'}:{}),
       font_size:24,font_family:'Helvetica',color:Design.colors.ink,fill:'transparent',stroke_width:2,
       collapsed:directory||kind==='file',expandable:!directory&&kind!=='file',
@@ -159,7 +163,7 @@
     }else if(change.op==='collapse'||change.op==='expand')for(const n of target.nodes.filter(n=>ids.has(n.id))){
       if(change.op==='collapse'&&n.source&&!n.collapsed){n.expanded={width:n.width,height:n.height};n.x+=(n.width-10)/2;n.y+=(n.height-2)/2;n.width=10;n.height=2;n.collapsed=true;}
       else if(change.op==='expand'&&canExpand(n)){
-        const saved=n.expanded||(n.type==='powerpoint'?deckSize:{width:12,height:8});
+        const saved=n.expanded||(n.type==='powerpoint'?deckSize:isMetric(n)?{width:22,height:14}:{width:12,height:8});
         const width=Math.max(1,saved.width),height=Math.max(1,saved.height);
         n.x+=(n.width-width)/2;n.y+=(n.height-height)/2;
         Object.assign(n,{width,height,collapsed:false});
@@ -437,26 +441,14 @@
     video.onplay = video.onpause = syncButton;
     syncButton();
 
-    const timeline = document.createElement('div');
-    timeline.className = 'video-timeline';
-    // Align the SVG endpoints with the centers of the native range thumb.
-    timeline.innerHTML = `<svg height="24" aria-hidden="true" fill="white">
-      <rect y="9" width="100%" height="6" rx="3" opacity=".32"/>
-      <rect y="9" width="0%" height="6" rx="3" opacity=".85"/>
-      <circle cx="0%" cy="12" r="7.5"/>
-    </svg>`;
-    const [, played, thumb] = timeline.firstElementChild.children;
     const seek = document.createElement('input');
     seek.type = 'range';
     seek.setAttribute('aria-label', 'Video time');
     seek.step = 'any';
     seek.value = 0;
     seek.disabled = true;
-    function syncProgress() {
-      const progress = seek.disabled ? '0%' : (100 * seek.valueAsNumber / video.duration) + '%';
-      played.setAttribute('width', progress);
-      thumb.setAttribute('cx', progress);
-    }
+    controls.append(toggle, seek);
+    const syncProgress = Design.slider(seek);
     video.ondurationchange = () => {
       seek.disabled = !Number.isFinite(video.duration) || video.duration <= 0;
       if (!seek.disabled) seek.max = video.duration;
@@ -467,14 +459,13 @@
     video.onerror = () => {
       if (video.isConnected) video.parentElement.textContent = 'Video unavailable';
     };
-    timeline.append(seek);
-    controls.append(toggle, timeline);
     return [video, controls];
   }
 
   function fileIcon(name='', type='file') {
     let kind = 'generic';
     if (type === 'folder') return '/icons/folder.svg';
+    if (Metrics.kind(name)) return '/icons/metrics.svg';
     if (type === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg|tiff?|heic|avif)$/i.test(name)) kind = 'image';
     else if (/\.pptx?$/i.test(name)) return '/icons/powerpoint.svg';
     else if (/\.(docx?|odt|rtf)$/i.test(name)) kind = 'word';
@@ -511,6 +502,9 @@
       appendFileHeader(content, node);
     } else if (node.type === 'text') {
       content.style.background=node.fill || 'transparent';content.style.border=`${node.stroke_width ?? 2}px ${node.border_style || 'solid'} ${node.border_color || 'transparent'}`;textContent(node,content);
+    } else if (isMetric(node)) {
+      element.metrics = Metrics.mount(content, node, metrics =>
+        command({op:'update',id:node.id,changes:{metrics}}));
     } else if (node.type === 'graph') {
       Graphs.render(content, node.graph);
     } else if (node.type === 'shape') {
@@ -559,7 +553,7 @@
     renderedSignatures.set(element,contentSignature(node));
     return element;
   }
-  const isMarkdown = node => /\.md$/i.test(node.source?.name || '');
+  const isMarkdown = node => node.type==='file' && /\.md$/i.test(node.source?.name || '');
   let markdownEdit = null;
 
   async function showMarkdown(node, pre, documentData) {
@@ -705,12 +699,12 @@
     for(const pre of nodesElement.querySelectorAll('.file-preview[data-node-id]'))if(pre.dataset.loading!=='true')previewOffsets.set(pre.dataset.nodeId,{left:pre.scrollLeft,top:pre.scrollTop});
     const existing = renderedNodes();
     const wanted=new Set(board.nodes.map(node=>node.id));
-    for(const [id,element] of existing)if(!wanted.has(id)){element.documentView?.destroy();element.remove();}
+    for(const [id,element] of existing)if(!wanted.has(id)){element.documentView?.destroy();element.metrics?.destroy();element.remove();}
     let cursor=nodesElement.firstChild;
     for(const node of board.nodes){
       let element=existing.get(node.id);
       if(!element||(node.type!=='arrow' && renderedSignatures.get(element)!==contentSignature(node))){
-        element?.documentView?.destroy();
+        element?.documentView?.destroy();element?.metrics?.destroy();
         const replacement=createNode(node);
         if(element?.isConnected){if(cursor===element)cursor=element.nextSibling;element.replaceWith(replacement);}
         element=replacement;
@@ -719,6 +713,7 @@
         if(node.type==='shape'||node.type==='text')fitLabel(element.querySelector('.node-text'),node);
         if(node.type==='image'&&!node.collapsed){const image=element.querySelector('img');if(image){image.onload=()=>layoutCroppedImage(image,nodeById(node.id)||node);layoutCroppedImage(image,node);}}
       }
+      element.metrics?.show(node);
       element.documentView?.show(node.slide??node.page,node.powerpoint_view??node.pdf_view);
       if(element===cursor)cursor=cursor.nextSibling;
       else nodesElement.insertBefore(element,cursor);
@@ -928,6 +923,10 @@
     const preview=event.target.closest('.file-preview,.office-tabs');
     if(activeTool!=='arrow'&&preview){const rect=preview.getBoundingClientRect(),vertical=preview.scrollHeight>preview.clientHeight&&event.clientX>=rect.right-Math.max(8,(preview.offsetWidth-preview.clientWidth)*camera.zoom),horizontal=preview.scrollWidth>preview.clientWidth&&event.clientY>=rect.bottom-Math.max(8,(preview.offsetHeight-preview.clientHeight)*camera.zoom);if(vertical||horizontal)return;}
     const nodeElement=event.target.closest('.node'), node=nodeElement&&nodeById(nodeElement.dataset.id);
+    if(!activeTool&&!spaceHeld&&event.button===0&&nodeElement?.metrics){
+      if(event.target.closest('button,input,label'))return;
+      if(!event.shiftKey&&nodeElement.metrics.beginZoom(event))return;
+    }
     if(editing&&node?.id===editing.id)return;
     finishEdit();
     event.preventDefault();window.getSelection()?.removeAllRanges();canvas.focus({preventScroll:true});
@@ -1074,7 +1073,7 @@
     if(!editing || !event.target.closest('[contenteditable="true"]'))event.preventDefault();
   });
   canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',event=>endGesture(event,true));
-  canvas.addEventListener('dblclick',event=>{if(markdownEdit)return;event.preventDefault();if(window.Chalkboard?.interactionLocked)return;const el=event.target.closest('.node');if(!el)return;const n=nodeById(el.dataset.id);if(!n)return;if(n.type==='graph')return Graphs.edit(n);if(isMarkdown(n))return startMarkdown(n,event);if(n.type==='folder')document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:n.source.path,folderContents:true}}));else startEdit(n.id);});
+  canvas.addEventListener('dblclick',event=>{if(markdownEdit)return;event.preventDefault();if(window.Chalkboard?.interactionLocked)return;const el=event.target.closest('.node');if(!el)return;const n=nodeById(el.dataset.id);if(!n)return;if(el.metrics)return el.metrics.choose();if(n.type==='graph')return Graphs.edit(n);if(isMarkdown(n))return startMarkdown(n,event);if(n.type==='folder')document.dispatchEvent(new CustomEvent('chalkboard:open-files',{detail:{path:n.source.path,folderContents:true}}));else startEdit(n.id);});
   $('zoom-controls').addEventListener('mousedown',event=>{
     if(editing)event.preventDefault(); // Keep the caret in the active board label.
   });
@@ -1086,7 +1085,7 @@
       return;
     }
     if(editing)return;
-    const preview=window.Chalkboard?.interactionLocked?null:event.target.closest('.file-preview,.office-tabs');
+    const preview=window.Chalkboard?.interactionLocked?null:event.target.closest('.file-preview,.office-tabs,.metric-legend');
     if(preview){
       // Trackpads often report small deltas on both axes. Route the gesture
       // according to its dominant axis, including at that scrollbar's limit.
@@ -1194,12 +1193,13 @@
   function beginFileDrag(entry,event){
     finishEdit();setTool(null);
     const point=worldPoint(event),value=fileSpec(entry,point),element=createNode(value);
+    element.metrics?.show(value);
     element.documentView?.show(value.slide??value.page);
     element.removeAttribute('data-id');element.classList.add('file-drag-preview');
     Object.assign(element.style,{pointerEvents:'none',opacity:'.85',zIndex:'100'});world.append(element);
     let finished=false;
     const move=event=>{if(finished)return;const point=worldPoint(event);value.x=point.x;value.y=point.y;styleNode(element,value);};
-    return {move,drop:event=>{if(finished)return Promise.resolve(null);move(event);finished=true;element.documentView?.destroy();element.remove();return command({op:'add',node:{id:value.id,file:entry.path,x:value.x,y:value.y,_entry:entry}},{selectAdded:true});},cancel:()=>{finished=true;element.documentView?.destroy();element.remove();}};
+    return {move,drop:event=>{if(finished)return Promise.resolve(null);move(event);finished=true;element.documentView?.destroy();element.metrics?.destroy();element.remove();return command({op:'add',node:{id:value.id,file:entry.path,x:value.x,y:value.y,_entry:entry}},{selectAdded:true});},cancel:()=>{finished=true;element.documentView?.destroy();element.metrics?.destroy();element.remove();}};
   }
   canvas.addEventListener('dragover',event=>{event.preventDefault();event.dataTransfer.dropEffect='link';});
   canvas.addEventListener('drop',event=>{
@@ -1238,6 +1238,7 @@
     }
     if(target.closest('.video-controls,.office-tabs,.pdf-controls'))return;
     if(target.closest('.powerpoint-controls')&&!(event.metaKey||event.ctrlKey))return;
+    if(target.closest('.metric-card button')&&(event.key==='Enter'||event.code==='Space'))return;
     if(target.closest('.style-tool,.style-panel') && (event.key==='Enter'||event.code==='Space'))return;
     if(event.key==='Enter'&&selection.size===1){
       const node=selected()[0];
@@ -1248,6 +1249,7 @@
       }
     }
     if(event.key==='Escape'){
+      nodesElement.querySelectorAll('.node').forEach(el=>el.metrics?.cancelZoom());
       setTool(null);
       if(gesture)endGesture(event,true);
       canvas.focus({preventScroll:true});

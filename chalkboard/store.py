@@ -17,10 +17,12 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import sys
 import tempfile
 import uuid
 
 from . import arrows
+from .metrics import MAX_TAG_LENGTH, MAX_TAGS, valid_tag
 from .office import OFFICE_SUFFIXES
 
 
@@ -40,6 +42,8 @@ TEXT_SUFFIXES = {".txt", ".md", ".rst", ".csv", ".tsv", ".json", ".jsonl",
                  ".js", ".ts", ".jsx", ".tsx", ".css", ".html", ".xml",
                  ".sh", ".c", ".h", ".cpp", ".rs", ".go", ".sql"}
 TEXT_NAMES = {"Dockerfile", "Makefile", "LICENSE", ".gitignore", ".env.example"}
+METRIC_TYPES = ("tensorboard", "wandb")
+METRIC_SIZE = {"width": 22, "height": 14}
 EXCLUDED_DIRECTORIES = {".chalkboard", ".git", "__pycache__"}
 SCHEMA_VERSION = 2
 HISTORY_LIMIT = 100
@@ -55,7 +59,7 @@ TEXT_FLAGS = {"bold", "italic", "underline", "strikethrough"}
 ARROW_STYLE = {"head", "heads", "double_headed", "snake"}
 ARROW_FIELDS = ARROW_STYLE | {"start", "end", "bends"}
 NODE_CHANGES = TEXT_FLAGS | ARROW_FIELDS | {
-    "pdf_view", "page", "powerpoint_view", "slide", "graph", "x", "y", "width", "height", "text", "shape",
+    "pdf_view", "page", "powerpoint_view", "slide", "graph", "metrics", "x", "y", "width", "height", "text", "shape",
     "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color",
     "border_color", "border_style", "rounded", "horizontal_align", "vertical_align", "auto_size",
 }
@@ -67,6 +71,11 @@ def excluded_path(relative_path):
 
 def preview_kind(path):
     """Classify a regular file for both new nodes and previously saved cards."""
+    name = path.name.lower()
+    if name.startswith("events.out.tfevents.") and not name.endswith(".profile-empty"):
+        return "tensorboard"
+    if name == "wandb-history.jsonl" or (name.startswith("run-") and name.endswith(".wandb")):
+        return "wandb"
     suffix = path.suffix.lower()
     if suffix == ".pdf":
         return "pdf"
@@ -81,7 +90,7 @@ def preview_kind(path):
 
 def _source_type(path, folder):
     preview = "folder" if folder else preview_kind(path)
-    node_type = preview if preview in ("folder", "image", "video", "pdf", "powerpoint") else "file"
+    node_type = preview if preview in ("folder", "image", "video", "pdf", "powerpoint", *METRIC_TYPES) else "file"
     return node_type, preview not in ("file", "folder")
 
 
@@ -96,6 +105,8 @@ def _refresh_source_type(node):
     if node["type"] == "powerpoint":
         node.setdefault("slide", 1)
         node.setdefault("powerpoint_view", "slide")
+    if kind in METRIC_TYPES:
+        node.setdefault("metrics", {})
     return expandable
 
 
@@ -220,6 +231,34 @@ def _update_arrow(node, changes, creating):
                     point[coord] = _number(value, coord, -MAX_COORD, MAX_COORD)
             for j in range(int(i != axis), len(node["bends"]), 2):
                 node["bends"][j] *= scale
+
+
+def _validate_metrics(settings):
+    # Tags may appear later as the run progresses. Validate presentation
+    # independently of the current contents and availability of the log.
+    _fields(settings, {"tags", "colors", "smoothing", "x_axis", "x_range", "log_y"}, "metrics")
+
+    tags = settings.get("tags", [])
+    if (not isinstance(tags, list) or len(tags) > 8 or not all(map(valid_tag, tags))
+            or len(set(tags)) != len(tags)):
+        _error("INVALID_METRICS", f"Choose up to eight different nonblank metric tags of at most {MAX_TAG_LENGTH} printable characters.")
+    colors = settings.get("colors", {})
+    if (not isinstance(colors, dict) or len(colors) > MAX_TAGS or not all(map(valid_tag, colors))
+            or any(not isinstance(c, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in colors.values())):
+        _error("INVALID_METRICS", f"Map up to {MAX_TAGS} metric tags to #rrggbb colors.")
+    smoothing = settings.get("smoothing", 0)
+    if type(smoothing) not in (int, float) or not 0 <= smoothing <= .99:
+        _error("INVALID_METRICS", "Smoothing must be between 0 and 0.99.")
+    if settings.get("x_axis", "step") not in ("step", "elapsed"):
+        _error("INVALID_METRICS", "Choose step or elapsed for the X axis.")
+    if type(settings.get("log_y", False)) is not bool:
+        _error("INVALID_METRICS", "log_y must be a boolean.")
+    if "x_range" in settings:
+        bounds = settings["x_range"]
+        if (not isinstance(bounds, list) or len(bounds) != 2
+                or not all(type(x) in (int, float) and abs(x) <= sys.float_info.max for x in bounds)
+                or bounds[0] >= bounds[1]):
+            _error("INVALID_METRICS", "x_range requires two increasing finite numbers.")
 
 
 def _validate_graph(graph, root):
@@ -440,6 +479,9 @@ class Store:
             board = json.loads(row["state"])
         self._project_metadata(board)
         return self._board_view(board, json.loads(row["undo"]), json.loads(row["redo"]))
+
+    def get_node(self, name, node_id):
+        return self._ids(self.get_board(name), [node_id])[0]
 
     def command(self, name, command, expected_revision=None):
         with self._connection(write=True) as conn, conn:
@@ -769,6 +811,8 @@ class Store:
             node.update(width=18, height=27, page=1, pdf_view="page")
         if kind == "powerpoint":
             node.update(POWERPOINT_SIZE, slide=1, powerpoint_view="slide")
+        if kind in METRIC_TYPES:
+            node.update(METRIC_SIZE, metrics={})
         if kind == "graph":
             if "graph" not in spec:
                 _error("INVALID_GRAPH", "Supply a graph recipe.")
@@ -816,6 +860,12 @@ class Store:
             elif key == "slide":
                 if node["type"] != "powerpoint" or type(value) is not int or not 1 <= value <= 2**31 - 1:
                     _error("INVALID_NODE", "PowerPoint slide must be an integer from 1 to 2147483647.")
+            elif key == "metrics":
+                if node["type"] == "file":
+                    _refresh_source_type(node)
+                if node["type"] not in METRIC_TYPES:
+                    _error("INVALID_METRICS", "Metric settings require a TensorBoard or W&B log.")
+                _validate_metrics(value)
             elif key == "graph":
                 if node["type"] != "graph":
                     _error("INVALID_GRAPH", "Only graph nodes accept a graph recipe.")
@@ -908,6 +958,8 @@ class Store:
     @staticmethod
     def _expand(node):
         default = POWERPOINT_SIZE if node["type"] == "powerpoint" else {"width": 12, "height": 8}
+        if node["type"] in METRIC_TYPES:
+            default = METRIC_SIZE
         saved = node.get("expanded", default)
         center_x = node["x"] + node["width"] / 2
         center_y = node["y"] + node["height"] / 2

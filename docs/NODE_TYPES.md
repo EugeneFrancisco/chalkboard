@@ -78,12 +78,14 @@ When a referenced file is deleted or cannot be found, display a light gray squar
 
 Supported text and code files have read-only previews. Markdown supports [source editing](PROTOTYPE.md#markdown-prototype). The [graph builder](PROTOTYPE.md#graphs) supports inline data, workspace CSV references and functions. Videos start paused. Click toggles playback, hover reveals play/pause and seeking, and dragging moves the window.
 
+## Training logs
+
+TensorBoard and Weights & Biases nodes show read-only local scalar histories. Add an event file, a W&B run file or a legacy W&B history file through the ordinary file picker. One file supplies each chart. Every instance stores its own choice of tags, colors, smoothing, axes and zoom. Like a PDF page selection, those settings survive collapse, duplication and reopening. A newly logged tag can satisfy an existing selection. See [controls and limits](PROTOTYPE.md#training-logs) and [agent calls](../chalkboard/AGENTS.md#training-metrics).
+
 ## Deferred adapters
 
 | Type | Current intent |
 | --- | --- |
-| TensorBoard | Future visualization; details TBD |
-| Weights & Biases (W&B) | Future integration; details TBD |
 | PyTorch / `.pt` | Intended as read-only file content; board presentation operations remain available |
 | NumPy | Future tensor/array visualization; editing policy TBD |
 | General code editing | Editing scope and source safety requirements remain open |

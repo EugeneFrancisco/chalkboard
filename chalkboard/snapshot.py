@@ -99,9 +99,11 @@ def render_svg(board):
         elif n['type'] == 'graph':
             parts.append(f'<rect width="{w}" height="{h}" rx="8" fill="white" stroke="#dde5e6"/>')
             label = n['graph'].get('title') or n['graph']['kind']
-        elif n['type'] in ('file', 'pdf', 'powerpoint'):
+        elif n['type'] in ('file', 'pdf', 'powerpoint', 'tensorboard', 'wandb'):
             parts.append(f'<rect width="{w}" height="{h}" rx="4" fill="#fafafa" stroke="#ddd"/>')
             label = source.get('name', 'File')
+            if tags := n.get('metrics', {}).get('tags'):
+                label += '\n' + ', '.join(tags)
             if n['type'] == 'pdf':
                 label += f" · p. {n['page']}"
             elif n['type'] == 'powerpoint':

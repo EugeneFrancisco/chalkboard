@@ -17,8 +17,9 @@ from pathlib import Path
 import secrets
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from .metrics import read_metrics
 from .office import MAX_PACKAGE_BYTES, OFFICE_SUFFIXES, OfficePreviewError, read_preview
-from .store import (EXCLUDED_DIRECTORIES, IMAGE_TYPES, VIDEO_TYPES, ChalkboardError, Store,
+from .store import (EXCLUDED_DIRECTORIES, IMAGE_TYPES, METRIC_TYPES, VIDEO_TYPES, ChalkboardError, Store,
                     excluded_path, parse_command_json, preview_kind)
 from .tunnel import validate_public_origin
 
@@ -48,6 +49,18 @@ def source_info(node):
     except (OSError, ValueError, RuntimeError):
         pass
     return info
+
+
+def metrics_preview(info):
+    if not info['exists']:
+        raise ChalkboardError('SOURCE_MISSING', 'The source file cannot be found.', 404)
+    if info['kind'] not in METRIC_TYPES:
+        raise ChalkboardError('UNSUPPORTED_PREVIEW', 'Choose a TensorBoard or W&B log.', 415)
+    try:
+        data = read_metrics(Path(info['path']), info['kind'])
+    except ValueError as exc:
+        raise ChalkboardError('METRICS_UNAVAILABLE', str(exc), 422) from exc
+    return {'kind': info['kind'], 'version': info['version'], **data}
 
 
 def public_board(board, root):
@@ -99,7 +112,7 @@ def markdown_version(data):
 
 def save_markdown(root, node, command):
     source = Path(node.get('source', {}).get('path', ''))
-    if (source.suffix.lower() != '.md' or not source.is_relative_to(root)
+    if (source.suffix.lower() != '.md' or preview_kind(source) != 'text' or not source.is_relative_to(root)
             or excluded_path(source.relative_to(root))):
         raise ChalkboardError('INVALID_SOURCE', 'Only workspace Markdown files can be edited.', 403)
     text = command.get('text')
@@ -232,12 +245,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
         return query.get('board', [self.server.board])[0]
 
     def node(self, query):
-        board = self.server.store.get_board(self.board_name(query))
-        node_id = query.get('id', [''])[0]
-        for node in board['nodes']:
-            if node['id'] == node_id:
-                return node
-        raise ChalkboardError('NODE_NOT_FOUND', 'The referenced node does not exist.', 404)
+        return self.server.store.get_node(self.board_name(query), query.get('id', [''])[0])
 
     def send_video(self, source):
         with open_preview(source) as stream:
@@ -295,6 +303,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 except UnicodeError:
                     pass
             self.respond(text, content_type='text/plain; charset=utf-8', headers=headers)
+        elif info['kind'] in METRIC_TYPES:
+            self.respond(metrics_preview(info))
         elif info['kind'] in OFFICE_SUFFIXES.values():
             if info['kind'] == 'powerpoint':
                 value = query.get('slide', [str(slide)])[0]
@@ -332,7 +342,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     raise ChalkboardError('NOT_FOUND', 'Unknown asset.', 404)
                 self.respond(asset.read_bytes(), content_type={'.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.woff2':'font/woff2'}[asset.suffix])
             elif path in ('/', '/markdown.js', '/office.js', '/pager.js', '/powerpoint.js', '/pdf.js',
-                          '/app.js', '/design.js', '/graphs.js', '/arrows.js', '/toolbar.js', '/style.css', '/pages.css'):
+                          '/app.js', '/design.js', '/graphs.js', '/metrics.js', '/arrows.js', '/toolbar.js', '/style.css', '/pages.css'):
                 asset = WEB / ('index.html' if path == '/' else path[1:])
                 types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'}
                 self.respond(asset.read_bytes(), content_type=types[asset.suffix] + '; charset=utf-8')
