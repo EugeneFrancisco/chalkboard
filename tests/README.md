@@ -150,6 +150,8 @@ Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_clipboard.py` for Ent
 
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_folders.py` for inline expansion, keyboard navigation, double-click entry, nested selection and drag placement. It defaults to Chromium and WebKit and accepts engine names as arguments.
 
+Run `python3 tests/browser_drawing.py chromium webkit` to exercise the pencil, Space, saved strokes, undo, zoom and lock loss with simulated pointer lock and movement. On a Mac, allow pointer lock, draw a circle at varying speeds and check for drift by moving slowly out and quickly back over the same distance. Verify that Space alone controls ink and Escape restores the native cursor and board panning.
+
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_arrows.py chromium webkit firefox` with the installed engines you want to check. It compares live and saved routes, then exercises drawing, snapping, styles, segment and endpoint dragging, undo, reload, paste and cancellation. The shared cases in `test_arrows.py` cover all 16 pairs of locked sides and free tips in multiple directions.
 
 Run the Office browser check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_office.py`. It uses the bundled Word and Excel documents to check inline rendering, mouse and keyboard sheet switching, collapsing and reopening the workbook, and source-file integrity.

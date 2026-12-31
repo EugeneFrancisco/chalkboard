@@ -336,7 +336,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     raise ChalkboardError('NOT_FOUND', 'Unknown asset.', 404)
                 self.respond(asset.read_bytes(), content_type={'.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.woff2':'font/woff2'}[asset.suffix])
             elif path in ('/', '/markdown.js', '/office.js', '/pager.js', '/powerpoint.js', '/pdf.js',
-                          '/cardstock-geometry.js', '/cardstock-worker.js',
+                          '/cardstock-geometry.js', '/cardstock-worker.js', '/drawing.js',
                           '/app.js', '/design.js', '/graphs.js', '/metrics.js', '/arrows.js', '/toolbar.js', '/style.css', '/pages.css'):
                 asset = WEB / ('index.html' if path == '/' else path[1:])
                 types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'}

@@ -10,7 +10,7 @@ The browser and your commands edit the same board. Use the CLI from a shell tool
 
 - A **workspace** is the directory containing `.chalkboard/`. A **board** shows only what you choose to add.
 - A **node** is one item on a board. Each node has its own ID, position and size. Two nodes can show the same source file in different places. Move, crop or remove one and the file and the other node stay intact.
-- **Board content** includes notes, shapes, arrows and graph settings. A graph can store its own rows or read a CSV from the workspace.
+- **Board content** includes notes, shapes, freehand strokes, arrows and graph settings. A graph can store its own rows or read a CSV from the workspace.
 - **Source edits** change the file on disk. Saving an eligible Markdown file is a separate, version-checked operation. Board undo cannot reverse it. Word, Excel and PowerPoint previews are read-only.
 
 ## Find a board or create one
@@ -109,7 +109,7 @@ chalkboard nodes expand --board research --id NODE_ID --json
 
 Use `nodes add` with one of `--file PATH`, `--text TEXT` or `--shape SHAPE [--label TEXT]`. Optional flags include `--x`, `--y`, `--width`, `--height`, `--font-size` and `--color`.
 
-A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Chalkboard resolves symlinks when adding a source. Targets inside the workspace follow it when the entire directory moves, even if added by absolute path. External targets keep absolute paths. Returned `source.path` is always absolute. A replacement symlink at the saved target appears missing. Use JSON commands for [arrows](#arrow-nodes) and [graphs](#graph-nodes).
+A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Chalkboard resolves symlinks when adding a source. Targets inside the workspace follow it when the entire directory moves, even if added by absolute path. External targets keep absolute paths. Returned `source.path` is always absolute. A replacement symlink at the saved target appears missing. Use JSON commands for [freehand strokes](#freehand-strokes), [arrows](#arrow-nodes) and [graphs](#graph-nodes).
 
 When adding an image, omit both dimensions to fit its displayed aspect ratio inside 10 × 8 units. Extreme panoramas keep a minimum short side of one unit. Supply just one dimension to set the scale. Rotation and an initial crop count toward the ratio. Supplying both dimensions creates an explicit frame that may have margins. If the server cannot read image dimensions or lacks Pillow, it uses the default frame for missing dimensions.
 
@@ -204,7 +204,7 @@ Paste generates fresh IDs. Arrows bind to the copies of any included targets. Ot
 
 ### Node fields
 
-Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and the update fields below. Use `text`, `shape`, `arrow` or `graph` for board content. Shapes accept `rectangle`, `ellipse`, or `diamond`. Source nodes require a path. IDs and source references are immutable. Omit `id` to generate one or supply `node_` followed by 32 lowercase hex digits, unique within the board. An explicit ID lets later commands in the same batch target the new node.
+Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and the update fields below. Use `text`, `shape`, `stroke`, `arrow` or `graph` for board content. Shapes accept `rectangle`, `ellipse`, or `diamond`. Source nodes require a path. IDs and source references are immutable. Omit `id` to generate one or supply `node_` followed by 32 lowercase hex digits, unique within the board. An explicit ID lets later commands in the same batch target the new node.
 
 | Update fields | Values and meaning |
 | --- | --- |
@@ -257,6 +257,17 @@ chalkboard nodes update --board research --id NODE_ID --changes '{"fill":"#fff2b
 ```
 
 Crop origins range from 0 to 1, and crop dimensions from 0.001 to 1. Use `{"x":0,"y":0,"width":1,"height":1}` to reset the crop. Cropping preserves source bytes. A crop change may include both node dimensions to reframe the cropped region. Boards support up to 10,000 nodes.
+
+## Freehand strokes
+
+A `stroke` is one continuous black line, 2 px wide at 100% zoom. Supply `points` as 2 to 20,000 ordered `[u,v]` pairs. Both coordinates run from 0 to 1 within the node, with `[0,0]` at the top left and `[1,1]` at the bottom right. The box uses world units and defaults to `x=0`, `y=0`, `width=1`, `height=1`. This example draws a check mark and reads back the board.
+
+```sh
+chalkboard command --board research --json '{"op":"add","node":{"type":"stroke","x":-3,"y":-2,"width":6,"height":4,"points":[[0,0.5],[0.3,1],[1,0]]}}'
+chalkboard snapshot --board research --json
+```
+
+Use `update` to replace all `points` or change `x`, `y`, `width` and `height`. Resizing stretches the path and keeps its line width. Invalid point counts or pair shapes return `INVALID_NODE`. Invalid coordinates return `INVALID_GEOMETRY`. Style fields return `INVALID_COMMAND`.
 
 ## Arrow nodes
 

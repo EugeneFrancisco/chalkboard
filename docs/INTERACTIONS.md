@@ -21,6 +21,10 @@ The later, detailed click rules in the original specification govern: a single c
 
 Selection alone never makes typing edit source content. Collapsed nodes have no editable content until expanded. Text and shape editing is a board operation even though it occurs in node focus: focus determines input ownership, while operation type determines what is persisted. Text style changes made with the A menu or keyboard while editing are committed with the text when the editor closes. In board focus, formatting applies to eligible selected nodes in one undo step. For a mixed selection a toggle first enables the style on all eligible nodes.
 
+## Freehand drawing
+
+The pencil requests unaccelerated pointer lock on activation. If the request fails, return to normal board controls and explain the failure. While locked, a virtual pencil starts at the viewport center and tracks relative movement. Space lowers the pen without requiring a mouse click. The view stays fixed. Releasing Space commits one black stroke with one undo step and leaves the pencil active. A tap without movement creates nothing. Escape, loss of focus or loss of pointer lock finishes any stroke and exits drawing mode.
+
 ## Board gestures
 
 In board focus, dragging on empty canvas draws a selection rectangle. Include a node if and only if its entire bounds are enclosed. Partial overlap is insufficient. Boundary inclusivity and group interactions need a precise implementation decision.

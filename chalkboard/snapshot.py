@@ -63,6 +63,11 @@ def render_svg(board):
             parts.append(arrows.svg(n))
             continue
         nx, ny, w, h = n['x'] * 24, n['y'] * 24, n['width'] * 24, n['height'] * 24
+        if n["type"] == "stroke":
+            points = " ".join(f"{nx + u*w},{ny + v*h}" for u, v in n["points"])
+            parts.append(f'<polyline points="{points}" fill="none" stroke="black" stroke-width="2" '
+                         'stroke-linecap="round" stroke-linejoin="round"/>')
+            continue
         color = escape(n.get('font_color', n.get('color', '#242424')))
         border = escape(n.get('border_color', n.get('color', '#242424') if n['type'] == 'shape' else 'transparent'))
         fill = escape(n.get('fill', 'white'))

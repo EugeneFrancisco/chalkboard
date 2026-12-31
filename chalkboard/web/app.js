@@ -110,6 +110,7 @@
       return {...defaults, ...spec, source:{...defaults.source, ...spec.source, pending:true}};
     }
     const type=spec.type || 'text';
+    if(type==='stroke')return {collapsed:false,...spec};
     if(type==='arrow')return {type,...Arrows.style(spec),double_headed:Arrows.style(spec).heads==='both',bends:[],color:Design.colors.ink,
       stroke_width:2,collapsed:false,...structuredClone(spec)};
     if(type==='graph')return {x:0,y:0,width:18,height:12,collapsed:false,...spec};
@@ -247,6 +248,7 @@
     });
     queue=task.catch(async error=>{
       if(entry.epoch!==mutationEpoch)return;
+      if(activeTool==='draw')drawing.stop(true);
       mutationEpoch++;journal=[];editing=null;gesture?.preview?.remove();clearArrowDraft();pickedArrow=null;gesture=null;activeTool=null;canvas.classList.remove('panning');canvas.style.cursor='';window.getSelection()?.removeAllRanges();
       toast(error.code==='STALE_REVISION'?'This board changed elsewhere. The latest saved layout has been loaded; please retry your change.':error.message,true);
       try{const next=await api('/api/board');confirmedBoard=structuredClone(next);revision=next.revision;}catch(_){/* restore last acknowledged state */}
@@ -258,6 +260,10 @@
   const nodeById = id => board.nodes.find(n => n.id === id);
   const selected = () => board.nodes.filter(n => selection.has(n.id));
   const worldPoint = event => ({x: (event.clientX - camera.x) / (camera.zoom * UNIT), y: (event.clientY - camera.y) / (camera.zoom * UNIT)});
+  const drawing = Drawing.connect({
+    worldPoint, zoom:()=>camera.zoom, toast,
+    save:node=>command({op:'add',node}), exit:()=>setTool(null)
+  });
   function bounds(nodes = selected()) {
     if (!nodes.length) return null;
     const x = Math.min(...nodes.map(n => n.x)), y = Math.min(...nodes.map(n => n.y));
@@ -436,6 +442,7 @@
     element.style.fontFamily = fontStack(node.font_family);
     element.style.fontSize = `${node.font_size || 24}px`; element.style.color = node.font_color || node.color || Design.colors.ink;
     if (node.type==='arrow')Arrows.draw(element,node);
+    if (node.type==='stroke')Drawing.render(element,node,UNIT);
     if (node.type === 'shape') {
       const svg = element.querySelector('.shape-background');
       const width = node.width * UNIT, height = node.height * UNIT;
@@ -620,6 +627,10 @@
     element.setAttribute('role', 'group'); element.setAttribute('aria-label', node.source?.name || `${node.type} node`);
     styleNode(element, node);
     if(node.type==='arrow')return element;
+    if(node.type==='stroke'){
+      renderedSignatures.set(element,contentSignature(node));
+      return element;
+    }
     const content = document.createElement('div'); content.className = 'node-content'; element.append(content);
     if (sourceMissing(node)) { content.textContent = `${node.source.name} can’t be found.`; }
     else if (node.collapsed || node.type === 'folder') {
@@ -926,9 +937,16 @@
   }
   function updateToolbar() { document.dispatchEvent(new CustomEvent('chalkboard:state')); }
   function setTool(kind) {
+    if(activeTool==='draw')drawing.stop();
     if(gesture?.type==='draw-arrow')gesture=null;
-    finishEdit();clearArrowDraft();activeTool=['text','rectangle','ellipse','diamond','arrow'].includes(kind)?kind:null;
+    finishEdit();clearArrowDraft();activeTool=['text','draw','rectangle','ellipse','diamond','arrow'].includes(kind)?kind:null;
     setSelection([]);canvas.style.cursor=activeTool?'crosshair':'';hideMenu();
+    if(activeTool==='draw'){
+      spaceHeld=false;
+      flushCamera();
+      canvas.focus({preventScroll:true});
+      drawing.start();
+    }
   }
   function add(kind,point,dimensions) {
     const note=kind==='text';
@@ -1372,6 +1390,17 @@
   document.addEventListener('keydown',event=>{
     const target=event.target,formTarget=target.matches('input,textarea,select,[role=combobox]')||target.isContentEditable;
     if(event.isComposing||window.Chalkboard?.interactionLocked)return;
+    if(activeTool==='draw'){
+      if(event.key==='Escape')setTool(null);
+      else if(event.code==='Space'){
+        event.preventDefault();
+        if(!event.repeat) drawing.down();
+      }else if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='z'){
+        event.preventDefault();
+        if(!drawing.drawing)command({op:event.shiftKey?'redo':'undo'});
+      }else if(event.key==='Tab')setTool(null);
+      return;
+    }
     if ((event.metaKey||event.ctrlKey) && !event.altKey && !event.shiftKey &&
         (editing || !formTarget) && !markdownEdit && !document.querySelector('dialog[open]')) {
       const key=event.key.toLowerCase();
@@ -1425,11 +1454,18 @@
     const key=event.key.toLowerCase();if(key==='t')setTool('text');else if(key==='r')setTool('rectangle');else if(key==='o')setTool('ellipse');else if(key==='d')setTool('diamond');else if(key==='a')setTool('arrow');else if(key==='f'){fit();renderSelection();}
     else if(event.key.startsWith('Arrow')&&selection.size){event.preventDefault();const delta=event.shiftKey?1:.1;const dx=event.key==='ArrowLeft'?-delta:event.key==='ArrowRight'?delta:0,dy=event.key==='ArrowUp'?-delta:event.key==='ArrowDown'?delta:0;const nodes=selected().map(n=>({id:n.id,x:n.x+dx,y:n.y+dy}));command({op:'transform',nodes});}
   });
-  document.addEventListener('keyup',event=>{if(event.code==='Space'){spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';}});
-  window.addEventListener('blur',()=>{spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';});
+  document.addEventListener('keyup',event=>{
+    if(event.code!=='Space')return;
+    if(activeTool==='draw')drawing.up();
+    spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';
+  });
+  window.addEventListener('blur',()=>{
+    if(activeTool==='draw')setTool(null);
+    spaceHeld=false;canvas.style.cursor=activeTool?'crosshair':'';
+  });
   window.addEventListener('resize',view);
   window.addEventListener('resize',scheduleMinimap);
-  window.addEventListener('beforeunload',event=>{if(pending||editing||markdownEdit){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{if(pending||editing||markdownEdit||drawing.drawing){event.preventDefault();event.returnValue='';}});
   setInterval(async()=>{
     if(pending||gesture||arrowDraft||editing||markdownEdit||polling||document.querySelector('dialog[open]'))return;
     polling=true;

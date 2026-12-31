@@ -78,6 +78,20 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 }
 #toolbar button { width: 31px; min-width: 31px; height: 34px; padding: 0 5px; }
 #toolbar > button { width: 35px; }
+#drawing-hint {
+  position: absolute; top: calc(100% + 9px); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font-size: 13px; color: #929592; pointer-events: none;
+  text-shadow: 0 0 3px white, 0 0 6px white;
+}
+#drawing-surface { position: fixed; inset: 0; z-index: 11; touch-action: none; }
+#pencil-cursor {
+  position: fixed; left: -3px; top: -21px; width: 24px; height: 24px;
+  color: black; filter: drop-shadow(0 0 1px white); pointer-events: none;
+}
+.ink { fill: none; stroke: black; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.node.stroke, .node.stroke svg { pointer-events: none; }
+.node.stroke svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.node.stroke .ink-hit { pointer-events: stroke; fill: none; stroke: transparent; stroke-width: 10; }
 .divider { height: 21px; width: 1px; background: var(--line); margin: 0 3px; flex: none; }
 .text-icon { font-family: Georgia, "Times New Roman", serif; font-size: 24px; line-height: 1; }
 #collapse, #more { font-size: 23px; }

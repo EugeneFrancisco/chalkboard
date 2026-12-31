@@ -71,6 +71,7 @@ chalkboard new research --no-browser
 | Paste nodes | Move the pointer and press Command/Ctrl+V or right-click blank canvas and choose Paste. |
 | Toggle bold or italic on notes and shape labels | Command/Ctrl+B or Command/Ctrl+I, while selected or editing |
 | Finish a text node | Enter; Shift+Enter inserts a newline |
+| Draw freehand on Mac | Click the pencil, allow pointer lock, then hold Space and move one finger or the mouse. Release Space to finish a stroke. Escape exits drawing mode. Requires a browser with unaccelerated pointer lock. |
 | Draw an arrow | Press A, click the first point, move the pointer and click the second point. Dragging also works. Snap to borders or hold Alt/Option to keep a tip free. |
 | Edit an arrow | Select the line, drag round endpoints or open Arrow style to change the heads and choose snake mode. Drag square handles to adjust turns. |
 | Move nodes | Drag selected nodes |

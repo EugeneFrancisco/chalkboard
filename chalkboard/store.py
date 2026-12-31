@@ -164,6 +164,16 @@ def _fields(value, allowed, label):
         _error("INVALID_COMMAND", f"Unknown {label} fields: {', '.join(sorted(unknown))}.")
 
 
+def _stroke_points(points):
+    if not isinstance(points, list) or not 2 <= len(points) <= 20000:
+        _error("INVALID_NODE", "A stroke needs 2 to 20000 points.")
+    for point in points:
+        if not isinstance(point, list) or len(point) != 2:
+            _error("INVALID_NODE", "Stroke points must be [x, y] pairs.")
+        for value in point:
+            _number(value, "stroke coordinate", 0, 1)
+
+
 def _endpoint(value):
     _fields(value, {"x", "y", "lock"}, "endpoint")
     if "lock" in value:
@@ -785,6 +795,8 @@ class Store:
 
     def _new_node(self, conn, spec, *, pasted=False):
         allowed = NODE_CHANGES | {"id", "type", "file", "source"}
+        if isinstance(spec, dict) and spec.get("type") == "stroke":
+            allowed.add("points")
         if pasted:
             allowed.add("collapsed")
         _fields(spec, allowed, "node")
@@ -844,10 +856,14 @@ class Store:
             source = {"id": source_id, "path": path, "name": source_path.name}
         else:
             kind = spec.get("type", "text")
-            if kind not in ("text", "shape", "graph", "arrow"):
+            if kind not in ("text", "shape", "graph", "arrow", "stroke"):
                 _error("INVALID_NODE", "File, image, PDF, PowerPoint, video, and folder nodes require a file path.")
             expandable = False
         spec.pop("type", None)
+        if kind == "stroke":
+            node = dict(id=node_id, type=kind, x=0, y=0, width=1, height=1, collapsed=False)
+            self._update(conn, node, spec, creating=True)
+            return node
         node = {"id": node_id, "type": kind, "x": 0, "y": 0,
                 "width": 16 if kind == "video" else 10 if kind != "shape" else 6,
                 "height": 9 if kind == "video" else 2 if kind == "text" else 5 if kind == "shape" else 8,
@@ -889,7 +905,12 @@ class Store:
         return node
 
     def _update(self, conn, node, changes, creating=False):
-        _fields(changes, NODE_CHANGES, "changes")
+        if node["type"] == "stroke":
+            _fields(changes, {"x", "y", "width", "height", "points"}, "stroke")
+            if creating or "points" in changes:
+                _stroke_points(changes.get("points"))
+        else:
+            _fields(changes, NODE_CHANGES, "changes")
         if node["type"] == "file" and changes.keys() & {"slide", "powerpoint_view"}:
             _refresh_source_type(node)
         if node["type"] == "arrow":
