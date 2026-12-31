@@ -67,6 +67,17 @@ def run(engine):
                 box = page.locator(f'[data-arrow="{key}"]').bounding_box()
                 return (box["x"] + box["width"]/2, box["y"] + box["height"]/2)
 
+            def check_direction(side):
+                trigger = page.locator("#arrow-style-button")
+                expect(page.locator('#arrow-style [data-field="heads"] [aria-pressed="true"]')).to_have_attribute(
+                    "data-value", side)
+                # The miniature and actual head must agree on which side is tipped.
+                for svg, tip in [(trigger.locator("svg"), trigger.locator("path[transform]")),
+                                 (page.locator(".arrow.selected svg"), page.locator(".arrow.selected .arrow-head"))]:
+                    bounds, head = svg.bounding_box(), tip.bounding_box()
+                    left = head["x"] + head["width"]/2 < bounds["x"] + bounds["width"]/2
+                    assert left == (side == "left"), (engine.name, bounds, head, side)
+
             saved()
             check_routes(page)
             page.click("[data-add=arrow]")
@@ -154,7 +165,7 @@ def run(engine):
             drag((480, 228), (720, 228))
             assert saved()[-1]["heads"] == "both"
             page.click("#arrow-style-button")
-            for name in ("Start only", "Solid arrowhead", "Straight"):
+            for name in ("Left only", "Solid arrowhead", "Straight"):
                 page.click(f'[title="{name}"]')
             page.keyboard.press("Escape")
             assert saved()[-1]["heads"] == "start"
@@ -171,8 +182,47 @@ def run(engine):
             assert len(saved()) == 4
             page.mouse.click(600, 228)
             assert saved()[-1]["points"] == [[-5, -8], [5, -8]]
+            check_direction("left")
             drag(handle("start"), (768, 276))
             assert saved()[-1]["points"] == [[7, -6], [5, -8]]
+            check_direction("right")
+            page.click("#arrow-style-button")
+            page.click('[title="Left only"]')
+            assert saved()[-1]["heads"] == "end"
+            check_direction("left")
+            page.click('[title="Right only"]')
+            assert saved()[-1]["heads"] == "start"
+            page.keyboard.press("Escape")
+            drag(handle("end"), (960, 264))
+            assert saved()[-1]["heads"] == "start"
+            check_direction("left")
+            page.keyboard.press("Control+z")
+            saved()
+            check_direction("right")
+            drag(handle("end"), (768, 396))
+            assert saved()[-1]["points"] == [[7, -6], [7, -1]]
+            expect(page.locator('[title="Left only"]')).to_have_attribute("aria-pressed", "true")
+            page.keyboard.press("Control+z")
+            saved()
+            # Opposite drawing orders need different endpoint updates in one batch.
+            page.keyboard.press("a")
+            drag((450, 338), (690, 338))
+            assert saved()[-1]["heads"] == "start"
+            page.keyboard.down("Shift")
+            page.mouse.click(744, 252)
+            page.keyboard.up("Shift")
+            expect(page.locator(".arrow.selected")).to_have_count(2)
+            page.click("#arrow-style-button")
+            expect(page.locator('#arrow-style [data-field="heads"] [aria-pressed="true"]')).to_have_count(0)
+            page.click('[title="Left only"]')
+            assert [n["heads"] for n in saved()[-2:]] == ["end", "start"]
+            expect(page.locator('[title="Left only"]')).to_have_attribute("aria-pressed", "true")
+            page.keyboard.press("Escape")
+            page.keyboard.press("Control+z")
+            assert [n["heads"] for n in saved()[-2:]] == ["start", "start"]
+            page.keyboard.press("Control+z")
+            assert len(saved()) == 4
+            page.mouse.click(744, 252)
             page.evaluate("Chalkboard.zoomAt(1.3)")
             page.mouse.move(*handle("end"))
             page.mouse.down()

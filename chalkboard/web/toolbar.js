@@ -29,13 +29,28 @@
     border_style: node => node.border_style || 'solid',
     rounded: node => !!node.rounded
   };
-  function arrowIcon(options) {
-    const {heads,head,snake}=Arrows.style(options);
+  // Keep endpoint identity (including its lock) independent of screen order.
+  function arrowSides({start,end}) {
+    const startLeft = start.x===end.x ? start.y<=end.y : start.x<end.x;
+    return startLeft ? {left:'start',right:'end'} : {left:'end',right:'start'};
+  }
+  function displayedArrowStyle(node) {
+    const style=Arrows.style(node);
+    if(style.heads!=='both')style.heads=style.heads===arrowSides(node).left?'left':'right';
+    return style;
+  }
+  function setArrowSide(side) {
+    const commands=board.selected().filter(n=>n.type==='arrow').map(node=>({
+      op:'update',id:node.id,changes:{heads:side==='both'?'both':arrowSides(node)[side]}
+    }));
+    if(commands.length)board.command({op:'batch',commands});
+  }
+  function arrowIcon({heads='right',head,snake}) {
     const tip=head==='open'?'fill="none" d="M24 -4 29 0 24 4"':'fill="currentColor" d="M23 -3.5 29 0 23 3.5Z"';
     return `<svg viewBox="0 0 32 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
       <path d="${snake?'M3 19H12Q16 19 16 15V9Q16 5 20 5H28':'M3 12H28'}"/>
-      ${heads!=='start'?`<path transform="translate(0 ${snake?5:12})" ${tip}/>`:''}
-      ${heads!=='end'?`<path transform="translate(32 ${snake?19:12}) rotate(180)" ${tip}/>`:''}
+      ${heads!=='left'?`<path transform="translate(0 ${snake?5:12})" ${tip}/>`:''}
+      ${heads!=='right'?`<path transform="translate(32 ${snake?19:12}) rotate(180)" ${tip}/>`:''}
     </svg>`;
   }
   function arrowOption(button) {
@@ -49,12 +64,13 @@
       if(styleTrigger===trigger)closeStyles();
       return;
     }
-    trigger.innerHTML=arrowIcon(items[0]);
+    const styles=items.map(displayedArrowStyle);
+    trigger.innerHTML=arrowIcon(styles[0]);
     const fields=['heads','snake','head'];
-    trigger.classList.toggle('is-mixed',items.some(n=>fields.some(k=>n[k]!==items[0][k])));
+    trigger.classList.toggle('is-mixed',styles.some(n=>fields.some(k=>n[k]!==styles[0][k])));
     for(const button of $('arrow-style').querySelectorAll('[data-value]')){
       const field=button.parentElement.dataset.field;
-      button.setAttribute('aria-pressed',String(items.every(n=>String(n[field])===button.dataset.value)));
+      button.setAttribute('aria-pressed',String(styles.every(n=>String(n[field])===button.dataset.value)));
     }
   }
   function refreshStyles(items) {
@@ -107,7 +123,7 @@
       button.innerHTML=option.head
         ? `<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M11 5 22 12 11 19${option.head==='solid'?'Z':''}" fill="${option.head==='solid'?'currentColor':'none'}" stroke-width="${option.head==='solid'?3:2}" stroke-linecap="round" stroke-linejoin="round"/></svg>`
         : arrowIcon({...option,head:field==='snake'?'open':'solid'});
-      button.onclick=()=>board.updateSelected(option);
+      button.onclick=()=>option.heads ? setArrowSide(option.heads) : board.updateSelected(option);
       continue;
     }
     button.onclick = ()=>board.updateSelected({[field]:field==='rounded' ? button.dataset.value==='true' : button.dataset.value});

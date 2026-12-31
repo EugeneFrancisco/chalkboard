@@ -52,7 +52,7 @@ Reveal the same integrated text controls for shapes. Entering edit mode preserve
 
 ## Board-owned arrows
 
-Arrows have two independent endpoints. They default to a single solid head and a straight line. Straight heads follow the line even when locked. The Arrow style menu puts heads at the start, end or both, switches between rounded solid and open heads, and chooses straight or snake routing. See [arrow commands](../chalkboard/AGENTS.md#arrow-nodes) for placement and editing.
+Arrows have two independent endpoints. They default to a single solid head and a straight line. Straight heads follow the line even when locked. The Arrow style menu puts heads on the left, right or both ends, switches between rounded solid and open heads, and chooses straight or snake routing. The button and menu follow the current positions of each selected arrow’s endpoints. For a vertical arrow, the top counts as left and the bottom as right. Crossing the endpoints keeps each head and lock on its original endpoint. See [arrow commands](../chalkboard/AGENTS.md#arrow-nodes) for placement and editing.
 
 Free snake ends run horizontally if the span is wider than tall or square, vertically otherwise. The central segment starts halfway across that span. A lock forces a perpendicular departure or approach at its side. Manual segment positions can cross attached nodes. Automatic routing prefers short paths with few turns, leaving room for the heads and going around the attached boxes where possible. It uses rounded corners with a smaller radius on short runs. Tight gaps may shrink the heads and clearance. Unrelated nodes are outside the routing calculation. Overlapping targets can force a crossing.
 
