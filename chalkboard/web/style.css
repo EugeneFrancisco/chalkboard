@@ -550,6 +550,7 @@ button.dropdown::after {
 .metric-card footer button svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .metric-card footer label { margin: 0 auto; }
 .metric-card footer .slider { width: clamp(55px, 20cqw, 144px); }
+.metric-card footer .slider svg { color: #333; }
 .metric-card footer label > span:last-child { min-width: 26px; color: var(--ink); }
 @container (width < 409px) {
   .metric-card header small { display: none; }
