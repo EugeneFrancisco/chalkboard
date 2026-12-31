@@ -104,9 +104,9 @@
     const papers = shapes.filter(node=>node.fill_style==='cardstock');
     $('grain-control').hidden = !papers.length;
     if (papers.length && !grain.matches(':active')) {
-      const level = papers[0].paper_grain ?? 12;
+      const level = Design.paperGrain(papers[0]);
       grain.value = level;
-      showGrain(papers.some(node=>(node.paper_grain ?? 12)!==level));
+      showGrain(papers.some(node=>Design.paperGrain(node)!==level));
     }
     for (const group of stylePanel.querySelectorAll('[data-field]')) {
       const field = group.dataset.field;

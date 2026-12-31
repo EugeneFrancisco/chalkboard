@@ -207,7 +207,7 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `rounded` | Boolean on rectangles only. Defaults to `false`. Changing to an ellipse or diamond clears this field. |
 | `font_color`, `border_color`, `fill` | Use `#RGB`, `#RRGGBB`, or `#RRGGBBAA`. Border and fill also accept `transparent` |
 | `fill_style` | Shapes only. `solid` (default), `striped` (diagonal lines with transparent gaps), or `cardstock` (crumpled paper). All use the `fill` color. |
-| `paper_grain` | Shapes only. Grain intensity as a number from 0 to 100 percent (default 12). Applies to cardstock and persists across fill style changes. |
+| `paper_grain` | Shapes only. Grain intensity as a number from 0 to 100 percent (default 2). Applies to cardstock and persists across fill style changes. |
 | `color` | Shorthand for font and border colors when their separate fields are omitted |
 | `stroke_width` | Number from 0 to 20 px at zoom 1. Invalid values return `INVALID_GEOMETRY`. Text and shape border presets are thin (1), medium (2, default) and thick (4). Width and border color are independent. |
 | `horizontal_align` | `left`, `center`, `right` on text or shape nodes |
@@ -235,7 +235,7 @@ New rectangles default to a white fill and an ink border. Ellipses and diamonds 
 Cardstock uses the shape ID as its seed. Moving a shape keeps its folds, resizing recomputes them, and a pasted copy gets a new pattern. To create a styled shape and inspect the resulting fields, run
 
 ```sh
-chalkboard command --board research --json '{"op":"add","node":{"type":"shape","shape":"rectangle","text":"Review","rounded":true,"fill":"#f4dfb5","fill_style":"cardstock","paper_grain":18,"border_style":"dotted","stroke_width":4,"bold":true,"underline":true}}'
+chalkboard command --board research --json '{"op":"add","node":{"type":"shape","shape":"rectangle","text":"Review","rounded":true,"fill":"#f4dfb5","fill_style":"cardstock","paper_grain":2,"border_style":"dotted","stroke_width":4,"bold":true,"underline":true}}'
 chalkboard snapshot --board research --json
 ```
 

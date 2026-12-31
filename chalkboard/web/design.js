@@ -32,11 +32,12 @@ const Design = (() => {
 
   // Keep recent canvases across label edits, resizing, and undo. The worker
   // owns the subdivision cache and only starts on the first cardstock node.
+  const paperGrain = node => node.paper_grain ?? 2;
   const papers = new Map(), pending = new Map();
   let worker, pixels = 0;
   function cardstock(svg,node,width,height,inset) {
-    const {id,shape,rounded=false,fill=colors.white,paper_grain=12} = node;
-    const spec = {id,width,height,inset,shape,rounded,fill,paper_grain};
+    const {id,shape,rounded=false,fill=colors.white} = node;
+    const spec = {id,width,height,inset,shape,rounded,fill,paper_grain:paperGrain(node)};
     const key = JSON.stringify(spec);
     svg.paperKey = key;
     const apply = ({canvas,path}) => {
@@ -302,5 +303,5 @@ const Design = (() => {
   }
 
   init(document);
-  return {colors, palette, series:[colors.blue,colors.sienna,colors.yellow,colors.red,colors.ink], drawShape, init, sync, slider, openDialog};
+  return {colors, palette, series:[colors.blue,colors.sienna,colors.yellow,colors.red,colors.ink], drawShape, paperGrain, init, sync, slider, openDialog};
 })();

@@ -26,7 +26,7 @@ def benchmark(worker):
                 return times.sort((a,b)=>a-b)[4].toFixed(1);
             }
             const warp = median(seed=>displace(image,seed,1));
-            const paper = median(seed=>grain(image,seed,1,12));
+            const paper = median(seed=>grain(image,seed,1,2));
             results.push(w+'×'+h+' displacement '+warp+' ms, grain '+paper+' ms');
         }
         return results;
@@ -99,7 +99,8 @@ def check(engine, measure):
             expect(rect.locator('pattern path')).to_have_attribute('stroke','#fff2bf')
             expect(grain).to_have_count(0)
             panel.get_by_role('button', name='Cardstock fill').click()
-            expect(grain).to_have_value('12')
+            expect(grain).to_have_value('2')
+            expect(panel.locator('output')).to_have_text('2%')
             original = texture()
             path = outline.get_attribute('d')
             assert path.count('L') > 4

@@ -137,7 +137,7 @@ function grain(image,seed,scale,intensity) {
   }
 }
 
-function render({id,width,height,inset,shape,rounded,fill,paper_grain=12}) {
+function render({id,width,height,inset,shape,rounded,fill,paper_grain}) {
   const {seed,geometry} = sheet(id,width,height);
   const path = CardstockGeometry.outline(geometry,{shape,rounded},width,height,inset);
   const hex = fill.slice(1);
