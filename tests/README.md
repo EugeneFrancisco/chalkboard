@@ -26,6 +26,7 @@ bin/chalkboard -C "$workspace" view default --no-browser
 | `demo` | Mixed sample-files desktop, also used for button tests |
 | `graphs` | Drift and harvest CSVs |
 | `markdown` | Field notes with an embedded image and intentionally invalid math |
+| `presentations` | Three-slide PowerPoint deck with a title layout, embedded bell curve and editable source shapes |
 | `spreadsheets` | Packing list, trail distance and trip budget workbooks |
 | `video` | Muted dog beach clip with attribution in the MP4 metadata |
 | `general-directory` | Retreat planning documents and media |
@@ -119,5 +120,7 @@ Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_folders.py` for inlin
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_arrows.py chromium webkit firefox` with the installed engines you want to check. It compares live and saved routes, then exercises drawing, snapping, styles, segment and endpoint dragging, undo, reload, paste and cancellation. The shared cases in `test_arrows.py` cover all 16 pairs of locked sides and free tips in multiple directions.
 
 Run the Office browser check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_office.py`. It uses the bundled Word and Excel documents to check inline rendering, mouse and keyboard sheet switching, collapsing and reopening the workbook, and source-file integrity.
+
+Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_powerpoint.py` for slide changes, rapid navigation, keyboard input, undo, reload, aspect ratio, source integrity and replacement in Chromium and WebKit. Pass engine names to select specific browsers.
 
 Run the PDF check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_pdf.py`. It checks page navigation, scroll view, reload persistence, recovery after a source change, and the number of rendered pages in a long document.

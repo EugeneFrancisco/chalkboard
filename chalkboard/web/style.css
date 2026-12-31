@@ -439,16 +439,6 @@ button.dropdown::after {
   outline: 2px solid var(--accent); outline-offset: -2px;
 }
 
-.pdf-controls:not([hidden]) {
-  display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none;
-  font-variant-numeric: tabular-nums;
-}
-.pdf-controls button { width: 24px; height: 24px; padding: 0; font-size: 20px; }
-.pdf-controls input {
-  font: inherit; color: var(--ink); text-align: center; width: 5ch; padding: 2px;
-  appearance: textfield; border: 1px solid var(--line); border-radius: 4px;
-}
-.pdf-controls input::-webkit-inner-spin-button { appearance: none; }
 .node.pdf .node-content { container-type: inline-size; }
 .node.pdf .pdf-preview {
   position: relative; overflow-anchor: none; background: #f4f5f3;

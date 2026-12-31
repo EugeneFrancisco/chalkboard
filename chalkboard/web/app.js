@@ -2,6 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const UNIT = 24;
+  const deckSize = {width:24,height:15};
   const boardName = new URLSearchParams(location.search).get('board') || 'default';
   const canvas = $('canvas'), world = $('world'), nodesElement = $('nodes');
   let board = {nodes: [], revision: 0}, revision = 0, selection = new Set();
@@ -13,7 +14,7 @@
   const activeWorksheets = new Map();
   let nodeClipboard = null, pointer = null;
   const renderedSignatures = new WeakMap();
-  const contentSignature = node => JSON.stringify({...node,pdf_view:undefined,page:undefined,x:undefined,y:undefined,width:undefined,height:undefined});
+  const contentSignature = node => JSON.stringify({...node,pdf_view:undefined,page:undefined,slide:undefined,x:undefined,y:undefined,width:undefined,height:undefined});
   const svgNS = 'http://www.w3.org/2000/svg';
   const textExtensions = /\.(txt|md|py|js|ts|jsx|tsx|json|csv|log|yaml|yml|toml|ini|cfg|css|html|xml|sh|rs|go|c|cpp|h|sql|r)$/i;
   const apiURL = (path, params = {}) => {
@@ -64,8 +65,9 @@
     const name=entry.name || String(entry.path).split(/[\\/]/).pop(),directory=!!entry.directory;
     const kind=entry.kind||(directory?'folder':/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|webp|bmp)$/i.test(name)?'image':
       /\.(mp4|m4v|mov|webm)$/i.test(name)?'video':officeKind(name)||(textExtensions.test(name)?'text':'file'));
-    const type=['folder','pdf','image','video'].includes(kind)?kind:'file';
+    const type=['folder','pdf','powerpoint','image','video'].includes(kind)?kind:'file';
     return {id:makeID('node_'),type,x:point.x,y:point.y,width:type==='video'?16:10,height:type==='video'?9:directory||kind==='file'?2:8,
+      ...(type==='powerpoint'?{...deckSize,slide:1}:{}),
       ...(type==='pdf'?{width:18,height:27,page:1,pdf_view:'page'}:{}),
       font_size:24,font_family:'Helvetica',color:Design.colors.ink,fill:'transparent',stroke_width:2,
       collapsed:directory||kind==='file',expandable:!directory&&kind!=='file',
@@ -157,7 +159,7 @@
     }else if(change.op==='collapse'||change.op==='expand')for(const n of target.nodes.filter(n=>ids.has(n.id))){
       if(change.op==='collapse'&&n.source&&!n.collapsed){n.expanded={width:n.width,height:n.height};n.x+=(n.width-10)/2;n.y+=(n.height-2)/2;n.width=10;n.height=2;n.collapsed=true;}
       else if(change.op==='expand'&&canExpand(n)){
-        const saved=n.expanded||{width:12,height:8};
+        const saved=n.expanded||(n.type==='powerpoint'?deckSize:{width:12,height:8});
         const width=Math.max(1,saved.width),height=Math.max(1,saved.height);
         n.x+=(n.width-width)/2;n.y+=(n.height-height)/2;
         Object.assign(n,{width,height,collapsed:false});
@@ -303,6 +305,7 @@
   const scalesProportionally = node => node.type === 'image' || node.type === 'video';
   function sourceMissing(node) { return node.source && node.source.exists === false; }
   function officeKind(name='') {
+    if(/\.pptx$/i.test(name))return 'powerpoint';
     if(/\.docx$/i.test(name))return 'word';
     if(/\.xlsx$/i.test(name))return 'excel';
     return null;
@@ -473,6 +476,7 @@
     let kind = 'generic';
     if (type === 'folder') return '/icons/folder.svg';
     if (type === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg|tiff?|heic|avif)$/i.test(name)) kind = 'image';
+    else if (/\.pptx?$/i.test(name)) return '/icons/powerpoint.svg';
     else if (/\.(docx?|odt|rtf)$/i.test(name)) kind = 'word';
     else if (/\.(xlsx?|ods|csv|tsv)$/i.test(name)) kind = 'excel';
     else if (/\.(py|ipynb|[cm]?js|tsx?|jsx|rs|go|java|[ch]|cpp|cs|rb|php|swift|sh|sql|html?|css|json|ya?ml|toml|xml|r)$/i.test(name)) kind = 'code';
@@ -525,10 +529,12 @@
       image.onerror = () => { if (image.isConnected) { content.textContent = 'Image unavailable'; content.classList.add('node-placeholder'); } };
     } else {
       const header = appendFileHeader(content, node);
-      if(node.type==='pdf'){
+      if(node.type==='pdf'||node.type==='powerpoint'){
         element.classList.add('file');
-        element.pdf=window.ChalkboardPDF.mount(content,header,sourceURL(node),page=>
-          command({op:'update',id:node.id,changes:{page}}));
+        const slides=node.type==='powerpoint';
+        const viewer=slides?window.ChalkboardPowerPoint:window.ChalkboardPDF;
+        element.documentView=viewer.mount(content,header,sourceURL(node),number=>
+          command({op:'update',id:node.id,changes:slides?{slide:number}:{page:number}}));
       }else{
         const office=officeKind(node.source?.name),preview=document.createElement(office||isMarkdown(node)?'div':'pre');
         preview.className='file-preview';preview.dataset.nodeId=node.id;
@@ -699,12 +705,12 @@
     for(const pre of nodesElement.querySelectorAll('.file-preview[data-node-id]'))if(pre.dataset.loading!=='true')previewOffsets.set(pre.dataset.nodeId,{left:pre.scrollLeft,top:pre.scrollTop});
     const existing = renderedNodes();
     const wanted=new Set(board.nodes.map(node=>node.id));
-    for(const [id,element] of existing)if(!wanted.has(id)){element.pdf?.destroy();element.remove();}
+    for(const [id,element] of existing)if(!wanted.has(id)){element.documentView?.destroy();element.remove();}
     let cursor=nodesElement.firstChild;
     for(const node of board.nodes){
       let element=existing.get(node.id);
       if(!element||(node.type!=='arrow' && renderedSignatures.get(element)!==contentSignature(node))){
-        element?.pdf?.destroy();
+        element?.documentView?.destroy();
         const replacement=createNode(node);
         if(element?.isConnected){if(cursor===element)cursor=element.nextSibling;element.replaceWith(replacement);}
         element=replacement;
@@ -713,7 +719,7 @@
         if(node.type==='shape'||node.type==='text')fitLabel(element.querySelector('.node-text'),node);
         if(node.type==='image'&&!node.collapsed){const image=element.querySelector('img');if(image){image.onload=()=>layoutCroppedImage(image,nodeById(node.id)||node);layoutCroppedImage(image,node);}}
       }
-      element.pdf?.show(node.page,node.pdf_view);
+      element.documentView?.show(node.slide??node.page,node.pdf_view);
       if(element===cursor)cursor=cursor.nextSibling;
       else nodesElement.insertBefore(element,cursor);
     }
@@ -918,7 +924,7 @@
     if(markdownEdit||window.Chalkboard?.interactionLocked||event.button===2)return;
     hideMenu();
     if(activeTool!=='arrow' && event.target.closest('.video-controls'))return;
-    if(activeTool!=='arrow'&&event.button===0&&event.target.closest('.office-tabs button,.pdf-controls'))return;
+    if(activeTool!=='arrow'&&event.button===0&&event.target.closest('.office-tabs button,.page-controls'))return;
     const preview=event.target.closest('.file-preview,.office-tabs');
     if(activeTool!=='arrow'&&preview){const rect=preview.getBoundingClientRect(),vertical=preview.scrollHeight>preview.clientHeight&&event.clientX>=rect.right-Math.max(8,(preview.offsetWidth-preview.clientWidth)*camera.zoom),horizontal=preview.scrollWidth>preview.clientWidth&&event.clientY>=rect.bottom-Math.max(8,(preview.offsetHeight-preview.clientHeight)*camera.zoom);if(vertical||horizontal)return;}
     const nodeElement=event.target.closest('.node'), node=nodeElement&&nodeById(nodeElement.dataset.id);
@@ -1142,7 +1148,7 @@
     if(items.length===1&&items[0].type==='pdf'&&!items[0].collapsed&&!sourceMissing(items[0])){
       const node=items[0], pdf_view=node.pdf_view==='scroll'?'page':'scroll';
       menuAction(`View PDF in ${pdf_view} view`,()=>{
-        const page=nodesElement.querySelector(`[data-id="${node.id}"]`)?.pdf?.currentPage() ?? node.page;
+        const page=nodesElement.querySelector(`[data-id="${node.id}"]`)?.documentView?.currentPage() ?? node.page;
         command({op:'update',id:node.id,changes:{pdf_view,page}});
       });
     }
@@ -1186,12 +1192,12 @@
   function beginFileDrag(entry,event){
     finishEdit();setTool(null);
     const point=worldPoint(event),value=fileSpec(entry,point),element=createNode(value);
-    element.pdf?.show(value.page);
+    element.documentView?.show(value.slide??value.page);
     element.removeAttribute('data-id');element.classList.add('file-drag-preview');
     Object.assign(element.style,{pointerEvents:'none',opacity:'.85',zIndex:'100'});world.append(element);
     let finished=false;
     const move=event=>{if(finished)return;const point=worldPoint(event);value.x=point.x;value.y=point.y;styleNode(element,value);};
-    return {move,drop:event=>{if(finished)return Promise.resolve(null);move(event);finished=true;element.pdf?.destroy();element.remove();return command({op:'add',node:{id:value.id,file:entry.path,x:value.x,y:value.y,_entry:entry}},{selectAdded:true});},cancel:()=>{finished=true;element.pdf?.destroy();element.remove();}};
+    return {move,drop:event=>{if(finished)return Promise.resolve(null);move(event);finished=true;element.documentView?.destroy();element.remove();return command({op:'add',node:{id:value.id,file:entry.path,x:value.x,y:value.y,_entry:entry}},{selectAdded:true});},cancel:()=>{finished=true;element.documentView?.destroy();element.remove();}};
   }
   canvas.addEventListener('dragover',event=>{event.preventDefault();event.dataTransfer.dropEffect='link';});
   canvas.addEventListener('drop',event=>{
@@ -1222,7 +1228,14 @@
         return;
       }
     }
+    if(!gesture&&!event.altKey&&!event.metaKey&&!event.ctrlKey&&['PageUp','PageDown'].includes(event.key)){
+      const node=selection.size===1 && selected()[0];
+      const deck=target.closest('.node.powerpoint') || (node?.type==='powerpoint' &&
+        nodesElement.querySelector(`[data-id="${node.id}"]`));
+      if(deck?.documentView){event.preventDefault();deck.documentView.step(event.key==='PageDown'?1:-1);return;}
+    }
     if(target.closest('.video-controls,.office-tabs,.pdf-controls'))return;
+    if(target.closest('.powerpoint-controls')&&!(event.metaKey||event.ctrlKey))return;
     if(target.closest('.style-tool,.style-panel') && (event.key==='Enter'||event.code==='Space'))return;
     if(event.key==='Enter'&&selection.size===1){
       const node=selected()[0];

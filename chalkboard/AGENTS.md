@@ -11,7 +11,7 @@ The browser and your commands edit the same board. Use the CLI from a shell tool
 - A **workspace** is the directory containing `.chalkboard/`. A **board** shows only what you choose to add.
 - A **node** is one item on a board. Each node has its own ID, position and size. Two nodes can show the same source file in different places. Move, crop or remove one and the file and the other node stay intact.
 - **Board content** includes notes, shapes, arrows and graph settings. A graph can store its own rows or read a CSV from the workspace.
-- **Source edits** change the file on disk. Saving an eligible Markdown file is a separate, version-checked operation. Board undo cannot reverse it. Word and Excel previews are read-only.
+- **Source edits** change the file on disk. Saving an eligible Markdown file is a separate, version-checked operation. Board undo cannot reverse it. Word, Excel and PowerPoint previews are read-only.
 
 ## Find a board or create one
 
@@ -89,7 +89,7 @@ A node’s `(x, y)` is its **top-left corner**. X increases to the right and Y i
 - For example, place two 10 × 8 nodes at `(-11, -4)` and `(1, -4)`. This centers the pair with a 2-unit gap.
 - To place a neighbor to the right, use `x + width + gap` and keep the same `y`.
 - For expanded images and videos, use `nodes update` with just `width` or `height` to scale proportionally. If you supply both, preserve the current aspect ratio. Other nodes resize their windows independently.
-- Check `collapsed` and `expandable` before expanding a source. Folders and unsupported files start collapsed. Images, MP4/M4V/MOV/WebM videos, supported text, code, CSV, PDF, Word and Excel files have previews.
+- Check `collapsed` and `expandable` before expanding a source. Folders and unsupported files start collapsed. Images, MP4/M4V/MOV/WebM videos, supported text, code, CSV, PDF, Word, Excel and PowerPoint files have previews.
 
 Collapse creates a 10 × 2 source card. Expand restores saved dimensions around its current center. Shrinking an expanded source below one unit on either axis triggers collapse, except when reframing a crop.
 
@@ -213,6 +213,7 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `graph` | Complete [graph settings](#graph-nodes) on graph nodes |
 | `pdf_view` | PDF-only `page` (default) or `scroll`. Other values return `INVALID_NODE`. |
 | `page` | PDF-only integer from 1 to 2147483647, default 1. Invalid values return `INVALID_NODE`. |
+| `slide` | PowerPoint-only integer from 1 to 2147483647, default 1. Invalid values return `INVALID_NODE`. |
 | `crop` | Image-only object with normalized `x`, `y`, `width`, `height`, entirely inside the image |
 
 Text nodes start with transparent fill and border. Fixed boxes wrap and shrink text to fit without changing `font_size`. A canvas click with the text tool sets `auto_size` to true. Dragging out a box or changing its width or height sets it to false. To retain automatic sizing when submitting measured dimensions, include `"auto_size":true` in the same `update`. Commands that only change text do not measure or resize it.
@@ -359,10 +360,25 @@ curl --fail-with-body "$CHALKBOARD_URL/api/command?board=research" \
 | Text | First 1 MiB as UTF-8 |
 | PNG, JPEG, GIF, WebP, BMP | Up to 32 MiB per file |
 | PDF (`.pdf`) | Original `application/pdf` bytes up to 64 MiB, otherwise `SOURCE_TOO_LARGE` |
+| PowerPoint (`.pptx`) | One read-only slide as JSON with its displayed `slide`, total `count`, dimensions in points, background, positioned `elements` and embedded `images`. |
 | Word (`.docx`) | Read-only JSON blocks |
 | Excel (`.xlsx`) | Sheet names and one visible worksheet, up to 200 rows and 40 columns. Cells show saved results or formula text. Append `&sheet=0` for the first sheet or use another zero-based index. |
 
 Office previews accept files up to 32 MiB with XML parts up to 4 MiB each. Check `truncated` for partial results.
+
+### PowerPoint nodes
+
+Adding a `.pptx` creates a `powerpoint` node measuring 24 × 15 world units. Each node remembers its one-based `slide` independently. Use `slide` on add or update to change the board view. Slide changes support undo and redo and leave the presentation untouched. SVG snapshots show the filename and requested slide number.
+
+```sh
+chalkboard command --board research --json '{"op":"add","node":{"file":"briefing.pptx","slide":2}}'
+chalkboard snapshot --board research --json
+chalkboard nodes update --board research --id NODE_ID --changes '{"slide":3}' --json
+```
+
+Use the ID from the add result in place of `NODE_ID`. To inspect the deck without changing the board, read `/api/source` for the saved slide or `/api/file-preview` for slide 1. Append `&slide=2` to either request to choose a slide. An invalid number returns `INVALID_SLIDE`. Requests past the end show the final slide and preserve the saved number.
+
+Previews approximate text, shapes, tables and embedded PNG, JPEG and GIF images. Charts, animations and linked media are omitted. Encrypted or damaged decks can return `OFFICE_PREVIEW_UNAVAILABLE`. Older `.ppt` files remain collapsed cards.
 
 ### PDF nodes
 

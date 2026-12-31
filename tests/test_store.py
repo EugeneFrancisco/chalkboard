@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from chalkboard.snapshot import render_svg
 from chalkboard.store import ChalkboardError, Store, TEXT_SUFFIXES
 
 
@@ -128,6 +129,48 @@ class StoreTests(unittest.TestCase):
             {'nodes': [{**note, 'collapsed': True}]},
         ]:
             self.assert_unchanged_after_error({**paste, **invalid})
+
+    def test_powerpoint_slide_is_independent_read_only_board_state(self):
+        source = self.root / 'deck.PPTX'
+        source.write_bytes(b'original')
+        first = self.command({'op': 'add', 'node': {'file': source.name}})['nodes'][0]
+        self.assertEqual((first['type'], first['width'], first['height'], first['slide']), ('powerpoint', 24, 15, 1))
+        self.assertTrue(first['expandable'] and not first['collapsed'])
+        second = self.command({'op': 'add', 'node': {'file': source.name, 'slide': 3}})['nodes'][1]
+        self.assertEqual(first['source'], second['source'])
+        update = {'op': 'update', 'id': first['id']}
+        for slide in (True, 0, -1, 2.5, '1', 2**31):
+            self.assert_unchanged_after_error({**update, 'changes': {'slide': slide}})
+        for changes in ({'page': 2}, {'pdf_view': 'scroll'}, {'text': 'Edit slide'}):
+            self.assert_unchanged_after_error({**update, 'changes': changes})
+        self.assert_unchanged_after_error({'op': 'add', 'node': {'type': 'text', 'slide': 1}})
+        changed = self.command({**update, 'changes': {'slide': 2, 'width': 17}})
+        self.assertIn('deck.PPTX · slide 2', render_svg(changed))
+        self.assertEqual(self.command({'op': 'undo'})['nodes'], [first, second])
+        self.command({'op': 'redo'})
+        self.command({'op': 'collapse', 'ids': [first['id']]})
+        self.command({'op': 'expand', 'ids': [first['id']]})
+        restored, other = Store(self.root).get_board('demo')['nodes']
+        self.assertEqual((restored['slide'], restored['width']), (2, 17))
+        self.assertEqual(other, second)
+        self.command({'op': 'remove', 'ids': [first['id'], second['id']]})
+        self.assertEqual(source.read_bytes(), b'original')
+
+    def test_old_powerpoint_card_gains_preview_including_history(self):
+        path = self.root / 'slides.pptx'
+        path.touch()
+        with patch('chalkboard.store.OFFICE_SUFFIXES', {}):
+            old = self.command({'op': 'add', 'node': {'file': path.name, 'x': 2}})
+        card = old['nodes'][0]
+        self.assertFalse(card['expandable'])
+        board = Store(self.root).get_board('demo')
+        self.assertEqual(board['revision'], old['revision'])
+        self.assertEqual(board['nodes'], [dict(card, type='powerpoint', expandable=True, slide=1)])
+        expanded = self.command({'op': 'expand', 'ids': [card['id']]})['nodes'][0]
+        self.assertFalse(expanded['collapsed'])
+        self.assertEqual(self.center(card), self.center(expanded))
+        self.assertEqual(self.command({'op': 'undo'})['nodes'], board['nodes'])
+        self.assertEqual(self.command({'op': 'redo'})['nodes'], [expanded])
 
     def test_pdf_pages_are_independent_board_state(self):
         source = self.root / 'report.PDF'

@@ -12,6 +12,10 @@ A future adapter contract should report rendering, editing, expansion, resize, a
 
 A PDF node starts with one read-only page fitted to the window width. The default 18 × 27 window fits a full portrait A4 or US Letter page and the header without scrolling. A single page is vertically centered when there is room. Right-click to switch between page view and continuous scroll view. The fixed header tracks the visible page and provides previous, next and direct page navigation. Double-click the current number to select it, enter a page and press Enter. Explicit jumps and view changes are undoable board edits, independent across instances. Scrolling stays local to avoid recording each passing page in board history. Switching views carries the visible page across. Resizing, collapsing and removing a node leave the source unchanged.
 
+## PowerPoint presentations
+
+A `.pptx` node starts at slide 1 in a 24 × 15 window. The whole slide fits below the fixed header and stays centered as either edge moves. The header arrows and number field work like PDF navigation. Page Up and Page Down step through a single selected deck. The first and last slides disable backward and forward navigation respectively. Board history, copies and collapse preserve each instance's slide. If a deck gets shorter, the viewer shows its last slide while keeping the requested number for later.
+
 ## Word documents
 
 The read-only `.docx` preview renders body paragraphs, common heading styles, basic run formatting, and tables inside a scrollable node.

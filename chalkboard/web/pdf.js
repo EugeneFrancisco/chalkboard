@@ -6,43 +6,17 @@
     preview.className = 'file-preview pdf-preview';
     preview.textContent = 'Loading PDF…';
     content.append(preview);
-    const controls = document.createElement('div');
-    controls.className = 'pdf-controls';
-    controls.hidden = true;
-    controls.innerHTML = `
-      <button type="button" aria-label="Previous page">‹</button>
-      <input type="number" min="1" aria-label="PDF page">
-      <span></span>
-      <button type="button" aria-label="Next page">›</button>`;
-    header.append(controls);
-    const [previous, input, total, next] = controls.children;
     const controller = new AbortController();
     let loading, requested, current, count, mode, doc;
 
-    function navigate(value) {
-      if (!Number.isInteger(value) || value < 1 || value > count) return;
+    const pager = ChalkboardPager(header, 'pdf', value => {
       if (value !== requested) changePage(value);
       else if (mode === 'scroll') jump(value);
-    }
-    previous.onclick = () => navigate(current - 1);
-    next.onclick = () => navigate(current + 1);
-    input.ondblclick = event => {
-      event.stopPropagation();
-      input.focus();
-      input.select();
-    };
-    input.onkeydown = event => {
-      if (event.key === 'Enter') input.blur();
-      if (event.key === 'Escape') { input.value = current; input.blur(); }
-    };
-    input.onchange = () => navigate(input.valueAsNumber);
-    input.onblur = () => { input.value = current; };
+    });
 
     function indicate(number) {
       current = number;
-      previous.disabled = number === 1;
-      next.disabled = number === count;
-      if (document.activeElement !== input) input.value = number;
+      pager.indicate(number, count);
     }
 
     async function open() {
@@ -58,9 +32,6 @@
       loading = pdf.getDocument({data, isEvalSupported:false});
       const doc = await loading.promise;
       count = doc.numPages;
-      input.max = count;
-      total.textContent = '/ ' + count;
-      controls.hidden = false;
       return doc;
     }
 

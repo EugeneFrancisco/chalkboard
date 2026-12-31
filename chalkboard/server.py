@@ -270,7 +270,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 # Seeking or closing a player cancels the previous request.
                 self.close_connection = True
 
-    def send_preview(self, source, info, query):
+    def send_preview(self, source, info, query, slide=1):
         if not info['exists']:
             raise ChalkboardError('SOURCE_MISSING', 'The source file cannot be found.', 404)
         if info['kind'] == 'video':
@@ -296,12 +296,17 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     pass
             self.respond(text, content_type='text/plain; charset=utf-8', headers=headers)
         elif info['kind'] in OFFICE_SUFFIXES.values():
-            data = complete_preview(source, info['size'], MAX_PACKAGE_BYTES, 'Office previews are limited to 32 MB.')
-            sheet = query.get('sheet', ['0'])[0]
+            if info['kind'] == 'powerpoint':
+                value = query.get('slide', [str(slide)])[0]
+                if not re.fullmatch(r'[0-9]{1,10}', value) or not 1 <= int(value) <= 2**31 - 1:
+                    raise ChalkboardError('INVALID_SLIDE', 'Choose a positive slide number.', 400)
+                slide = int(value)
+            sheet = query.get('sheet', ['0'])[0] if info['kind'] == 'excel' else '0'
             if not (sheet.isascii() and sheet.isdecimal() and len(sheet) <= 6):
                 raise ChalkboardError('INVALID_SHEET', 'Choose a worksheet from the workbook.', 400)
+            data = complete_preview(source, info['size'], MAX_PACKAGE_BYTES, 'Office previews are limited to 32 MB.')
             try:
-                self.respond(read_preview(data, info['kind'], int(sheet)))
+                self.respond(read_preview(data, info['kind'], int(sheet), slide=slide))
             except OfficePreviewError as exc:
                 raise ChalkboardError('OFFICE_PREVIEW_UNAVAILABLE', str(exc), 422) from exc
         else:
@@ -326,7 +331,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 if not asset.is_file():
                     raise ChalkboardError('NOT_FOUND', 'Unknown asset.', 404)
                 self.respond(asset.read_bytes(), content_type={'.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.woff2':'font/woff2'}[asset.suffix])
-            elif path in ('/', '/markdown.js', '/office.js', '/pdf.js', '/app.js', '/design.js', '/graphs.js', '/arrows.js', '/toolbar.js', '/style.css'):
+            elif path in ('/', '/markdown.js', '/office.js', '/pager.js', '/powerpoint.js', '/pdf.js',
+                          '/app.js', '/design.js', '/graphs.js', '/arrows.js', '/toolbar.js', '/style.css', '/pages.css'):
                 asset = WEB / ('index.html' if path == '/' else path[1:])
                 types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'}
                 self.respond(asset.read_bytes(), content_type=types[asset.suffix] + '; charset=utf-8')
@@ -349,7 +355,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             elif path == '/api/source':
                 node = self.node(query)
                 info = source_info(node)
-                self.send_preview(Path(info['path']), info, query)
+                self.send_preview(Path(info['path']), info, query, node.get('slide', 1))
             elif path == '/api/file-preview':
                 # A pending node needs source content before its add command has
                 # committed. Limit this path-based preview to the visible workspace.

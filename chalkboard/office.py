@@ -1,4 +1,4 @@
-"""Read-only previews of the main Word body and visible Excel worksheets."""
+"""Read-only previews of Word, Excel and PowerPoint files."""
 from __future__ import annotations
 
 from io import BytesIO
@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 import zlib
 
-OFFICE_SUFFIXES = {'.docx': 'word', '.xlsx': 'excel'}
+OFFICE_SUFFIXES = {'.docx': 'word', '.xlsx': 'excel', '.pptx': 'powerpoint'}
 MAX_PACKAGE_BYTES = 32 * 1024 * 1024
 MAX_PART_BYTES = 4 * 1024 * 1024
 MAX_WORD_BLOCKS = 400
@@ -23,15 +23,18 @@ class OfficePreviewError(ValueError):
     pass
 
 
-def read_preview(data, kind, sheet=0):
+def read_preview(data, kind, sheet=0, *, slide=1):
     try:
         with ZipFile(BytesIO(data)) as package:
+            if kind == 'powerpoint':
+                from .powerpoint import read_slide
+                return read_slide(package, slide)
             return _word(package) if kind == 'word' else _excel(package, sheet)
     except (BadZipFile, KeyError, ET.ParseError, UnicodeError, RuntimeError, EOFError, zlib.error) as exc:
         raise OfficePreviewError('This Office file could not be previewed. It may be damaged or encrypted.') from exc
 
 
-def _xml(package, part):
+def read_xml(package, part):
     with package.open(part) as stream:
         data = stream.read(MAX_PART_BYTES + 1)
     if len(data) > MAX_PART_BYTES:
@@ -46,7 +49,7 @@ def _xml(package, part):
 
 
 def _word(package):
-    document, ns = _xml(package, 'word/document.xml')
+    document, ns = read_xml(package, 'word/document.xml')
     body = document.find(ns + 'body')
     if body is None:
         raise OfficePreviewError('This Word file has no document body.')
@@ -102,8 +105,8 @@ def _word(package):
 
 
 def _excel(package, index):
-    workbook, ns = _xml(package, 'xl/workbook.xml')
-    relationships, _ = _xml(package, 'xl/_rels/workbook.xml.rels')
+    workbook, ns = read_xml(package, 'xl/workbook.xml')
+    relationships, _ = read_xml(package, 'xl/_rels/workbook.xml.rels')
     targets = {}
     for rel in relationships:
         target = rel.get('Target', '')
@@ -124,10 +127,10 @@ def _excel(package, index):
     if not 0 <= index < len(sheets):
         raise OfficePreviewError('This worksheet is unavailable.')
 
-    worksheet, ws = _xml(package, sheets[index][1])
+    worksheet, ws = read_xml(package, sheets[index][1])
     shared = []
     if 'xl/sharedStrings.xml' in package.namelist():
-        strings, ss = _xml(package, 'xl/sharedStrings.xml')
+        strings, ss = read_xml(package, 'xl/sharedStrings.xml')
         shared = [_spreadsheet_text(item, ss) for item in strings.findall(ss + 'si')]
 
     cells = {}

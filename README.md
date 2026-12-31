@@ -127,6 +127,8 @@ The prototype includes named boards, transactional layout persistence, text/shap
 
 PDFs open as read-only nodes. Right-click a PDF and choose **View PDF in scroll view** for continuous scrolling or **View PDF in page view** for one page at a time. Use the arrows or double-click the current page number, type a destination and press Enter. Each node remembers its view and last explicit page choice across sessions, including when several nodes reference the same PDF. The viewer supports files up to 64 MiB without a password.
 
+PowerPoint `.pptx` files open as read-only slide decks. Click the header arrows or select the node and press Page Up or Page Down. To jump to a slide, double-click the slide number, type a number and press Enter. Each node remembers its slide independently. The preview supports decks up to 32 MiB and approximates common layouts, shapes, text, tables and embedded images. Charts and animations are omitted.
+
 Word `.docx` and Excel `.xlsx` files open as read-only nodes. Word shows the document body, and Excel shows a grid with tabs for visible worksheets. Add either format through the file picker or CLI. For an existing collapsed Office card, right-click and choose **Expand node**.
 
 Use **Add graph** to plot a table, workspace CSV or function. Double-click a graph to edit it. Double-click a workspace Markdown preview to edit its source. Click outside or press Escape to save and return to reading. Cmd/Ctrl-S saves while editing. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. See the client guide for [previews](chalkboard/AGENTS.md#open-a-viewer-for-the-user) and [snapshots](chalkboard/AGENTS.md#export-a-snapshot).

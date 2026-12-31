@@ -44,7 +44,12 @@ async function browse(path = "") {
 select("#up").onclick = () => browse(folder.parent);
 select("#reload").onclick = () => browse(folder?.path);
 select("#close").onclick = () => dialog.close();
-dialog.onclose = () => select("#preview").replaceChildren();
+let deck;
+dialog.onclose = () => {
+    deck?.destroy();
+    deck = null;
+    select("#preview").replaceChildren();
+};
 
 async function preview(item) {
     const content = document.createElement("div");
@@ -53,6 +58,14 @@ async function preview(item) {
     dialog.showModal();
     const query = new URLSearchParams({board: active, path: item.path});
     const url = "/api/file-preview?" + query;
+    if (item.kind === "powerpoint") {
+        const header = document.createElement("div");
+        content.className = "deck";
+        content.append(header);
+        deck = ChalkboardPowerPoint.mount(content, header, url, number => deck.show(number));
+        deck.show(1);
+        return;
+    }
     if (/\.(xlsx|docx)$/i.test(item.name)) {
         const kind = /\.xlsx$/i.test(item.name) ? "excel" : "word";
         ChalkboardOffice.mount(content, document.createElement("div"), kind, {

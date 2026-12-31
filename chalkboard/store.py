@@ -50,11 +50,12 @@ MIN_DIMENSION = 0.01
 MAX_DIMENSION = 100000
 COLLAPSED_WIDTH = 10
 COLLAPSED_HEIGHT = 2
+POWERPOINT_SIZE = {"width": 24, "height": 15}
 TEXT_FLAGS = {"bold", "italic", "underline", "strikethrough"}
 ARROW_STYLE = {"head", "heads", "double_headed", "snake"}
 ARROW_FIELDS = ARROW_STYLE | {"start", "end", "bends"}
 NODE_CHANGES = TEXT_FLAGS | ARROW_FIELDS | {
-    "pdf_view", "page", "graph", "x", "y", "width", "height", "text", "shape",
+    "pdf_view", "page", "slide", "graph", "x", "y", "width", "height", "text", "shape",
     "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color",
     "border_color", "border_style", "rounded", "horizontal_align", "vertical_align", "auto_size",
 }
@@ -80,7 +81,7 @@ def preview_kind(path):
 
 def _source_type(path, folder):
     preview = "folder" if folder else preview_kind(path)
-    node_type = preview if preview in ("folder", "image", "video", "pdf") else "file"
+    node_type = preview if preview in ("folder", "image", "video", "pdf", "powerpoint") else "file"
     return node_type, preview not in ("file", "folder")
 
 
@@ -92,6 +93,8 @@ def _refresh_source_type(node):
         if kind == "pdf":
             node.setdefault("page", 1)
             node.setdefault("pdf_view", "page")
+    if node["type"] == "powerpoint":
+        node.setdefault("slide", 1)
     return expandable
 
 
@@ -743,7 +746,7 @@ class Store:
         else:
             kind = spec.get("type", "text")
             if kind not in ("text", "shape", "graph", "arrow"):
-                _error("INVALID_NODE", "File, image, PDF, video, and folder nodes require a file path.")
+                _error("INVALID_NODE", "File, image, PDF, PowerPoint, video, and folder nodes require a file path.")
             expandable = False
         spec.pop("type", None)
         node = {"id": node_id, "type": kind, "x": 0, "y": 0,
@@ -763,6 +766,8 @@ class Store:
             node["vertical_align"] = "top" if kind == "text" else "middle"
         if kind == "pdf":
             node.update(width=18, height=27, page=1, pdf_view="page")
+        if kind == "powerpoint":
+            node.update(POWERPOINT_SIZE, slide=1)
         if kind == "graph":
             if "graph" not in spec:
                 _error("INVALID_GRAPH", "Supply a graph recipe.")
@@ -784,6 +789,8 @@ class Store:
 
     def _update(self, node, changes, creating=False):
         _fields(changes, NODE_CHANGES, "changes")
+        if "slide" in changes and node["type"] == "file":
+            _refresh_source_type(node)
         if node["type"] == "arrow":
             changes = deepcopy(changes)
             _update_arrow(node, changes, creating)
@@ -802,6 +809,9 @@ class Store:
             elif key == "page":
                 if node["type"] != "pdf" or type(value) is not int or not 1 <= value <= 2**31 - 1:
                     _error("INVALID_NODE", "PDF page must be an integer from 1 to 2147483647.")
+            elif key == "slide":
+                if node["type"] != "powerpoint" or type(value) is not int or not 1 <= value <= 2**31 - 1:
+                    _error("INVALID_NODE", "PowerPoint slide must be an integer from 1 to 2147483647.")
             elif key == "graph":
                 if node["type"] != "graph":
                     _error("INVALID_GRAPH", "Only graph nodes accept a graph recipe.")
@@ -893,7 +903,8 @@ class Store:
 
     @staticmethod
     def _expand(node):
-        saved = node.get("expanded", {"width": 12, "height": 8})
+        default = POWERPOINT_SIZE if node["type"] == "powerpoint" else {"width": 12, "height": 8}
+        saved = node.get("expanded", default)
         center_x = node["x"] + node["width"] / 2
         center_y = node["y"] + node["height"] / 2
         width, height = max(1, saved["width"]), max(1, saved["height"])

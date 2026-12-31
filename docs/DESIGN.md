@@ -48,7 +48,7 @@ There is one `.chalkboard/` directory per initialized directory, potentially con
 | --- | --- |
 | Board | Infinite canvas, selection, grouping, transforms, board undo/redo, persistence |
 | Files | Picker, drag and drop, source references, external changes and missing-file handling |
-| Document nodes | Read-only PDF pages, Word rendering and basic text/font edits; Excel rendering, sheet tabs, and basic editing |
+| Document nodes | Read-only PDF pages and PowerPoint slides, Word rendering and basic text/font edits; Excel rendering, sheet tabs, and basic editing |
 | Media and organization | Images with presentation-only crops; folders with floating contents windows |
 | Board-owned content | Text and square, circle, and diamond shapes with editable text |
 | Unknown file types | Collapsed filename/icon nodes with no expand action |

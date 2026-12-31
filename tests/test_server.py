@@ -146,6 +146,37 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(body['error']['code'], 'IO_ERROR')
 
+    def test_powerpoint_preview_reads_one_slide_without_changing_the_board(self):
+        original = (Path(__file__).parent / 'fixtures' / 'presentations' / 'bell-curve.pptx').read_bytes()
+        path = self.root / 'deck.PPTX'
+        path.write_bytes(original)
+        board = self.store.command('demo', {'op': 'add', 'node': {'file': path.name, 'slide': 2}})
+        route = '/api/source?id=' + board['nodes'][0]['id']
+        pending = '/api/file-preview?path=' + path.name
+        self.assertEqual(self.request(path='/api/files')[2]['entries'][0]['kind'], 'powerpoint')
+        self.assertEqual(self.request()[2]['nodes'][0]['source']['kind'], 'powerpoint')
+        for url in [route, pending]:
+            self.assertEqual(self.request(path=url, authenticated=False)[0], 401)
+            status, _, data = self.request(path=url + '&slide=99')
+            self.assertEqual((status, data['kind'], data['count'], data['slide']), (200, 'powerpoint', 3, 3))
+            self.assertIn('99.7%', json.dumps(data['elements']))
+            self.assertEqual(data['images'], [])
+            self.assertEqual(self.request(path=url + '&slide=0')[2]['error']['code'], 'INVALID_SLIDE')
+        title = self.request(path=pending)[2]
+        self.assertEqual((title['slide'], title['width'], title['height']), (1, 720, 540))
+        self.assertIn('The bell curve', json.dumps(title['elements']))
+        self.assertNotIn('99.7%', json.dumps(title['elements']))
+        chart = self.request(path=route)[2]
+        self.assertEqual(chart['slide'], 2)
+        self.assertTrue(chart['images'][0].startswith('data:image/png;base64,'))
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(self.store.get_board('demo'), board)
+        path.write_bytes(b'broken presentation')
+        self.assertEqual(self.request(path=route)[2]['error']['code'], 'OFFICE_PREVIEW_UNAVAILABLE')
+        with path.open('r+b') as stream:
+            stream.truncate(32 * 1024 * 1024 + 1)
+        self.assertEqual(self.request(path=route)[0], 413)
+
     def test_office_previews_use_authenticated_source_routes_without_writes(self):
         fixtures = Path(__file__).resolve().parent / 'fixtures' / 'demo' / 'sample-files'
         originals = {name: (fixtures / name).read_bytes() for name in ('sample.docx', 'sample.xlsx')}
