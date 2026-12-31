@@ -10,7 +10,7 @@ The browser and your commands edit the same board. Use the CLI from a shell tool
 
 - A **workspace** is the directory containing `.chalkboard/`. A **board** shows only what you choose to add.
 - A **node** is one item on a board. Each node has its own ID, position and size. Two nodes can show the same source file in different places. Move, crop or remove one and the file and the other node stay intact.
-- **Board content** includes notes, shapes and graph settings. A graph can store its own rows or read a CSV from the workspace.
+- **Board content** includes notes, shapes, arrows and graph settings. A graph can store its own rows or read a CSV from the workspace.
 - **Source edits** change the file on disk. Saving an eligible Markdown file is a separate, version-checked operation. Board undo cannot reverse it. Word and Excel previews are read-only.
 
 ## Find a board or create one
@@ -104,7 +104,7 @@ chalkboard nodes expand --board research --id NODE_ID --json
 
 Use `nodes add` with one of `--file PATH`, `--text TEXT` or `--shape SHAPE [--label TEXT]`. Optional flags include `--x`, `--y`, `--width`, `--height`, `--font-size` and `--color`.
 
-A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Chalkboard resolves symlinks when adding a source. Targets inside the workspace follow it when the entire directory moves, even if added by absolute path. External targets keep absolute paths. Returned `source.path` is always absolute. A replacement symlink at the saved target appears missing. Moving an individual file requires a new reference. For a graph, use [a JSON command](#graph-nodes).
+A file node references an existing file or directory on the server. Relative paths resolve against the workspace. Chalkboard resolves symlinks when adding a source. Targets inside the workspace follow it when the entire directory moves, even if added by absolute path. External targets keep absolute paths. Returned `source.path` is always absolute. A replacement symlink at the saved target appears missing. Moving an individual file requires a new reference. Use JSON commands for [arrows](#arrow-nodes) and [graphs](#graph-nodes).
 
 To browse a nested folder, pass a directory entry’s `path` back to [`GET /api/files`](#http-clients). Browsing leaves the board unchanged. To place a folder on the board, use its path with `--file`. For example, this adds the current workspace directory as a folder card.
 
@@ -187,11 +187,11 @@ print(json.dumps({"op":"paste", "nodes":board["nodes"][-2:], "x":24, "y":12}))' 
   chalkboard command --board research --json -
 ```
 
-Paste ignores old node IDs. Optionally supply `ids` with one unused new node ID per entry in order. Duplicate IDs fail with `NODE_EXISTS`. Copied group members form independent groups, and a lone member loses its group. Source nodes keep the same file references, including missing files. Keep the snapshot's `source.id` and `source.path` together or the command fails with `INVALID_SOURCE`. Board-owned text, shapes and graph settings can be edited independently. The viewer's selection and clipboard stay local to its tab.
+Paste generates fresh IDs. Arrows bind to the copies of any included targets. Other tips become free at their translated positions. Optionally supply `ids` with one unused new node ID per entry in order. Duplicate IDs fail with `NODE_EXISTS`. Copied group members form independent groups, and a lone member loses its group. Source nodes keep the same file references, including missing files. Keep the snapshot's `source.id` and `source.path` together or the command fails with `INVALID_SOURCE`. Board-owned text, shapes, arrows and graph settings can be edited independently. The viewer's selection and clipboard stay local to its tab.
 
 ### Node fields
 
-Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and the update fields below. Use `text`, `shape` or `graph` for board content. Shapes accept `rectangle`, `ellipse`, or `diamond`. Source nodes require a path. IDs and source references are immutable. Omit `id` to generate one or supply `node_` followed by 32 lowercase hex digits, unique within the board. An explicit ID lets later commands in the same batch target the new node.
+Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and the update fields below. Use `text`, `shape`, `arrow` or `graph` for board content. Shapes accept `rectangle`, `ellipse`, or `diamond`. Source nodes require a path. IDs and source references are immutable. Omit `id` to generate one or supply `node_` followed by 32 lowercase hex digits, unique within the board. An explicit ID lets later commands in the same batch target the new node.
 
 | Update fields | Values and meaning |
 | --- | --- |
@@ -208,6 +208,7 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `stroke_width` | Number from 0 to 20 |
 | `horizontal_align` | `left`, `center`, `right` on text or shape nodes |
 | `vertical_align` | `top`, `middle`, `bottom` on text or shape nodes |
+| `start`, `end`, `heads`, `head`, `snake`, `bends` | [Arrow settings](#arrow-nodes) |
 | `graph` | Complete [graph settings](#graph-nodes) on graph nodes |
 | `pdf_view` | PDF-only `page` (default) or `scroll`. Other values return `INVALID_NODE`. |
 | `page` | PDF-only integer from 1 to 2147483647, default 1. Invalid values return `INVALID_NODE`. |
@@ -221,6 +222,35 @@ chalkboard snapshot --board research --json
 ```
 
 Crop origins range from 0 to 1, and crop dimensions from 0.001 to 1. Use `{"x":0,"y":0,"width":1,"height":1}` to reset the crop. Cropping preserves source bytes. A crop change may include both node dimensions to reframe the cropped region. Boards support up to 10,000 nodes.
+
+## Arrow nodes
+
+Create an arrow with `start` and `end` in world units. Use the same `add` and `update` objects in `chalkboard command` and HTTP `/api/command`. This example draws a straight arrow with a rounded solid head on the left.
+
+```sh
+chalkboard command --board research --json '{"op":"add","node":{"type":"arrow","start":{"x":-4,"y":-5},"end":{"x":4,"y":-5},"heads":"start","head":"solid","snake":false}}'
+```
+
+The following batch adds a rectangle and connects its right edge to a free tip. Use fresh IDs if repeating the example.
+
+```sh
+chalkboard command --board research --json '{
+  "op":"batch","commands":[
+    {"op":"add","node":{"type":"shape","id":"node_11111111111111111111111111111111","x":-8,"y":-2,"width":6,"height":4}},
+    {"op":"add","node":{"type":"arrow","id":"node_22222222222222222222222222222222",
+      "start":{"lock":{"id":"node_11111111111111111111111111111111","side":"right","offset":0.5}},
+      "end":{"x":6,"y":3},"snake":true,"heads":"both","head":"open"}}
+  ]}'
+chalkboard nodes update --board research --id node_22222222222222222222222222222222 --changes '{"bends":[6]}' --json
+chalkboard snapshot --board research --json
+```
+
+- Each endpoint is either a free `{"x":0,"y":0}` or a `lock` as above. Replace the entire endpoint to move, attach or release it. A lock needs the ID of an existing non-arrow node and a `side` of `left`, `right`, `top` or `bottom`. The `offset` runs from 0 to 1 down a vertical edge or right along a horizontal edge. It defaults to 0.5 and is fixed there on ellipses and diamonds. Rounded rectangle locks follow the corner arc. Removing a target releases its tips in place.
+- `heads` selects the tipped endpoints. Use `"start"` for the first point, `"end"` for the second (default), or `"both"`. Changing it preserves the endpoint coordinates, locks and bends. The viewer labels the smaller x coordinate as left, breaking ties by smaller y. Compare the resolved endpoints to choose the matching `start` or `end` after they cross. The older `double_headed` boolean still accepts `true` for both and `false` for end only. Read `heads` to distinguish the two single-ended directions. Omit `double_headed` when specifying `heads`.
+- `head` selects `"solid"` (default, rounded corners) or `"open"`. Use `snake: true` for rounded right-angle runs. The API defaults to a straight line. Optional `color` and `stroke_width` style the line. Invalid styles or targets return `INVALID_NODE`. Invalid coordinates or offsets return `INVALID_GEOMETRY`.
+- Board snapshots expose `arrow_style` with `heads`, `head` and `snake` after arrow creation or a style change. Copy those three fields into an add command to repeat the board's last choice. Undo and redo restore it. Selecting an existing arrow in a viewer can override the next preview locally.
+- Inspect the resolved endpoint coordinates and `points`, the ordered [x, y] pairs from start through the corners to end. Bounds are derived. Omit bounds on creation. Subsequent bounds transforms move or scale free tips, while locked tips follow their targets. Arrows accept transform dimensions from 0.01 to 2,000,000. Send bounds changes separately from endpoints and bends.
+- For a snake, set `bends` to one signed world-unit offset per interior segment, measured from the start. Use x for a vertical segment and y for a horizontal one, alternating in path order. Above, the vertical segment moves from x = 2 to x = 4. A three-segment snake can take one offset, a five-segment snake can take three. Supply up to 31 offsets. Manual bends can run over attached nodes. The router inserts short turns where needed to keep the tips facing their locked sides. Read `points` for the result. A bend count incompatible with the endpoint axes falls back to automatic routing. Use `[]` to reset. Replacing an endpoint or setting `snake` resets bends unless supplied together.
 
 ## Graph nodes
 

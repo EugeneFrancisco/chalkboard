@@ -29,6 +29,50 @@
     border_style: node => node.border_style || 'solid',
     rounded: node => !!node.rounded
   };
+  // Keep endpoint identity (including its lock) independent of screen order.
+  function arrowSides({start,end}) {
+    const startLeft = start.x===end.x ? start.y<=end.y : start.x<end.x;
+    return startLeft ? {left:'start',right:'end'} : {left:'end',right:'start'};
+  }
+  function displayedArrowStyle(node) {
+    const style=Arrows.style(node);
+    if(style.heads!=='both')style.heads=style.heads===arrowSides(node).left?'left':'right';
+    return style;
+  }
+  function setArrowSide(side) {
+    const commands=board.selected().filter(n=>n.type==='arrow').map(node=>({
+      op:'update',id:node.id,changes:{heads:side==='both'?'both':arrowSides(node)[side]}
+    }));
+    if(commands.length)board.command({op:'batch',commands});
+  }
+  function arrowIcon({heads='right',head,snake}) {
+    const tip=head==='open'?'fill="none" d="M24 -4 29 0 24 4"':'fill="currentColor" d="M23 -3.5 29 0 23 3.5Z"';
+    return `<svg viewBox="0 0 32 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+      <path d="${snake?'M3 19H12Q16 19 16 15V9Q16 5 20 5H28':'M3 12H28'}"/>
+      ${heads!=='left'?`<path transform="translate(0 ${snake?5:12})" ${tip}/>`:''}
+      ${heads!=='right'?`<path transform="translate(32 ${snake?19:12}) rotate(180)" ${tip}/>`:''}
+    </svg>`;
+  }
+  function arrowOption(button) {
+    const key=button.parentElement.dataset.field,value=button.dataset.value;
+    return {[key]:key==='snake'?value==='true':value};
+  }
+  function refreshArrows(items) {
+    const trigger=$('arrow-style-button');
+    trigger.hidden=!items.length;
+    if(!items.length){
+      if(styleTrigger===trigger)closeStyles();
+      return;
+    }
+    const styles=items.map(displayedArrowStyle);
+    trigger.innerHTML=arrowIcon(styles[0]);
+    const fields=['heads','snake','head'];
+    trigger.classList.toggle('is-mixed',styles.some(n=>fields.some(k=>n[k]!==styles[0][k])));
+    for(const button of $('arrow-style').querySelectorAll('[data-value]')){
+      const field=button.parentElement.dataset.field;
+      button.setAttribute('aria-pressed',String(styles.every(n=>String(n[field])===button.dataset.value)));
+    }
+  }
   function refreshStyles(items) {
     const first = items[0], font = $('font-color-button'), shape = $('shape-style-button');
     font.style.setProperty('--tool-color',styleValues.font_color(first));
@@ -43,7 +87,7 @@
     Design.drawShape(svg,first,width,height,size);
     const borderless = first.stroke_width===0 || styleValues.border_color(first)==='transparent';
     shape.classList.toggle('empty-frame', borderless && styleValues.fill(first)==='transparent');
-    if (!stylePanel) return;
+    if (!stylePanel || stylePanel===$('arrow-style')) return;
     for (const group of stylePanel.querySelectorAll('[data-field]')) {
       const field = group.dataset.field;
       const targets = field==='rounded' ? items.filter(node=>node.shape==='rectangle') : items;
@@ -74,6 +118,14 @@
   }
   for (const button of document.querySelectorAll('.style-panel [data-value]')) {
     const field = button.parentElement.dataset.field;
+    if(button.closest('#arrow-style')){
+      const option=arrowOption(button);
+      button.innerHTML=option.head
+        ? `<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M11 5 22 12 11 19${option.head==='solid'?'Z':''}" fill="${option.head==='solid'?'currentColor':'none'}" stroke-width="${option.head==='solid'?3:2}" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+        : arrowIcon({...option,head:field==='snake'?'open':'solid'});
+      button.onclick=()=>option.heads ? setArrowSide(option.heads) : board.updateSelected(option);
+      continue;
+    }
     button.onclick = ()=>board.updateSelected({[field]:field==='rounded' ? button.dataset.value==='true' : button.dataset.value});
   }
   for (const button of document.querySelectorAll('[data-format]')) {
@@ -95,7 +147,8 @@
       stylePanel = $(trigger.getAttribute('aria-controls'));
       stylePanel.hidden = false;
       trigger.setAttribute('aria-expanded','true');
-      refreshStyles(board.formatTargets());
+      if(trigger===$('arrow-style-button'))refreshArrows(board.selected().filter(n=>n.type==='arrow'));
+      else refreshStyles(board.formatTargets());
       positionStyles();
       if (event.detail===0) stylePanel.querySelector('button').focus();
     };
@@ -119,7 +172,10 @@
     for(const id of ['fit','file-tool','more','collapse'])$(id).disabled=!!crop;
     for(const button of document.querySelectorAll('[data-add]'))button.disabled=!!crop;
     if(crop)drawCrop();
-    if (!texts.length) closeStyles();
+    refreshArrows(items.filter(n=>n.type==='arrow'));
+    if (!texts.length) {
+      if(styleTrigger!==$('arrow-style-button'))closeStyles();
+    }
     else {
       const first = texts[0];
       $('font-family').value = first.font_family || 'Helvetica';

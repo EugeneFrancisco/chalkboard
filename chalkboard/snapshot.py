@@ -5,6 +5,7 @@ import base64
 from html import escape as html_escape
 from pathlib import Path
 import re
+from . import arrows
 
 
 def escape(text):
@@ -31,6 +32,9 @@ def render_svg(board):
              f'<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="white"/>',
              f'<title>{escape(board["name"])} — revision {board["revision"]}</title>']
     for index, n in enumerate(nodes):
+        if n["type"] == "arrow":
+            parts.append(arrows.svg(n))
+            continue
         nx, ny, w, h = n['x'] * 24, n['y'] * 24, n['width'] * 24, n['height'] * 24
         color = escape(n.get('font_color', n.get('color', '#242424')))
         border = escape(n.get('border_color', n.get('color', '#242424') if n['type'] == 'shape' else 'transparent'))

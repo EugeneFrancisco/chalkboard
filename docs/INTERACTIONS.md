@@ -50,6 +50,12 @@ Expanded text file previews display their preferred font size while there is roo
 
 ## Placement and stacking
 
+Select the arrow tool (A), click the first endpoint and move the pointer to preview the arrow. Click again to place the second endpoint. A continuous drag also places both ends in one undo step. Escape cancels the preview. The first arrow defaults to a straight line with a solid head at the second endpoint. New arrows reuse the most recently chosen heads and routing. Selecting an arrow in this viewer picks up its style. Drawing or styling one saves the choice in board history.
+
+A solid blue dot indicates a nearby lock while drawing or moving an endpoint. Hold Alt/Option to drop a free endpoint near a border. Select the line to expose circular tip handles and the Arrow style menu. A filled handle indicates a lock. Drag a tip away to detach it. Dragging the line moves its free tips. A single arrow has no box resize handles.
+
+In snake mode, drag a square handle across its segment to shift the bend, including over a node the arrow is locked to. Dragging a sufficiently long end segment adds turns to keep the tip fixed. Changing the endpoints or choosing snake mode again resets the route. Escape cancels a drag.
+
 Clicking the text tool arms a crosshair; the next canvas click places an empty text node and enters editing. Clicking a shape tool arms a crosshair; dragging draws its bounds. Escape cancels the active placement tool. Toolbar clicks alone do not immediately insert nodes.
 
 A `Crop image` context action appears only for exactly one eligible expanded image; it opens the same crop tool as the top toolbar. Re-entering crop preserves the current image content scale and visible crop position, exposing the omitted source margins around it. Two-finger pan, pinch, and the zoom controls can bring offscreen margins into view while cropping. Applying a changed crop reframes the node to the selected source region without scaling the photo; cancel restores the unchanged presentation. Reframing and crop metadata save together as one undoable board operation, and source bytes remain unchanged.

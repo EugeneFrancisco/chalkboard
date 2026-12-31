@@ -14,6 +14,7 @@
   <script src="/vendor/plot.js" defer></script>
   <script src="/design.js" defer></script>
   <script src="/graphs.js" defer></script>
+  <script src="/arrows.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/toolbar.js" defer></script>
 </head>
@@ -34,9 +35,11 @@
     <button data-add="rectangle" title="Rectangle (R)" aria-label="Add rectangle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16"/></svg></button>
     <button data-add="ellipse" title="Ellipse (O)" aria-label="Add ellipse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="12" cy="12" rx="8" ry="8"/></svg></button>
     <button data-add="diamond" title="Diamond (D)" aria-label="Add diamond"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m12 3 9 9-9 9-9-9Z"/></svg></button>
+    <button data-add="arrow" title="Arrow (A)" aria-label="Add arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 20 20 4M9 4h11v11"/></svg></button>
     <span id="context-divider" class="divider" hidden></span>
     <button id="collapse" title="Collapse selected files" aria-label="Collapse selected files" hidden>⊟</button>
     <button id="more" title="Selection actions" aria-label="Selection actions" hidden>···</button>
+    <button id="arrow-style-button" class="style-tool" title="Arrow style" aria-label="Arrow style" aria-haspopup="dialog" aria-controls="arrow-style" aria-expanded="false" hidden><svg viewBox="0 0 32 24" aria-hidden="true"></svg></button>
     <div id="text-controls" class="toolbar-context" role="group" aria-label="Text formatting" hidden>
       <span class="divider"></span>
       <select id="font-family" aria-label="Font family"><option value="Helvetica">Helvetica</option><option value="Georgia, serif">Georgia</option><option value="monospace">Mono</option></select>
@@ -49,6 +52,21 @@
       <div class="toolbar-group" role="group" aria-label="Horizontal alignment"><button data-horizontal-align="left" title="Align left" aria-label="Align left" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5h16M4 10h10M4 15h16M4 20h10"/></svg></button><button data-horizontal-align="center" title="Align center" aria-label="Align center" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5h16M7 10h10M4 15h16M7 20h10"/></svg></button><button data-horizontal-align="right" title="Align right" aria-label="Align right" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5h16M10 10h10M4 15h16M10 20h10"/></svg></button></div><div class="toolbar-group" role="group" aria-label="Vertical alignment"><button data-vertical-align="top" title="Align top" aria-label="Align top" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4h16M8 10h8M8 14h8M8 18h8"/></svg></button><button data-vertical-align="middle" title="Align middle" aria-label="Align middle" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 12h16M8 5h8M8 8h8M8 16h8M8 19h8"/></svg></button><button data-vertical-align="bottom" title="Align bottom" aria-label="Align bottom" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 20h16M8 6h8M8 10h8M8 14h8"/></svg></button></div>
     </div>
     <div id="image-controls" class="toolbar-context" role="group" aria-label="Image tools" hidden><span class="divider"></span><button id="crop-image" title="Crop image" aria-label="Crop image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 3v14h14M3 7h14v14"/></svg></button><div id="crop-actions" class="toolbar-group" hidden><button id="reset-crop" title="Reset crop" aria-label="Reset crop">Reset</button><button id="cancel-crop" title="Cancel crop" aria-label="Cancel crop">Cancel</button><button id="apply-crop" class="primary" title="Apply crop" aria-label="Apply crop">Apply</button></div></div>
+  </div>
+  <div id="arrow-style" class="floating style-panel" role="dialog" aria-label="Arrow style" hidden>
+    <div class="style-options" role="group" aria-label="Direction" data-field="heads">
+      <button data-value="left" title="Left only" aria-label="Left only"></button>
+      <button data-value="both" title="Double-ended" aria-label="Double-ended"></button>
+      <button data-value="right" title="Right only" aria-label="Right only"></button>
+    </div>
+    <div class="style-options" role="group" aria-label="Arrowhead" data-field="head">
+      <button data-value="solid" title="Solid arrowhead" aria-label="Solid arrowhead"></button>
+      <button data-value="open" title="Open arrowhead" aria-label="Open arrowhead"></button>
+    </div>
+    <div class="style-options" role="group" aria-label="Path" data-field="snake">
+      <button data-value="false" title="Straight" aria-label="Straight"></button>
+      <button data-value="true" title="Snake mode" aria-label="Snake mode"></button>
+    </div>
   </div>
   <div id="text-style" class="floating style-panel" role="dialog" aria-label="Text style" hidden>
     <div class="palette" role="group" aria-label="Font color" data-field="font_color"></div>
