@@ -30,17 +30,17 @@
     rounded: node => !!node.rounded
   };
   function arrowIcon(options) {
-    const {double_headed,head,snake}=options;
+    const {heads,head,snake}=Arrows.style(options);
     const tip=head==='open'?'fill="none" d="M24 -4 29 0 24 4"':'fill="currentColor" d="M23 -3.5 29 0 23 3.5Z"';
     return `<svg viewBox="0 0 32 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
       <path d="${snake?'M3 19H12Q16 19 16 15V9Q16 5 20 5H28':'M3 12H28'}"/>
-      <path transform="translate(0 ${snake?5:12})" ${tip}/>
-      ${double_headed?`<path transform="translate(32 ${snake?19:12}) rotate(180)" ${tip}/>`:''}
+      ${heads!=='start'?`<path transform="translate(0 ${snake?5:12})" ${tip}/>`:''}
+      ${heads!=='end'?`<path transform="translate(32 ${snake?19:12}) rotate(180)" ${tip}/>`:''}
     </svg>`;
   }
   function arrowOption(button) {
     const key=button.parentElement.dataset.field,value=button.dataset.value;
-    return {[key]:key==='head'?value:value==='true'};
+    return {[key]:key==='snake'?value==='true':value};
   }
   function refreshArrows(items) {
     const trigger=$('arrow-style-button');
@@ -50,7 +50,7 @@
       return;
     }
     trigger.innerHTML=arrowIcon(items[0]);
-    const fields=['double_headed','snake','head'];
+    const fields=['heads','snake','head'];
     trigger.classList.toggle('is-mixed',items.some(n=>fields.some(k=>n[k]!==items[0][k])));
     for(const button of $('arrow-style').querySelectorAll('[data-value]')){
       const field=button.parentElement.dataset.field;
@@ -105,7 +105,7 @@
     if(button.closest('#arrow-style')){
       const option=arrowOption(button);
       button.innerHTML=option.head
-        ? `<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M11 5 22 12 11 19${option.head==='solid'?'Z':''}" fill="${option.head==='solid'?'currentColor':'none'}" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+        ? `<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M11 5 22 12 11 19${option.head==='solid'?'Z':''}" fill="${option.head==='solid'?'currentColor':'none'}" stroke-width="${option.head==='solid'?3:2}" stroke-linecap="round" stroke-linejoin="round"/></svg>`
         : arrowIcon({...option,head:field==='snake'?'open':'solid'});
       button.onclick=()=>board.updateSelected(option);
       continue;

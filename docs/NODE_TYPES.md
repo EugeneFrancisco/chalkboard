@@ -52,9 +52,9 @@ Reveal the same integrated text controls for shapes. Entering edit mode preserve
 
 ## Board-owned arrows
 
-Arrows have two independent endpoints. They default to a single solid head and a straight line. Straight heads follow the line even when locked. The Arrow style menu changes one or both ends, solid or open heads, and straight or snake routing. See [arrow commands](../chalkboard/AGENTS.md#arrow-nodes) for placement and editing.
+Arrows have two independent endpoints. They default to a single solid head and a straight line. Straight heads follow the line even when locked. The Arrow style menu puts heads at the start, end or both, switches between rounded solid and open heads, and chooses straight or snake routing. See [arrow commands](../chalkboard/AGENTS.md#arrow-nodes) for placement and editing.
 
-Free snake ends run horizontally if the span is wider than tall or square, vertically otherwise. The central segment starts halfway across that span. A lock forces a perpendicular departure or approach at its side. The router prefers short paths with few turns, leaving room for the heads and going around the attached boxes where possible. It uses rounded corners with a smaller radius on short runs. Tight gaps may shrink the heads and clearance. Unrelated nodes are outside the routing calculation. Overlapping targets can force a crossing.
+Free snake ends run horizontally if the span is wider than tall or square, vertically otherwise. The central segment starts halfway across that span. A lock forces a perpendicular departure or approach at its side. Manual segment positions can cross attached nodes. Automatic routing prefers short paths with few turns, leaving room for the heads and going around the attached boxes where possible. It uses rounded corners with a smaller radius on short runs. Tight gaps may shrink the heads and clearance. Unrelated nodes are outside the routing calculation. Overlapping targets can force a crossing.
 
 Locks follow the target instance through movement, resizing, crop, collapse and expansion. Rectangular targets expose all four edges. Each rounded corner splits at 45° between its two adjacent sides. Ellipses and diamonds use their four poles. Deleting a target releases the endpoint in place. Paste remaps locks within the copied set and releases other endpoints.
 

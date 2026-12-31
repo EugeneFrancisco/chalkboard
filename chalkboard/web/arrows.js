@@ -41,6 +41,16 @@ window.Arrows = (() => {
     const sign=(axis?dy:dx)>=0?1:-1;
     return [start.lock?sides[start.lock.side]:[axis,sign],end.lock?sides[end.lock.side]:[axis,-sign]];
   }
+  function protectTip(points,axis,sign,gap) {
+    const [tip,corner,following]=points;
+    if((corner[axis]-tip[axis])*sign>=gap-EPS)return;
+    const lead=tip.slice();
+    lead[axis]+=sign*gap;
+    const turn=lead.slice(), delta=following[1-axis]-tip[1-axis];
+    turn[1-axis]+=delta?Math.max(-gap,Math.min(gap,delta/3)):gap;
+    corner[1-axis]=turn[1-axis];
+    points.splice(1,0,lead,turn);
+  }
   function route(n,index) {
     const [a,b]=ends.map(key=>[n[key].x,n[key].y]);
     if (!n.snake || (!distance(a,b) && !n.start.lock && !n.end.lock)) return [a,b];
@@ -96,7 +106,11 @@ window.Arrows = (() => {
     const bends=n.bends;
     if(bends.length && (axis+bends.length+1)%2===last){
       const manual=path(bends.map((v,i)=>a[(axis+i)%2]+v));
-      if(consider(manual))return manual;
+      // Allow deliberate crossings. Keep a short lead at a locked tip
+      // even when the dragged segment passes behind it.
+      protectTip(manual,axis,sign,gap);
+      protectTip(manual.reverse(),last,back,gap);
+      return manual.reverse();
     }
     if(axis===last && a[1-axis]===b[1-axis] && consider([a,b]))return best;
     if(axis!==last && consider(path([])))return best;
@@ -173,22 +187,15 @@ window.Arrows = (() => {
     if(p.length===2)return [stub(p[0],p[1]),v,stub(p[1],p[0])];
     if(segment===0)return [stub(p[0],p[1]),v,...offsets];
     if(segment===p.length-2)return [...offsets,v,stub(p.at(-1),p.at(-2))];
-    // Stop at the end clearances instead of flipping back to automatic
-    // routing when a dragged middle run gets too close to a head.
-    const gap=n.start.lock || n.end.lock ? .85 : .4;
-    function constrain(tip,near,value){
-      const dir=Math.sign(near[1-i]-tip[1-i]);
-      const bound=tip[1-i]-p[0][1-i]+dir*Math.min(gap,distance(tip,near));
-      return dir*(value-bound)<0?bound:value;
-    }
-    let value=v;
-    if(segment===1)value=constrain(p[0],p[1],value);
-    if(segment===p.length-3)value=constrain(p.at(-1),p.at(-2),value);
-    offsets[segment-1]=value;
+    offsets[segment-1]=v;
     return offsets;
   }
+  function style(n={}) {
+    return {heads:n.heads??(n.double_headed?'both':'end'),head:n.head??'solid',snake:n.snake??false};
+  }
   function draw(element,n) {
-    const signature=JSON.stringify([n.points,n.color,n.stroke_width,n.double_headed,n.head]);
+    const {heads}=style(n);
+    const signature=JSON.stringify([n.points,n.color,n.stroke_width,heads,n.head]);
     if(drawings.get(element)===signature)return;
     drawings.set(element,signature);
     const points=n.points.map(([x,y])=>[(x-n.x)*UNIT,(y-n.y)*UNIT]);
@@ -196,19 +203,27 @@ window.Arrows = (() => {
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('stroke',n.color);
     svg.setAttribute('stroke-width',n.stroke_width);
-    function path(d,cls,solid=false) {
+    function path(d,cls,radius=0) {
       const el=document.createElementNS(svg.namespaceURI,'path');
       el.setAttribute('d',d);el.setAttribute('class',cls);
-      if(solid){el.setAttribute('fill',n.color);el.setAttribute('stroke','none');}
+      if(radius){
+        el.setAttribute('fill',n.color);
+        el.setAttribute('stroke-width',2*radius);
+      }
       svg.append(el);
     }
     function head(tip,neighbor) {
-      const length=Math.min(11,distance(tip,neighbor)*(points.length===2&&n.double_headed ? .42 : .72));
-      const [x,y]=towards(tip,neighbor,length),dx=(x-tip[0])*.52,dy=(y-tip[1])*.52,solid=n.head==='solid';
-      path(`M${x-dy} ${y+dx} L${tip} L${x+dy} ${y-dx}${solid?' Z':''}`,'arrow-head',solid);
+      const length=Math.min(11,distance(tip,neighbor)*(points.length===2&&heads==='both' ? .42 : .72));
+      // Inset the triangle by its round stroke radius so the tip still
+      // touches the anchor, just as the play button rounds its corners.
+      const solid=n.head==='solid',radius=solid?length*.11:0;
+      const vertex=towards(tip,neighbor,radius),[x,y]=towards(tip,neighbor,length-radius);
+      const dx=(x-vertex[0])*.52,dy=(y-vertex[1])*.52;
+      path(`M${x-dy} ${y+dx} L${vertex} L${x+dy} ${y-dx}${solid?' Z':''}`,'arrow-head',radius);
       return towards(tip,neighbor,solid?length*.8:0);
     }
-    const start=n.double_headed?head(points[0],points[1]):points[0],end=head(points.at(-1),points.at(-2));
+    const start=heads!=='end'?head(points[0],points[1]):points[0];
+    const end=heads!=='start'?head(points.at(-1),points.at(-2)):points.at(-1);
     let curves='';
     for(let i=1;i<points.length-1;i++){
       const prev=points[i-1],p=points[i],next=points[i+1];
@@ -234,5 +249,5 @@ window.Arrows = (() => {
     });
     for(const key of ends)handle(n[key].x,n[key].y,key,'crosshair',!!n[key].lock);
   }
-  return {ends,snap,layout,refresh,transform,dragSegment,draw,handles};
+  return {ends,style,snap,layout,refresh,transform,dragSegment,draw,handles};
 })();

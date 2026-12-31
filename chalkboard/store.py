@@ -51,7 +51,8 @@ MAX_DIMENSION = 100000
 COLLAPSED_WIDTH = 10
 COLLAPSED_HEIGHT = 2
 TEXT_FLAGS = {"bold", "italic", "underline", "strikethrough"}
-ARROW_FIELDS = {"start", "end", "head", "double_headed", "snake", "bends"}
+ARROW_STYLE = {"head", "heads", "double_headed", "snake"}
+ARROW_FIELDS = ARROW_STYLE | {"start", "end", "bends"}
 NODE_CHANGES = TEXT_FLAGS | ARROW_FIELDS | {
     "pdf_view", "page", "graph", "x", "y", "width", "height", "text", "shape",
     "font_size", "font_family", "color", "fill", "stroke_width", "crop", "font_color",
@@ -181,6 +182,15 @@ def _update_arrow(node, changes, creating):
     for key in ("snake", "double_headed"):
         if key in changes and type(changes[key]) is not bool:
             _error("INVALID_NODE", f"{key} must be a boolean.")
+    if "heads" in changes:
+        if changes["heads"] not in ("start", "end", "both"):
+            _error("INVALID_NODE", "heads must be start, end, or both.")
+        both = changes["heads"] == "both"
+        if "double_headed" in changes and changes["double_headed"] != both:
+            _error("INVALID_NODE", "heads and double_headed disagree.")
+        changes["double_headed"] = both
+    elif "double_headed" in changes:
+        changes["heads"] = "both" if changes["double_headed"] else "end"
     if "bends" in changes:
         bends = changes["bends"]
         if not isinstance(bends, list) or len(bends) > 31:
@@ -445,6 +455,7 @@ class Store:
                 _fields(command, {"op"}, "command")
                 source, target = (undo, redo) if op == "undo" else (redo, undo)
                 if source:
+                    board.pop("arrow_style", None)
                     board.update(source.pop())
             else:
                 self._apply(conn, board, command)
@@ -462,6 +473,8 @@ class Store:
         return self._board_view(board, undo, redo)
 
     def _board_view(self, board, undo, redo):
+        if recent := arrows.recent_style(board, undo):
+            board["arrow_style"] = recent
         # Older boards and their undo history can still carry retired fields.
         for node in board["nodes"]:
             if source := node.get("source"):
@@ -470,6 +483,8 @@ class Store:
                 node["expandable"] = _refresh_source_type(node)
             else:
                 node["expandable"] = False
+            if node["type"] == "arrow":
+                node.update(arrows.style(node))
             node.pop("lock_scale", None)
             if "expanded" in node:
                 node["expanded"].pop("font_size", None)
@@ -477,7 +492,8 @@ class Store:
 
     @staticmethod
     def _content(board):
-        return {"nodes": board["nodes"], "description": board["description"]}
+        return {"nodes": board["nodes"], "description": board["description"],
+                "arrow_style": board.get("arrow_style")}
 
     def _ids(self, board, ids):
         if not isinstance(ids, list) or not ids or any(not isinstance(item, str) for item in ids):
@@ -510,12 +526,16 @@ class Store:
             if any(existing["id"] == node["id"] for existing in board["nodes"]):
                 _error("NODE_EXISTS", "A node with this ID already exists on the board.", 409)
             board["nodes"].append(node)
+            if node["type"] == "arrow":
+                board["arrow_style"] = arrows.style(node)
         elif op == "paste":
             self._paste(conn, board, command)
         elif op == "update":
             _fields(command, {"op", "id", "changes"}, "command")
             node = self._ids(board, [command.get("id")])[0]
             self._update(node, command.get("changes"))
+            if node["type"] == "arrow" and ARROW_STYLE.intersection(command["changes"]):
+                board["arrow_style"] = arrows.style(node)
         elif op == "transform":
             _fields(command, {"op", "nodes"}, "command")
             entries = command.get("nodes")
@@ -734,7 +754,7 @@ class Store:
                 "collapsed": bool(source and (collapsed or not expandable))}
         if kind == "arrow":
             node = dict(id=node_id, type=kind, color="#292d2a", stroke_width=2, collapsed=False,
-                        head="solid", double_headed=False, snake=False, bends=[])
+                        head="solid", heads="end", double_headed=False, snake=False, bends=[])
         if kind in ("text", "shape"):
             node["text"] = ""
             node["font_color"] = "#292d2a"

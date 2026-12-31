@@ -124,10 +124,55 @@ class ArrowTests(unittest.TestCase):
         self.assertEqual(arrow["end"], dict(x=10, y=10))
         self.assertEqual(self.command("undo")[-1], n)
 
+    def test_start_only_style_history_and_legacy_commands(self):
+        spec = dict(type="arrow", start=dict(x=0, y=0), end=dict(x=6, y=0))
+        first = self.add(**spec, heads="start", snake=True)
+        second = self.add(**spec, double_headed=True, head="open")
+        self.assertFalse(first["double_headed"])
+        self.assertEqual(second["heads"], "both")
+        self.command("update", id=first["id"], changes={"head": "open"})
+        self.command("remove", ids=[first["id"]])
+        def recent():
+            return Store(self.root).get_board("test")["arrow_style"]
+        self.assertEqual(recent(), dict(heads="start", head="open", snake=True))
+        self.command("undo")
+        self.command("undo")
+        self.assertEqual(recent(), dict(heads="both", head="open", snake=False))
+        self.command("undo")
+        self.assertEqual(recent(), dict(heads="start", head="solid", snake=True))
+        paths = ET.fromstring(render_svg(self.store.get_board("test"))).findall(".//{*}path")
+        self.assertEqual(len(paths), 2)
+        self.assertGreater(float(paths[1].get("stroke-width")), 0)
+        self.assertTrue(paths[0].get("d").endswith("L144 0"))
+        self.command("redo")
+        self.assertEqual(recent()["heads"], "both")
+        self.assertEqual(self.command("update", id=second["id"], changes={"double_headed": False})[-1]["heads"], "end")
+        # Earlier checkpoints have only the boolean and no remembered style.
+        first.pop("heads")
+        old = {"nodes": [first, second]}
+        changed = {"nodes": [{**first, "head": "open"}, second]}
+        self.assertEqual(arrows.recent_style(changed, [old]), dict(heads="end", head="open", snake=True))
+
+    def test_manual_segment_may_cross_locked_file_in_both_directions(self):
+        (self.root / "sample.txt").write_text("unchanged")
+        file = self.add(file="sample.txt", width=8, height=6)
+        box = self.add(type="shape", x=20, y=7)
+        n = self.add(type="arrow", start=lock(file, "right"), end=lock(box, "left"), snake=True)
+        for offset in (-3, 15):
+            moved = self.command("update", id=n["id"], changes={"bends": [offset]})[-1]
+            points = moved["points"]
+            self.assertIn(8+offset, [a[0] for a, b in zip(points, points[1:]) if a[0] == b[0]])
+            self.assertGreater(points[1][0], 8)
+            self.assertLess(points[-2][0], 20)
+            self.assertEqual(moved["start"], n["start"])
+            self.assertEqual(moved["end"], n["end"])
+            self.assertEqual(self.command("undo")[-1], n)
+        self.assertEqual((self.root / "sample.txt").read_text(), "unchanged")
+
     def test_invalid_settings_and_rollback(self):
         spec = dict(type="arrow", start=dict(x=0, y=0), end=dict(x=1, y=1))
         existing = self.add(**spec)
-        for bad in [dict(head="circle"), dict(snake=1), dict(double_headed="true"),
+        for bad in [dict(heads="right"), dict(heads="start", double_headed=True), dict(head="circle"), dict(snake=1), dict(double_headed="true"),
                     dict(start=None), dict(end=dict(y=1)), dict(bends=[False]), dict(bends=[0]*32),
                     dict(start=lock(existing, "top")), dict(end=lock(existing, "bottom", 2)),
                     dict(end=lock(existing, "bad")), dict(end=lock({"id": "missing"}, "top"))]:

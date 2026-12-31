@@ -54,9 +54,10 @@
     <div id="image-controls" class="toolbar-context" role="group" aria-label="Image tools" hidden><span class="divider"></span><button id="crop-image" title="Crop image" aria-label="Crop image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 3v14h14M3 7h14v14"/></svg></button><div id="crop-actions" class="toolbar-group" hidden><button id="reset-crop" title="Reset crop" aria-label="Reset crop">Reset</button><button id="cancel-crop" title="Cancel crop" aria-label="Cancel crop">Cancel</button><button id="apply-crop" class="primary" title="Apply crop" aria-label="Apply crop">Apply</button></div></div>
   </div>
   <div id="arrow-style" class="floating style-panel" role="dialog" aria-label="Arrow style" hidden>
-    <div class="style-options" role="group" aria-label="Direction" data-field="double_headed">
-      <button data-value="false" title="Single-ended" aria-label="Single-ended"></button>
-      <button data-value="true" title="Double-ended" aria-label="Double-ended"></button>
+    <div class="style-options" role="group" aria-label="Direction" data-field="heads">
+      <button data-value="start" title="Start only" aria-label="Start only"></button>
+      <button data-value="both" title="Double-ended" aria-label="Double-ended"></button>
+      <button data-value="end" title="End only" aria-label="End only"></button>
     </div>
     <div class="style-options" role="group" aria-label="Arrowhead" data-field="head">
       <button data-value="solid" title="Solid arrowhead" aria-label="Solid arrowhead"></button>

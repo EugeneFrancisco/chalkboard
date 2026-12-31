@@ -7,7 +7,7 @@
   let board = {nodes: [], revision: 0}, revision = 0, selection = new Set();
   let camera = {x: innerWidth / 2, y: innerHeight / 2, zoom: 1};
   let gesture = null, editing = null, pending = 0, queue = Promise.resolve(), polling = false;
-  let activeTool = null;
+  let activeTool = null, arrowDraft = null, pickedArrow = null;
   let confirmedBoard = {nodes:[],revision:0}, journal = [], saveError = false, initialLoad;
   let spaceHeld = false, previewCache = new Map(), previewOffsets = new Map(), toastTimer, mutationEpoch = 0;
   const activeWorksheets = new Map();
@@ -46,6 +46,7 @@
   $('toast').onclick = () => { $('toast').hidden = true; };
   function saveState(message, error = false) { $('save-state').textContent = message; $('save-state').classList.toggle('error', error); }
   function adopt(next) {
+    if(JSON.stringify(board.arrow_style)!==JSON.stringify(next.arrow_style))pickedArrow=null;
     board = next; revision = next.revision;
     if(!pending)confirmedBoard=structuredClone(next);
     selection = new Set([...selection].filter(id => next.nodes.some(n => n.id === id)));
@@ -77,7 +78,7 @@
       return {...defaults, ...spec, source:{...defaults.source, ...spec.source, pending:true}};
     }
     const type=spec.type || 'text';
-    if(type==='arrow')return {type,head:'solid',snake:false,double_headed:false,bends:[],color:Design.colors.ink,
+    if(type==='arrow')return {type,...Arrows.style(spec),double_headed:Arrows.style(spec).heads==='both',bends:[],color:Design.colors.ink,
       stroke_width:2,collapsed:false,...structuredClone(spec)};
     if(type==='graph')return {x:0,y:0,width:18,height:12,collapsed:false,...spec};
     return {type,x:0,y:0,width:type==='shape'?6:1,height:type==='shape'?5:1.4,text:'',font_size:24,
@@ -121,13 +122,19 @@
       }
       Arrows.refresh(target.nodes);return;
     }
-    if(change.op==='add'){if(!find(change.node.id))target.nodes.push(optimisticNode(change.node));}
+    if(change.op==='add'){
+      if(!find(change.node.id))target.nodes.push(optimisticNode(change.node));
+      if(change.node.type==='arrow')target.arrow_style=Arrows.style(change.node);
+    }
     else if(change.op==='remove')target.nodes=target.nodes.filter(n=>!ids.has(n.id));
     else if(change.op==='update' && find(change.id)?.type==='arrow'){
       const node=find(change.id),changes=structuredClone(change.changes);
       Arrows.transform(node,changes);
       if('start' in changes||'end' in changes||'snake' in changes)node.bends=[];
+      if('heads' in changes)changes.double_headed=changes.heads==='both';
+      else if('double_headed' in changes)changes.heads=changes.double_headed?'both':'end';
       Object.assign(node,changes);
+      if('heads' in changes || 'snake' in changes || 'head' in changes)target.arrow_style=Arrows.style(node);
     }
     else if(change.op==='update'){const node=find(change.id);if(node){Object.assign(node,change.changes);if('color' in change.changes){if(!('font_color' in change.changes))node.font_color=change.changes.color;if(!('border_color' in change.changes))node.border_color=change.changes.color;}}}
     else if(change.op==='transform')for(const value of change.nodes){const node=find(value.id);if(node?.type==='arrow')Arrows.transform(node,value);else if(node)Object.assign(node,value);}
@@ -162,7 +169,9 @@
   }
   function command(raw, options = {}) {
     const change=prepare(raw),entry={change,epoch:mutationEpoch};journal.push(entry);pending++;
+    const previousStyle=board.arrow_style;
     saveError=false;saveState('Saving…');applyLocal(board,change);
+    if(board.arrow_style!==previousStyle || change.op==='undo' || change.op==='redo')pickedArrow=null;
     if(options.selectAdded){
       const commands=change.op==='batch'?change.commands:[change];
       selection=new Set(commands.flatMap(c=>c.op==='paste'?c.ids:c.op==='add'?[c.node.id]:[]));
@@ -194,7 +203,7 @@
     });
     queue=task.catch(async error=>{
       if(entry.epoch!==mutationEpoch)return;
-      mutationEpoch++;journal=[];editing=null;gesture?.preview?.remove();showSnap();gesture=null;activeTool=null;canvas.classList.remove('panning');canvas.style.cursor='';window.getSelection()?.removeAllRanges();
+      mutationEpoch++;journal=[];editing=null;gesture?.preview?.remove();clearArrowDraft();pickedArrow=null;gesture=null;activeTool=null;canvas.classList.remove('panning');canvas.style.cursor='';window.getSelection()?.removeAllRanges();
       toast(error.code==='STALE_REVISION'?'This board changed elsewhere. The latest saved layout has been loaded; please retry your change.':error.message,true);
       try{const next=await api('/api/board');confirmedBoard=structuredClone(next);revision=next.revision;}catch(_){/* restore last acknowledged state */}
       board=structuredClone(confirmedBoard);selection.clear();render();saveError=true;saveState('Change not saved',true);
@@ -216,7 +225,12 @@
     for (const n of board.nodes) if (groups.has(n.group_id)) result.add(n.id);
     return result;
   }
-  function setSelection(ids) { selection = expandGroups(ids); renderSelection(); updateToolbar(); }
+  function setSelection(ids) {
+    selection=expandGroups(ids);
+    const single=selection.size===1 && nodeById([...selection][0]);
+    if(single?.type==='arrow')pickedArrow=single.id;
+    renderSelection();updateToolbar();
+  }
   // Use one layout at the maximum zoom. Camera changes only composite that
   // layout, preserving text metrics and native scroll positions across zooms.
   const maxZoom = 4;
@@ -227,6 +241,7 @@
     world.style.transform = `translate(${camera.x / maxZoom}px,${camera.y / maxZoom}px) scale(${camera.zoom / maxZoom})`;
     const label = `${Math.round(camera.zoom * 100)}%`;
     if ($('zoom-level').textContent !== label) $('zoom-level').textContent = label;
+    if(arrowDraft && pointer)previewArrow(worldPoint(pointer),pointer);
     if (window.Chalkboard?.interactionLocked) updateToolbar();
   }
   function view() {
@@ -740,7 +755,8 @@
   }
   function updateToolbar() { document.dispatchEvent(new CustomEvent('chalkboard:state')); }
   function setTool(kind) {
-    finishEdit();showSnap();activeTool=['text','rectangle','ellipse','diamond','arrow'].includes(kind)?kind:null;
+    if(gesture?.type==='draw-arrow')gesture=null;
+    finishEdit();clearArrowDraft();activeTool=['text','rectangle','ellipse','diamond','arrow'].includes(kind)?kind:null;
     setSelection([]);canvas.style.cursor=activeTool?'crosshair':'';hideMenu();
   }
   function add(kind,point,dimensions) {
@@ -810,7 +826,7 @@
     finishEdit();
     const commands=selected().map(node=>{
       const next=Object.fromEntries(Object.entries(changes).filter(([key])=>{
-        if (['head','double_headed','snake','bends'].includes(key)) return node.type==='arrow';
+        if (['head','heads','double_headed','snake','bends'].includes(key)) return node.type==='arrow';
         if (key==='rounded') return node.shape==='rectangle';
         if (key==='crop') return node.type==='image';
         return (node.type==='text'||node.type==='shape') && textFields.has(key);
@@ -835,6 +851,23 @@
     showSnap(result);
     return result;
   }
+  function clearArrowDraft() {
+    arrowDraft?.preview?.remove();
+    arrowDraft=null;
+    showSnap();
+  }
+  function previewArrow(point,event) {
+    const draft=arrowDraft,end=arrowPoint(point,event);
+    const n=optimisticNode({type:'arrow',...draft.style,start:draft.start,end});
+    Arrows.layout(n,new Map(board.nodes.map(n=>[n.id,n])));
+    if(!draft.preview){
+      draft.preview=createNode(n);
+      draft.preview.removeAttribute('data-id');
+      draft.preview.classList.add('creation-preview');
+      world.append(draft.preview);
+    }else styleNode(draft.preview,n);
+    draft.preview.hidden=Math.hypot(n.start.x-end.x,n.start.y-end.y)<.01;
+  }
   function editArrow(g,point,event) {
     const original=g.nodes[0],n=nodeById(original.id);
     g.changes=Arrows.ends.includes(g.part)
@@ -856,11 +889,15 @@
     finishEdit();
     event.preventDefault();window.getSelection()?.removeAllRanges();canvas.focus({preventScroll:true});
     const point=worldPoint(event), handle=event.target.closest('.resize-handle,.resize-edge');
-    if(activeTool==='arrow'&&event.button===0){
-      gesture={type:'draw-arrow',start:point,tail:arrowPoint(point,event)};
+    if(activeTool==='arrow' && event.button===0 && !spaceHeld){
+      gesture={type:'draw-arrow',start:point,second:!!arrowDraft};
+      if(!arrowDraft){
+        const style=Arrows.style(nodeById(pickedArrow)??board.arrow_style??{});
+        arrowDraft={start:arrowPoint(point,event),style};
+      }
     }else if(event.target.matches('.arrow-handle')&&event.button===0){
       gesture={type:'edit-arrow',part:event.target.dataset.arrow,start:point,nodes:structuredClone(selected())};
-    }else if(activeTool&&event.button===0){if(activeTool==='text'){add('text',point);return;}gesture={type:'create',tool:activeTool,start:point,screen:{x:event.clientX,y:event.clientY},moved:false,preview:null};}
+    }else if(activeTool&&!spaceHeld&&event.button===0){if(activeTool==='text'){add('text',point);return;}gesture={type:'create',tool:activeTool,start:point,screen:{x:event.clientX,y:event.clientY},moved:false,preview:null};}
     else if(handle){event.preventDefault();gesture={type:'resize',corner:handle.dataset.corner,start:point,bounds:bounds(),nodes:structuredClone(selected()),moved:false};}
     else if(event.button===1||spaceHeld){event.preventDefault();gesture={type:'pan',start:{x:event.clientX,y:event.clientY},camera:{...camera},moved:false};canvas.classList.add('panning');}
     else if(event.button===0&&node){
@@ -875,7 +912,8 @@
   });
   canvas.addEventListener('pointermove',event=>{
     if(!gesture){
-      if(activeTool==='arrow')arrowPoint(worldPoint(event),event);
+      if(arrowDraft)previewArrow(worldPoint(event),event);
+      else if(activeTool==='arrow')arrowPoint(worldPoint(event),event);
       return;
     }
     const point=worldPoint(event),g=gesture;
@@ -884,10 +922,7 @@
     if(Math.hypot(dx,dy)*UNIT*camera.zoom>3)g.moved=true;
     if(!g.moved)return;
     if(g.type==='draw-arrow'){
-      const n=optimisticNode({type:'arrow',start:g.tail,end:arrowPoint(point,event)});
-      Arrows.layout(n,new Map(board.nodes.map(n=>[n.id,n])));
-      if(!g.preview){g.preview=createNode(n);g.preview.removeAttribute('data-id');g.preview.classList.add('creation-preview');world.append(g.preview);}
-      else styleNode(g.preview,n);
+      previewArrow(point,event);
     }else if(g.type==='edit-arrow')editArrow(g,point,event);
     else if(g.type==='move'){
       for(const old of g.nodes){
@@ -939,10 +974,13 @@
     if(g.type==='pan'){flushCamera();return;}
     if(g.type==='draw-arrow'){
       if(cancel){setTool(null);return;}
-      const start=g.tail,end=g.moved?arrowPoint(worldPoint(event),event):{x:start.x+6,y:start.y};
+      // A click leaves the draft attached to the pointer. A second
+      // click or a continuous drag completes one undoable placement.
+      if(!g.second && !g.moved)return;
+      const {start,style}=arrowDraft,end=arrowPoint(worldPoint(event),event);
+      if(Math.hypot(start.x-end.x,start.y-end.y)<.01)return;
       setTool(null);
-      if(Math.hypot(start.x-end.x,start.y-end.y)>.01)
-        command({op:'add',node:{type:'arrow',start,end}},{selectAdded:true});
+      command({op:'add',node:{type:'arrow',...style,start,end}},{selectAdded:true});
       return;
     }
     if(g.type==='edit-arrow'&&!cancel){
@@ -1003,7 +1041,7 @@
   // Keep screen coordinates so pan and zoom under a stationary pointer work.
   for(const type of ['pointermove','pointerdown','pointerup']){
     document.addEventListener(type,event=>{
-      pointer={clientX:event.clientX,clientY:event.clientY};
+      pointer={clientX:event.clientX,clientY:event.clientY,altKey:event.altKey};
     },true);
   }
   function copySelection(){
@@ -1065,6 +1103,7 @@
     if(markdownEdit||event.target.closest('[contenteditable="true"],input,textarea'))return;
     event.preventDefault();
     if(window.Chalkboard?.interactionLocked)return;
+    if(arrowDraft){setTool(null);return;}
     const el=event.target.closest('.node');
     if(el){
       if(!selection.has(el.dataset.id))setSelection([el.dataset.id]);
@@ -1152,11 +1191,11 @@
   window.addEventListener('resize',view);
   window.addEventListener('beforeunload',event=>{if(pending||editing||markdownEdit){event.preventDefault();event.returnValue='';}});
   setInterval(async()=>{
-    if(pending||gesture||editing||markdownEdit||polling||document.querySelector('dialog[open]'))return;
+    if(pending||gesture||arrowDraft||editing||markdownEdit||polling||document.querySelector('dialog[open]'))return;
     polling=true;
     try{
       const next=await api('/api/board');
-      if(!pending&&!gesture&&!editing&&!markdownEdit){
+      if(!pending&&!gesture&&!arrowDraft&&!editing&&!markdownEdit){
         const sourceChanged=JSON.stringify(next.nodes.map(n=>[n.source,n.csv_version]))!==JSON.stringify(board.nodes.map(n=>[n.source,n.csv_version]));
         if(next.revision!==revision||sourceChanged)adopt(next);if(!saveError)saveState('Saved');
       }

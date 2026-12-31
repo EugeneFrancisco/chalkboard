@@ -465,7 +465,6 @@ button.dropdown::after {
 }
 .arrow-handle.locked, .arrow-handle:hover { background: var(--accent); }
 #arrow-snap {
-  pointer-events: none; border-radius: 50%; background: #120a8f24;
-  width: calc(20 * var(--screen-px, 1px)); height: calc(20 * var(--screen-px, 1px));
-  border: calc(2 * var(--screen-px, 1px)) solid var(--accent);
+  pointer-events: none; border-radius: 50%; background: var(--accent); border: 0;
+  width: calc(14 * var(--screen-px, 1px)); height: calc(14 * var(--screen-px, 1px));
 }

@@ -11,6 +11,39 @@ ENDS = ("start", "end")
 EPS = 1e-7
 
 
+def style(node):
+    return {"heads": node.get("heads", "both" if node["double_headed"] else "end"),
+            "head": node["head"], "snake": node["snake"]}
+
+
+def recent_style(board, undo):
+    """Recover the last choice on boards predating the remembered style."""
+    if board.get("arrow_style"):
+        return board["arrow_style"]
+    current = {n["id"]: style(n) for n in board["nodes"] if n["type"] == "arrow"}
+    for state in reversed(undo):
+        previous = {n["id"]: style(n) for n in state["nodes"] if n["type"] == "arrow"}
+        for key in reversed(current):
+            if current[key] != previous.get(key):
+                return current[key]
+        current = previous
+    return next(reversed(current.values()), None)
+
+
+def _protect_tip(points, axis, sign, gap):
+    """Keep a short departure when a manual run moves behind its tip."""
+    tip, corner, following = points[:3]
+    if (corner[axis] - tip[axis]) * sign >= gap - EPS:
+        return
+    lead = tip.copy()
+    lead[axis] += sign * gap
+    turn = lead.copy()
+    delta = following[1-axis] - tip[1-axis]
+    turn[1-axis] += max(-gap, min(gap, delta / 3)) if delta else gap
+    corner[1-axis] = turn[1-axis]
+    points[1:1] = [lead, turn]
+
+
 def anchor(point, target):
     lock = point["lock"]
     axis, sign = SIDES[lock["side"]]
@@ -112,8 +145,12 @@ def route(node, index):
     bends = node["bends"]
     if bends and (axis + len(bends) + 1) % 2 == last:
         manual = path([a[(axis+i) % 2] + v for i, v in enumerate(bends)])
-        if consider(manual):
-            return manual
+        # Explicit bends can cross attached boxes. Only automatic routes
+        # participate in obstacle scoring.
+        _protect_tip(manual, axis, sign, gap)
+        manual.reverse()
+        _protect_tip(manual, last, back, gap)
+        return manual[::-1]
     if axis == last and a[1-axis] == b[1-axis] and consider([a, b]):
         return best
     if axis != last and consider(path([])):
@@ -159,6 +196,7 @@ def svg(node):
     points = [(x*24, y*24) for x, y in node["points"]]
     color, width = node["color"], node["stroke_width"]
     parts = []
+    heads = style(node)["heads"]
 
     def towards(p, q, amount):
         scale = amount / max(EPS, dist(p, q))
@@ -168,16 +206,18 @@ def svg(node):
         return f'{p[0]} {p[1]}'
 
     def head(tip, neighbor):
-        length = min(11, dist(tip, neighbor) * (.42 if len(points) == 2 and node["double_headed"] else .72))
-        x, y = towards(tip, neighbor, length)
-        dx, dy = (x-tip[0])*.52, (y-tip[1])*.52
+        length = min(11, dist(tip, neighbor) * (.42 if len(points) == 2 and heads == "both" else .72))
         solid = node["head"] == "solid"
-        style = f'fill="{color}" stroke="none"' if solid else 'fill="none"'
-        parts.append(f'<path d="M{x-dy} {y+dx} L{xy(tip)} L{x+dy} {y-dx}{" Z" if solid else ""}" {style}/>')
+        radius = length*.11 if solid else 0
+        vertex = towards(tip, neighbor, radius)
+        x, y = towards(tip, neighbor, length-radius)
+        dx, dy = (x-vertex[0])*.52, (y-vertex[1])*.52
+        attrs = f'fill="{color}" stroke-width="{2*radius}"' if solid else 'fill="none"'
+        parts.append(f'<path d="M{x-dy} {y+dx} L{xy(vertex)} L{x+dy} {y-dx}{" Z" if solid else ""}" {attrs}/>')
         return towards(tip, neighbor, length*.8 if solid else 0)
 
-    start = head(*points[:2]) if node["double_headed"] else points[0]
-    end = head(points[-1], points[-2])
+    start = head(*points[:2]) if heads != "end" else points[0]
+    end = head(points[-1], points[-2]) if heads != "start" else points[-1]
     d = f'M{xy(start)}'
     for i, p in enumerate(points[1:-1], 1):
         prev, nxt = points[i-1], points[i+1]

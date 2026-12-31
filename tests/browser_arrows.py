@@ -41,9 +41,11 @@ def run(engine):
         store = Store(root)
         store.init()
         store.create_board("arrows")
-        for shape, x, y in [("rectangle", -16, -7), ("ellipse", 8, 2)]:
-            store.command("arrows", dict(op="add", node=dict(type="shape", shape=shape, x=x, y=y,
-                                                             width=8, height=5)))
+        source = root / "notes.txt"
+        source.write_text("Keep this text.")
+        store.command("arrows", dict(op="add", node=dict(file=source.name, x=-16, y=-7, width=8, height=5)))
+        store.command("arrows", dict(op="add", node=dict(type="shape", shape="ellipse", x=8, y=2,
+                                                         width=8, height=5)))
         with running_viewer(root, "arrows") as server:
             browser = engine.launch()
             page = browser.new_page(viewport=dict(width=1200, height=840))
@@ -70,10 +72,18 @@ def run(engine):
             page.click("[data-add=arrow]")
             page.mouse.move(410, 324)
             expect(page.locator("#arrow-snap")).to_be_visible()
-            page.mouse.down()
+            dot = page.locator("#arrow-snap")
+            assert dot.bounding_box()["width"] == 14
+            assert dot.evaluate("e=>getComputedStyle(e).backgroundColor") == "rgb(18, 10, 143)"
+            page.mouse.click(410, 324)
+            page.mouse.move(620, 420)
+            preview = page.locator(".creation-preview .arrow-line")
+            expect(preview).to_have_count(1)
+            initial = preview.get_attribute("d")
+            assert "Q" not in initial and len(saved()) == 2
             page.mouse.move(790, 530, steps=6)
-            expect(page.locator(".creation-preview .arrow-line")).to_have_count(1)
-            page.mouse.up()
+            assert preview.get_attribute("d") != initial
+            page.mouse.click(790, 530)
             box, oval, n = saved()
             assert n["points"] == [[-8, -4], [8, 4.5]], n
             assert n["start"]["lock"]["offset"] == .6 and n["end"]["lock"]["offset"] == .5
@@ -86,6 +96,20 @@ def run(engine):
             assert n["snake"] and n["double_headed"] and n["head"] == "open"
             expect(page.locator(".arrow-head")).to_have_count(2)
             expect(page.locator(".arrow-handle.locked")).to_have_count(2)
+            assert page.locator(".arrow-handle.locked").first.bounding_box()["width"] == 12
+            page.mouse.move(*handle(1))
+            page.mouse.down()
+            for x in [500, 414, 395, 360, 312]:
+                page.mouse.move(x, 426)
+                assert page.evaluate("""x => Chalkboard.selected()[0].points.some(
+                  ([u], i, points)=>i && u===points[i-1][0] && Math.abs(600+24*u-x)<1
+                )""", x), (engine.name, x)
+            page.mouse.up()
+            moved = saved()[-1]
+            assert moved["points"][2][0] > -8 and moved["points"][3][0] == -12, moved
+            assert moved["start"] == n["start"] and moved["end"] == n["end"]
+            page.keyboard.press("Control+z")
+            assert saved()[-1] == n
             drag(handle(1), (672, 426))
             n = saved()[-1]
             assert n["points"][1:3] == [[3, -4], [3, 4.5]], n
@@ -116,8 +140,36 @@ def run(engine):
             assert copy["start"]["lock"]["id"] == a["id"] and copy["end"]["lock"]["id"] == b["id"]
             page.keyboard.press("Control+z")
             assert len(saved()) == 3
+            page.reload()
+            saved()
+            page.keyboard.press("a")
+            page.mouse.click(480, 228)
+            page.mouse.move(720, 360)
+            assert "Q" in preview.get_attribute("d")
+            expect(page.locator(".creation-preview .arrow-head")).to_have_count(2)
+            page.keyboard.press("Escape")
+            expect(preview).to_have_count(0)
+            assert len(saved()) == 3
             page.keyboard.press("a")
             drag((480, 228), (720, 228))
+            assert saved()[-1]["heads"] == "both"
+            page.click("#arrow-style-button")
+            for name in ("Start only", "Solid arrowhead", "Straight"):
+                page.click(f'[title="{name}"]')
+            page.keyboard.press("Escape")
+            assert saved()[-1]["heads"] == "start"
+            page.keyboard.press("a")
+            page.mouse.click(480, 156)
+            page.mouse.move(720, 195)
+            head = page.locator(".creation-preview .arrow-head")
+            expect(head).to_have_count(1)
+            assert head.bounding_box()["x"] < 490
+            assert "Q" not in preview.get_attribute("d")
+            page.mouse.click(720, 195)
+            assert saved()[-1]["heads"] == "start"
+            page.keyboard.press("Control+z")
+            assert len(saved()) == 4
+            page.mouse.click(600, 228)
             assert saved()[-1]["points"] == [[-5, -8], [5, -8]]
             drag(handle("start"), (768, 276))
             assert saved()[-1]["points"] == [[7, -6], [5, -8]]
@@ -128,6 +180,7 @@ def run(engine):
             page.keyboard.press("Escape")
             page.mouse.up()
             assert saved()[-1]["points"] == [[7, -6], [5, -8]]
+            assert source.read_text() == "Keep this text."
             assert not errors, errors
             browser.close()
             print(engine.name, "arrow checks passed")
