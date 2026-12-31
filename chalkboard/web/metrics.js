@@ -182,6 +182,7 @@ const Metrics = (() => {
     const [name, run, latest, picker] = header.children;
     const [step, elapsed, log, zoom, reset] = footer.querySelectorAll('button');
     const slider = footer.querySelector('input'), amount = footer.querySelector('span');
+    const syncProgress = Design.slider(slider);
     const folder = node.source.path.split('/').at(-2);
     name.textContent = node.type === 'tensorboard' ? 'TensorBoard' : 'W&B';
     run.textContent = node.type === 'wandb' && /\.wandb$/i.test(node.source.name)
@@ -262,6 +263,7 @@ const Metrics = (() => {
       pressed(log, settings.log_y);
       reset.disabled = !settings.x_range;
       slider.value = smoothing;
+      syncProgress();
       amount.textContent = smoothing.toFixed(2);
       message.textContent = status;
       axes = plot(chart, lines, settings, smoothing, message);

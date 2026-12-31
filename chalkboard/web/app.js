@@ -438,26 +438,14 @@
     video.onplay = video.onpause = syncButton;
     syncButton();
 
-    const timeline = document.createElement('div');
-    timeline.className = 'video-timeline';
-    // Align the SVG endpoints with the centers of the native range thumb.
-    timeline.innerHTML = `<svg height="24" aria-hidden="true" fill="white">
-      <rect y="9" width="100%" height="6" rx="3" opacity=".32"/>
-      <rect y="9" width="0%" height="6" rx="3" opacity=".85"/>
-      <circle cx="0%" cy="12" r="7.5"/>
-    </svg>`;
-    const [, played, thumb] = timeline.firstElementChild.children;
     const seek = document.createElement('input');
     seek.type = 'range';
     seek.setAttribute('aria-label', 'Video time');
     seek.step = 'any';
     seek.value = 0;
     seek.disabled = true;
-    function syncProgress() {
-      const progress = seek.disabled ? '0%' : (100 * seek.valueAsNumber / video.duration) + '%';
-      played.setAttribute('width', progress);
-      thumb.setAttribute('cx', progress);
-    }
+    controls.append(toggle, seek);
+    const syncProgress = Design.slider(seek);
     video.ondurationchange = () => {
       seek.disabled = !Number.isFinite(video.duration) || video.duration <= 0;
       if (!seek.disabled) seek.max = video.duration;
@@ -468,8 +456,6 @@
     video.onerror = () => {
       if (video.isConnected) video.parentElement.textContent = 'Video unavailable';
     };
-    timeline.append(seek);
-    controls.append(toggle, timeline);
     return [video, controls];
   }
 

@@ -59,9 +59,11 @@ On Linux with user namespaces, Bubblewrap, and a signed-in standalone Codex CLI 
 python3 tests/agent_harness/serve.py
 ```
 
-Run `python3 tests/agent_harness/smoke.py` to check folder isolation, empty boards, board selection, and reset with a simulated agent and real viewers.
+Run `python3 tests/agent_harness/smoke.py` to check sandbox skill installation, prompt forwarding, folder isolation, empty boards, board selection, and reset with a simulated agent and real viewers.
 
-After editing the checkout that runs the harness, click **Reset** in the tab you want to test. Each reset runs the checkout's current `chalkboard init` and `chalkboard new default --no-open` in a fresh working copy. This picks up uncommitted export changes without restarting the server. Other tabs keep their existing files until you reset them.
+Each agent run calls `chalkboard setup` in its own temporary home before starting Codex. This installs the checkout’s skill for Codex and Claude Code without reading or changing your personal skills. The harness runs Codex. To invoke the skill explicitly, try `$chalkboard Show the TensorBoard and W&B training curves side by side.` in **humanoid-walking**.
+
+After editing the checkout that runs the harness, click **Reset** in the tab you want to test. Each reset runs the checkout's current `chalkboard init` and `chalkboard new default --no-open` in a fresh working copy. This picks up uncommitted export changes without restarting the server. Other tabs keep their existing files until you reset them. Changes to the Python harness itself require restarting it.
 
 Open the printed login URL. For remote use, install the [preview client](../docs/REMOTE_PREVIEWS.md) and add `--tunnel`. Anyone with the full link can run prompts on your account. Ctrl+C stops the server and discards the copies.
 
@@ -139,3 +141,5 @@ Run the Office browser check with `/tmp/chalkboard-browser-venv/bin/python tests
 Run the PDF check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_pdf.py`. It checks page navigation, scroll view, reload persistence, recovery after a source change, and the number of rendered pages in a long document.
 
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_metrics.py chromium webkit firefox` for live TensorBoard and W&B appends, chart controls, undo, reload and recovery after replacing a log. Pass only installed engines. The test copies the binary fixtures into temporary storage.
+
+Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_sliders.py chromium webkit firefox` to check the circular thumb, press and release animation, dragging at two zoom levels and reduced motion. The video check uses Chromium and Firefox because headless Linux WebKit may lack H.264 support.

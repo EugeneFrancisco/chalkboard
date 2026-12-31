@@ -1,5 +1,6 @@
 """Offline check of the sandbox, viewer, board selection and reset on Linux."""
 from contextlib import ExitStack
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,9 +13,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from runner import HERE, NAMES, ROOT, Workspace, sandbox, sandbox_binary
 
 
-def simulate_agent(root, model, prompt):
-    subprocess.run(sandbox(root) + ['chalkboard', 'new', 'Review', '--no-open'], check=True)
-    return 'Created Review.'
+def check_agent_launch(tab):
+    # Exercise the real launcher and setup without a login or a model request.
+    with tempfile.TemporaryDirectory() as directory:
+        codex = Path(directory) / 'codex'
+        codex.write_text("""#!/usr/bin/python3
+from pathlib import Path
+import subprocess
+import sys
+assert sys.argv[1] == 'exec'
+assert sys.argv[sys.argv.index('--model') + 1] == 'gpt-6-luna'
+for directory in ('.agents', '.claude'):
+    skill = Path.home() / directory / 'skills/chalkboard/SKILL.md'
+    assert skill.read_bytes() == Path('/opt/chalkboard/SKILL.md').read_bytes()
+    assert not (Path.cwd() / directory).exists()
+assert Path('.chalkboard/AGENTS.md').is_file()
+assert sys.stdin.read() == '$chalkboard Build a board'
+subprocess.run(['chalkboard', 'new', 'Review', '--no-open'], check=True, stdout=subprocess.DEVNULL)
+print('Created Review.')
+""")
+        codex.chmod(0o700)
+        (Path(directory) / 'auth.json').write_text('{}')
+        with patch.dict(os.environ, CODEX_HOME=directory, PATH=directory + os.pathsep + os.environ['PATH']):
+            tab.lock.acquire()
+            tab.run('$chalkboard Build a board', 'gpt-6-luna')
+        assert tab.status.get('reply') == 'Created Review.', tab.status
 
 
 def check_fresh_export(tab):
@@ -61,9 +84,7 @@ for path in sys.argv[1:]:
 Path('probe').write_text('local')
 """, second.root, third.root, HERE, Path.home()], check=True)
         assert (first.root / 'probe').read_text() == 'local'
-        with patch('runner.run_agent', simulate_agent):
-            first.lock.acquire()
-            first.run('Build a board', 'test')
+        check_agent_launch(first)
         assert first.status.get('board') == 'Review', first.status
         assert set(second.revisions()) == {'default'}
         # HTTP reset runs on a short-lived request thread.

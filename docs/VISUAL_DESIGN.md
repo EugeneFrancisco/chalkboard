@@ -4,6 +4,12 @@
 
 Use native `<button>` elements for actions. Shared styles and the click handler in `design.js` automatically animate existing and dynamically created buttons and dropdown options. Icon buttons shrink to 80% and labeled controls to 96% over 45 ms. Activation restores full size over 110 ms, including quick taps and keyboard clicks. Disabled buttons and reduced-motion users skip the effect.
 
+## Sliding selectors
+
+Use the shared slider in `design.js` for video seeking and TensorBoard and W&B smoothing. Center a 15 px circular thumb on a 6 px rounded track. Use white over video and ultramarine on light panels. Fill the track up to the thumb and dim the remaining length.
+
+On press, shrink the thumb to 12 px over 45 ms. Hold that size throughout the drag and return to 15 px over 110 ms on release. Keep the center, track and 24 px high input area stable. Preserve keyboard controls and the visible focus ring. Skip the animation for disabled sliders and users who prefer reduced motion.
+
 ## Shared design rule
 
 **A change to a recurring design applies wherever that design appears.** When asked
