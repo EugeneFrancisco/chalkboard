@@ -1,5 +1,6 @@
 """HTTP integration checks against a real isolated localhost service."""
 
+import errno
 import http.client
 from io import BytesIO
 import json
@@ -247,6 +248,11 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(body['name'], 'demo')
         status, _, _ = self.request(path='/?token=wrong', authenticated=False)
         self.assertEqual(status, 401)
+
+    def test_explicit_busy_port_is_not_reassigned(self):
+        with self.assertRaises(OSError) as error:
+            ViewerServer(self.root, 'demo', port=self.server.server_port).server_close()
+        self.assertEqual(error.exception.errno, errno.EADDRINUSE)
 
     def test_separate_viewers_can_share_a_browser_cookie_jar(self):
         first = self.server

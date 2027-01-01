@@ -36,7 +36,8 @@ def parser():
         child = add(name, 'Create and open a board' if name == 'new' else 'Open a board in the local viewer')
         child.add_argument('name')
         child.add_argument('--background', action='store_true', help='Keep the preview running after this terminal exits')
-        child.add_argument('--port', type=int, default=8743)
+        child.add_argument('--port', type=int,
+                           help='Use a specific port (0 for any free port). By default try 8743, then any free port.')
         child.add_argument('--tunnel', action='store_true', help='Open a temporary authenticated Cloudflare link')
         child.add_argument('--cloudflared', help='Path to the optional cloudflared executable')
         child.add_argument('--no-browser', action='store_true', help='Print URL without opening a browser')
@@ -115,7 +116,7 @@ def open_board(store, args):
         find_cloudflared(args.cloudflared)  # Validate before creating a board.
     if getattr(args, 'json', False) and not (args.background or no_open):
         raise ChalkboardError('INVALID_OPTION', 'Use new --no-open --json for creation, or omit --json to start the viewer.')
-    if not 0 <= args.port <= 65535:
+    if args.port is not None and not 0 <= args.port <= 65535:
         raise ChalkboardError('INVALID_PORT', 'Port must be between 0 and 65535.')
     if store.db_path.is_file():
         store.init()

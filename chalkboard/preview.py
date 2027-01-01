@@ -88,7 +88,7 @@ def _status(board, record, log):
     return {'running': False, 'board': board, 'log': str(log)}
 
 
-def start(root, board, port=0, tunnel=False, cloudflared=None, timeout=60):
+def start(root, board, port=None, tunnel=False, cloudflared=None, timeout=60):
     root, _, path, log = _paths(root, board)
     existing = _status(board, _read(path), log)
     if existing['running']:
@@ -99,7 +99,9 @@ def start(root, board, port=0, tunnel=False, cloudflared=None, timeout=60):
     environment = os.environ.copy()
     environment[_SECRET_ENV] = secret
     environment['PYTHONIOENCODING'] = 'utf-8'  # Private log encoding is fixed across platforms.
-    command = [sys.executable, '-m', 'chalkboard.preview', str(root), board, '--port', str(port)]
+    command = [sys.executable, '-m', 'chalkboard.preview', str(root), board]
+    if port is not None:
+        command.extend(['--port', str(port)])
     if tunnel:
         command.append('--tunnel')
     if cloudflared:
@@ -162,7 +164,7 @@ def _worker():
     parser = argparse.ArgumentParser()
     parser.add_argument('root')
     parser.add_argument('board')
-    parser.add_argument('--port', type=int, default=0)
+    parser.add_argument('--port', type=int)
     parser.add_argument('--tunnel', action='store_true')
     parser.add_argument('--cloudflared')
     args = parser.parse_args()

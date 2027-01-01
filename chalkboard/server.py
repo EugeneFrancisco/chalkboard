@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import errno
 import hashlib
 import tempfile
 import shutil
@@ -153,16 +154,23 @@ def save_markdown(root, node, command):
 
 class ViewerServer(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = True
+    # On Windows SO_REUSEADDR can let two live listeners share a port.
+    allow_reuse_address = os.name != 'nt'
 
-    def __init__(self, root, board, port=8743, management_token=None):
+    def __init__(self, root, board, port=None, management_token=None):
         self.store = Store(Path(root))
         self.store.get_board(board)  # fail before binding if board is invalid
         self.board = board
         self.public_origin = None
         self.management_token = management_token
         self.token = secrets.token_urlsafe(32)
-        super().__init__(('127.0.0.1', port), ViewerHandler)
+        try:
+            super().__init__(('127.0.0.1', 8743 if port is None else port), ViewerHandler)
+        except OSError as exc:
+            if port is not None or exc.errno != errno.EADDRINUSE:
+                raise
+            # Bind directly to port zero so concurrent launches cannot race for a free port.
+            super().__init__(('127.0.0.1', 0), ViewerHandler)
         self.cookie_name = f'chalkboard_session_{self.server_port}'
 
     def configure_public_origin(self, origin):
@@ -493,7 +501,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.error('IO_ERROR', str(exc), 400)
 
 
-def serve(root, board, port=8743, open_browser=False, tunnel=False, cloudflared=None, management_token=None, ready_callback=None):
+def serve(root, board, port=None, open_browser=False, tunnel=False, cloudflared=None, management_token=None, ready_callback=None):
     import webbrowser
     from .tunnel import QuickTunnel
     server = ViewerServer(root, board, port, management_token=management_token)

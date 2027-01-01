@@ -410,7 +410,7 @@ chalkboard view research --background --no-browser --json
 chalkboard preview status --board research --json
 ```
 
-For JSON viewer output, use `--background`. Repeat the same command to reuse a running preview.
+For JSON viewer output, use `--background`. Repeat the same command to reuse a running preview. To keep another board open alongside it, run the command with the other board's name. Each new viewer started by `view` or `new` tries port 8743, then uses a free port if it's busy. Read the port from `local_url`. Use `--port 0` for any free port or a nonzero `--port` to require that port at startup.
 
 Check `running` and share the complete `local_url` or, for remote access, `public_url`. Add `--tunnel` to `view` for a temporary Cloudflare link (`cloudflared` required). To stop the preview or switch modes, first run `chalkboard preview stop --board research --json`. Restarting generates a fresh login link.
 

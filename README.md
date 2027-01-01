@@ -38,7 +38,7 @@ cd /move/u/eugenef/chalkboard
 python3 tests/workspace.py demo --view
 ```
 
-Keep that command running. It prints a localhost URL containing a session token. In a **new terminal on your Mac**, forward the port through SSH:
+Keep that command running. It prints a localhost URL containing a session token. In a **new terminal on your Mac**, forward the port through SSH. Replace both occurrences of `8743` with the port in the printed URL.
 
 ```sh
 ssh -N -L 8743:127.0.0.1:8743 YOUR_USERNAME@visionlab20.stanford.edu
@@ -46,7 +46,7 @@ ssh -N -L 8743:127.0.0.1:8743 YOUR_USERNAME@visionlab20.stanford.edu
 
 Open the **complete URL printed by the Linux command** in your Mac's browser. It looks like `http://localhost:8743/?board=default&token=...`. The token is exchanged for a session cookie and removed from the address bar. Reopening the server generates a new token. The board references Linux files while you view it this way.
 
-If local port 8743 is busy, use `-L 8744:127.0.0.1:8743` and change only the URL's port to 8744. If the Linux port is busy, start the viewer with `--port 8745` and forward to that port. Use Ctrl+C to stop either the server or SSH forwarding.
+If port 8743 is busy on your Mac and the viewer uses 8743 on Linux, use `-L 8744:127.0.0.1:8743` and change only the URL's port to 8744. Use Ctrl+C to stop either the server or SSH forwarding.
 
 ## Your own directory
 
@@ -60,6 +60,8 @@ chalkboard new research --no-browser
 `chalkboard init` creates `.chalkboard/.gitignore` with a single `*` rule so Git ignores local boards, history, and preview credentials. Run it again in an older workspace to add the rule without resetting your boards. It leaves existing ignore files alone. Files Git already tracks stay tracked.
 
 `new` creates a named board and starts its server. Use `--no-open` to create without starting a server. To resume later, use `chalkboard view research --no-browser`. `chalkboard ls` lists boards.
+
+To open another board alongside the first, run `chalkboard new notes` or `chalkboard view notes` in another terminal. Each viewer tries port 8743 first and automatically gets a free port if it's busy. Use the link printed for each board. Pass `--port 8744` to require a specific port or `--port 0` to let the system choose from the start.
 
 ## Using the canvas
 

@@ -42,7 +42,7 @@ chalkboard -C /path/to/workspace preview stop --board default
 
 Stopping the preview shuts down its viewer and Cloudflare child process. If the tunnel exits unexpectedly the viewer also stops; status will no longer report a working link. Run `view --tunnel --background` again to create a new preview. Machine reboot, process termination, or remote infrastructure failure can still end a preview; this is not a permanent hosting service.
 
-Omit `--background` to run in the foreground, where Ctrl+C stops both processes. Keep that foreground command running. Rerun it after termination to obtain a new public link. A free port can be chosen with `--port 8744` or `--port 0`; no SSH forwarding is required. Use `--cloudflared /path/to/cloudflared` to select an executable. Starting a tunnel is incompatible with `new --no-open`.
+Omit `--background` to run in the foreground, where Ctrl+C stops both processes. Keep that foreground command running. Rerun it after termination to obtain a new public link. Multiple boards can run at once. Each new viewer tries port 8743 and automatically uses a free port if it's busy. Its tunnel follows the assigned port without SSH forwarding. Use `--cloudflared /path/to/cloudflared` to select an executable. Starting a tunnel is incompatible with `new --no-open`.
 
 Each invocation creates a temporary accountless Quick Tunnel with no persistent hostname. This is a development preview mechanism. A permanent remote option remains a separate design task. Cloudflare describes Quick Tunnel lifecycle and limits in its [Quick Tunnel documentation](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
 
@@ -78,7 +78,7 @@ The owner was using Safari in China when reporting this. **No China-specific net
 - Cloudflare error 1033 or an expired link: inspect `preview status`; restart the stopped preview and use its current Public link.
 - `UNAUTHORIZED`: open the complete token-bearing Public link from the currently running command.
 - `INVALID_ORIGIN`: use the integrated command; a manually attached tunnel lacks the viewer's configured public origin.
-- Port already in use: stop the older viewer or supply another `--port`.
+- If a requested port is already in use, omit `--port` or pass `--port 0` to choose a free port automatically.
 
 ## Verification
 

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from urllib.parse import urlsplit
 
 from chalkboard import preview
 from chalkboard.server import ViewerServer
@@ -65,6 +66,15 @@ class PreviewTests(unittest.TestCase):
         record = json.loads(record_path.read_text(encoding='utf-8'))
         self.assertNotIn('access_token', record)
         self.assertNotIn('management_token', record)
+
+    def test_default_viewers_run_and_stop_independently(self):
+        first = self.cli('view', 'demo', '--background')
+        second = self.cli('new', 'other', '--background')
+        self.addCleanup(preview.stop, self.root, 'other')
+        self.assertNotEqual(urlsplit(first['local_url']).port, urlsplit(second['local_url']).port)
+        self.assertTrue(self.cli('preview', 'status', '--board', 'demo')['running'])
+        self.assertTrue(self.cli('preview', 'stop', '--board', 'demo')['stopped'])
+        self.assertTrue(self.cli('preview', 'status', '--board', 'other')['running'])
 
     def test_stale_record_does_not_produce_a_working_link(self):
         _, _, path, _ = preview._paths(self.root, 'demo')
