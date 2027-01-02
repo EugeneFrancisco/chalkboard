@@ -8,7 +8,7 @@ See the [client guide](../chalkboard/AGENTS.md#find-a-board-or-create-one) for i
 
 ## User-level agent setup
 
-[`chalkboard setup`](../README.md#agent-commands) runs independently of workspace storage. It copies the packaged [skill](../chalkboard/SKILL.md) to the current user's skill directories. To support another agent with the same skill format, add its display name, home-relative skills directory and invocation to `AGENTS` in [skills.py](../chalkboard/skills.py). Keep workspace instructions in the generated `.chalkboard/AGENTS.md` so updates to board commands only require a guide refresh.
+[`chalkboard setup`](../README.md#agent-commands) runs independently of workspace storage. It copies the packaged [skill](../chalkboard/SKILL.md) to the current user's skill directories. To support another agent with the same skill format, add its display name, home-relative skills directory and invocation to `AGENTS` in [skills.py](../chalkboard/skills.py). The skill runs `chalkboard guide` to load the [client guide](../chalkboard/AGENTS.md) directly from the package. This selects instructions for the executable on PATH, even after an upgrade changes the installation path. Workspace discovery and all API details live in the guide. Initialization and viewer launch leave any legacy instruction files alone.
 
 The management comment in `SKILL.md` identifies copies eligible for replacement. Preserve it across releases. Setup skips identical files, rejects unmarked files and symlinks, and handles each destination independently. `chalkboard setup --json` returns per-agent results in `data.integrations` on success. If any destination fails, it exits with status 1 and includes all results in `error.integrations` with code `SETUP_FAILED`.
 
@@ -30,7 +30,7 @@ The following concepts cover current behavior and longer-term requirements.
 
 | Entity | Information |
 | --- | --- |
-| Workspace | Storage version, board inventory, source tracking, exported guides and private runtime records |
+| Workspace | Storage version, board inventory, source tracking and private runtime records |
 | Board metadata | Board identity/name, timestamps and editable `description` defaulting to an empty string. SQLite is authoritative. JSON exports are derived. |
 | Board state | Nodes, positions, dimensions, presentation, board-owned content, group relationships, sufficient state to restore the committed layout |
 | Node instance | Stable node ID, type, geometry, resize behavior, collapse state, prior expanded presentation, optional source reference |

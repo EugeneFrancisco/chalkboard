@@ -3,6 +3,7 @@
   const $ = id => document.getElementById(id);
   const UNIT = 24;
   const collapsedSize = {width:10,height:2};
+  const numpySize = {width:18,height:12};
   const deckSize = {width:24,height:20};
   const boardName = new URLSearchParams(location.search).get('board') || 'default';
   const canvas = $('canvas'), world = $('world'), nodesElement = $('nodes');
@@ -92,11 +93,12 @@
   const isMetric = node => node.type==='tensorboard' || node.type==='wandb';
   function fileSpec(entry,point) {
     const name=entry.name || String(entry.path).split(/[\\/]/).pop(),directory=!!entry.directory;
-    const kind=entry.kind||(!directory && Metrics.kind(name))||(directory?'folder':/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|webp|bmp|hei[cf])$/i.test(name)?'image':
+    const kind=entry.kind||(!directory && Metrics.kind(name))||(directory?'folder':/\.np[yz]$/i.test(name)?'numpy':/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|webp|bmp|hei[cf])$/i.test(name)?'image':
       /\.(mp4|m4v|mov|webm)$/i.test(name)?'video':officeKind(name)||(textExtensions.test(name)?'text':'file'));
-    const type=['folder','pdf','powerpoint','image','video','tensorboard','wandb'].includes(kind)?kind:'file';
+    const type=['folder','pdf','numpy','powerpoint','image','video','tensorboard','wandb'].includes(kind)?kind:'file';
     return {id:makeID('node_'),type,x:point.x,y:point.y,width:type==='video'?16:10,height:type==='video'?9:directory||kind==='file'?2:8,
       ...(type==='image'?entry.imageSize:{}),
+      ...(type==='numpy'?numpySize:{}),
       ...(type==='powerpoint'?{...deckSize,slide:1,powerpoint_view:'slide'}:{}),
       ...(isMetric({type})?{width:22,height:14,metrics:{}}:{}),
       ...(type==='pdf'?{width:18,height:27,page:1,pdf_view:'page'}:{}),
@@ -194,7 +196,7 @@
         Object.assign(n,collapsedSize,{collapsed:true});
       }
       else if(change.op==='expand'&&canExpand(n)){
-        const saved=n.expanded||(n.type==='powerpoint'?deckSize:isMetric(n)?{width:22,height:14}:{width:12,height:8});
+        const saved=n.expanded||(n.type==='powerpoint'?deckSize:n.type==='numpy'?numpySize:isMetric(n)?{width:22,height:14}:{width:12,height:8});
         const width=Math.max(1,saved.width),height=Math.max(1,saved.height);
         n.x+=(n.width-width)/2;n.y+=(n.height-height)/2;
         Object.assign(n,{width,height,collapsed:false});
@@ -598,6 +600,7 @@
     let kind = 'generic';
     if (type === 'folder') return '/icons/folder.svg';
     if (Metrics.kind(name)) return '/icons/metrics.svg';
+    if (type === 'numpy' || /\.np[yz]$/i.test(name)) return '/icons/numpy.svg';
     if (type === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg|tiff?|hei[cf]|avif)$/i.test(name)) kind = 'image';
     else if (/\.pptx?$/i.test(name)) return '/icons/powerpoint.svg';
     else if (/\.(docx?|odt|rtf)$/i.test(name)) kind = 'word';
@@ -620,6 +623,13 @@
     header.append(glyph, label);
     content.append(header);
     return header;
+  }
+
+  function destroyPreview(element) {
+    element.documentView?.destroy();
+    element.metrics?.destroy();
+    element.numpyView?.destroy();
+    element.querySelector('.node-content')?.graphObserver?.disconnect();
   }
 
   function createNode(node) {
@@ -664,7 +674,10 @@
       };
     } else {
       const header = appendFileHeader(content, node);
-      if(node.type==='pdf'||node.type==='powerpoint'){
+      if(node.type==='numpy'){
+        element.numpyView=NumPy.mount(content,header,node);
+        element.previewReady=element.numpyView.ready;
+      }else if(node.type==='pdf'||node.type==='powerpoint'){
         element.classList.add('file');
         const slides=node.type==='powerpoint';
         const viewer=slides?window.ChalkboardPowerPoint:window.ChalkboardPDF;
@@ -676,7 +689,7 @@
         preview.addEventListener('scroll',()=>{if(preview.isConnected&&preview.dataset.loading!=='true')previewOffsets.set(node.id,{left:preview.scrollLeft,top:preview.scrollTop});});
         if(office){
           content.classList.add('office-content');
-          window.ChalkboardOffice.mount(content,preview,office,{
+          element.officeView=window.ChalkboardOffice.mount(content,preview,office,{
             activeSheet:activeWorksheets.get(node.id)||0,
             fetchSheet:sheet=>api(sourceURL(node, sheet)),
             onSheet:(sheet,initial)=>{
@@ -687,7 +700,7 @@
           });
         }else{
           content.append(preview);
-          if(isPreview(node))loadPreview(node,preview);else preview.textContent='Preview unavailable';
+          if(isPreview(node))element.previewReady=loadPreview(node,preview);else preview.textContent='Preview unavailable';
         }
       }
     }
@@ -712,6 +725,7 @@
   }
 
   function startMarkdown(node, event) {
+    find.dismiss();
     const element = event.target.closest('.node');
     const pre = element.querySelector('.file-preview');
     if (!pre || markdownEdit || node.source.pending) return;
@@ -796,14 +810,54 @@
     }
   }
 
+  function centerResult(node, panel) {
+    const mobile = matchMedia('(max-width: 650px)').matches;
+    const left = mobile ? 0 : panel.right, top = $('toolbar').getBoundingClientRect().bottom + 12;
+    const width = innerWidth - left, height = (mobile ? panel.top : innerHeight - 55) - top;
+    const zoom = Math.max(.12, Math.min(1.5, (width-48)/(node.width*UNIT), (height-36)/(node.height*UNIT)));
+    camera = {x:left+width/2-(node.x+node.width/2)*UNIT*zoom,
+              y:top+height/2-(node.y+node.height/2)*UNIT*zoom, zoom};
+    view();
+  }
+
+  function expandedPreview(node) {
+    const copy = structuredClone(node);
+    applyLocal({nodes:[copy]}, {op:'expand',ids:[copy.id]});
+    const element = createNode(copy);
+    element.classList.add('find-expanded');
+    element.hidden = true;
+    element.inert = true;
+    world.append(element);
+    if (element.documentView) element.previewReady = element.documentView.show(copy.slide??copy.page, copy.powerpoint_view??copy.pdf_view);
+    return {element, node:copy};
+  }
+
+  const find = ChalkboardFind({renderedNodes, renderSelection, centerResult, expandedPreview, fileIcon,
+    nodes:()=>board.nodes, zoom:()=>camera.zoom, selection:()=>[...selection], toast});
+  window.addEventListener('keydown', event => {
+    if (event.isComposing || gesture || window.Chalkboard?.interactionLocked || document.querySelector('dialog[open]')) return;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase()==='f') {
+      event.preventDefault();
+      event.stopPropagation();
+      finishEdit();
+      hideMenu();
+      const focused = event.target.closest('.node')?.dataset.id;
+      find.open(focused && !selection.has(focused) ? [focused] : [...selection]);
+    } else if (find.keydown(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
+
   document.addEventListener('pointerdown', event => {
-    if (!markdownEdit || event.target === markdownEdit.input || event.target === markdownEdit.reload) return;
+    if (!markdownEdit || event.target.closest('#find-panel') || event.target === markdownEdit.input || event.target === markdownEdit.reload) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (find.dismiss()) return;
     saveMarkdown(true);
   }, true);
   document.addEventListener('keydown', event => {
-    if (!markdownEdit || event.isComposing) return;
+    if (!markdownEdit || event.target.closest('#find-panel') || event.isComposing) return;
     event.stopImmediatePropagation();
     if (event.key === 'Escape' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's')) {
       event.preventDefault();
@@ -824,7 +878,7 @@
       previewCache.set(key, data); if (previewCache.size > 100) previewCache.delete(previewCache.keys().next().value);
       if (isMarkdown(node) && pre.isConnected) return showMarkdown(node, pre, data);
       if(pre.isConnected){pre.textContent=text;pre.dataset.loading='false';restorePreviewScroll(pre);}
-    } catch (_) { if(pre.isConnected){pre.textContent='Preview unavailable';pre.dataset.loading='false';} }
+    } catch (_) { if(pre.isConnected){pre.textContent='Preview unavailable';pre.dataset.unavailable='true';pre.dataset.loading='false';} }
   }
   function restorePreviewScroll(pre){const offset=previewOffsets.get(pre.dataset.nodeId);if(offset){pre.scrollLeft=offset.left;pre.scrollTop=offset.top;}}
   function renderChange() {
@@ -841,7 +895,7 @@
     for(const pre of nodesElement.querySelectorAll('.file-preview[data-node-id]'))if(pre.dataset.loading!=='true')previewOffsets.set(pre.dataset.nodeId,{left:pre.scrollLeft,top:pre.scrollTop});
     const existing = renderedNodes();
     const wanted=new Set(board.nodes.map(node=>node.id));
-    for(const [id,element] of existing)if(!wanted.has(id)){element.documentView?.destroy();element.metrics?.destroy();element.remove();}
+    for(const [id,element] of existing)if(!wanted.has(id)){destroyPreview(element);element.remove();}
     let cursor=nodesElement.firstChild;
     awaitingSources=false;
     for(const node of board.nodes){
@@ -851,7 +905,7 @@
         awaitingSources=true;
         styleNode(element,node);
       }else if(!element||(node.type!=='arrow' && renderedSignatures.get(element)!==contentSignature(node))){
-        element?.documentView?.destroy();element?.metrics?.destroy();
+        if(element)destroyPreview(element);
         const replacement=createNode(node);
         if(element?.isConnected){if(cursor===element)cursor=element.nextSibling;element.replaceWith(replacement);}
         element=replacement;
@@ -866,11 +920,14 @@
         if(node.type==='image'&&!node.collapsed){const image=element.querySelector('img');if(image){image.onload=()=>layoutImage(image,nodeById(node.id)||node);layoutImage(image,node);}}
       }
       if(!retained)element.metrics?.show(node);
-      if(!retained)element.documentView?.show(node.slide??node.page,node.powerpoint_view??node.pdf_view);
+      if(!retained && element.documentView && !find.visiting(element))
+        element.previewReady=element.documentView.show(node.slide??node.page,node.powerpoint_view??node.pdf_view);
       if(element===cursor)cursor=cursor.nextSibling;
       else nodesElement.insertBefore(element,cursor);
     }
-    nodesElement.querySelectorAll('.file-preview[data-node-id]').forEach(restorePreviewScroll);renderSelection();updateToolbar();
+    nodesElement.querySelectorAll('.file-preview[data-node-id]').forEach(restorePreviewScroll);
+    find.reconcile();
+    renderSelection();updateToolbar();
   }
   function renderGeometry() {
     Arrows.refresh(board.nodes);
@@ -886,7 +943,9 @@
     world.querySelectorAll('.selection-outline,.arrow-handle').forEach(el => el.remove());
     for (const el of nodesElement.children) el.classList.toggle('selected', selection.has(el.dataset.id));
     const box = $('selection-box'), b = bounds(); box.hidden = !b || !!editing;
-    if (!b || editing) return;
+    if (editing) return;
+    renderOutlines();
+    if (!b) return;
     if(selection.size===1 && selected()[0].type==='arrow'){
       box.hidden=true;
       Arrows.handles(world,selected()[0]);
@@ -917,19 +976,23 @@
         frame.append(handle);
       }
     }
-    if (selection.size > 1) for (const n of selected()) {
+    updateSelectionScale();
+  }
+  function renderOutlines() {
+    if (!find.hasResults() && selection.size < 2) return;
+    for (const n of board.nodes) {
+      const matched=find.outlined(n.id);
+      if (!matched && !(selection.size > 1 && selection.has(n.id))) continue;
       const outline=document.createElement('div'); outline.className='selection-outline';
+      if(matched)outline.classList.add('find-node');
       Object.assign(outline.style,{left:`${n.x*UNIT-2}px`,top:`${n.y*UNIT-2}px`,width:`${n.width*UNIT+4}px`,height:`${n.height*UNIT+4}px`}); world.append(outline);
     }
-    updateSelectionScale();
   }
   // Camera movement leaves selection membership and world bounds unchanged.
   function updateSelectionScale() {
-    const box = $('selection-box');
     world.style.setProperty('--screen-px',`${1/camera.zoom}px`);
-    if (box.hidden) return;
     for (const outline of world.getElementsByClassName('selection-outline')) {
-      outline.style.borderWidth = `${.6/camera.zoom}px`;
+      if (!outline.classList.contains('find-node')) outline.style.borderWidth = `${.6/camera.zoom}px`;
     }
   }
   function updateToolbar() { document.dispatchEvent(new CustomEvent('chalkboard:state')); }
@@ -953,6 +1016,7 @@
   function startEdit(id) {
     const node=nodeById(id);
     if (!node || node.collapsed || !['text','shape'].includes(node.type)) return;
+    find.dismiss();
     finishEdit(); setSelection([id]);
     const element=[...nodesElement.children].find(el=>el.dataset.id===id);
     const target=element.querySelector('.node-text-value');
@@ -1070,9 +1134,9 @@
     Object.assign(n,g.changes);
     renderGeometry();
   }
-  function addGraph(file) {
+  function addGraph(initial) {
     const center = worldPoint({clientX:innerWidth/2,clientY:innerHeight/2});
-    Graphs.edit(null,center,file ? {file} : {});
+    Graphs.edit(null,center,initial);
   }
   function overGraphTool(event) {
     // Pointer capture keeps event.target on the dragged node.
@@ -1100,7 +1164,7 @@
   canvas.addEventListener('pointerdown', event => {
     if(markdownEdit||window.Chalkboard?.interactionLocked||event.button===2)return;
     hideMenu();
-    if(activeTool!=='arrow' && event.target.closest('.video-controls'))return;
+    if(activeTool!=='arrow' && event.target.closest('.video-controls,.numpy-controls,.numpy-pages,.numpy-view button'))return;
     if(activeTool!=='arrow'&&event.button===0&&event.target.closest('.office-tabs button,.page-controls'))return;
     const preview=event.target.closest('.file-preview,.office-tabs');
     if(activeTool!=='arrow'&&preview){const rect=preview.getBoundingClientRect(),vertical=preview.scrollHeight>preview.clientHeight&&event.clientX>=rect.right-Math.max(8,(preview.offsetWidth-preview.clientWidth)*camera.zoom),horizontal=preview.scrollWidth>preview.clientWidth&&event.clientY>=rect.bottom-Math.max(8,(preview.offsetHeight-preview.clientHeight)*camera.zoom);if(vertical||horizontal)return;}
@@ -1128,9 +1192,7 @@
       if(event.shiftKey){const next=new Set(selection);if(next.has(node.id)){for(const id of expandGroups([node.id]))next.delete(id);}else next.add(node.id);setSelection(next);}
       else if(!selection.has(node.id))setSelection([node.id]);
       gesture={type:'move',start:point,video:event.shiftKey?null:nodeElement.querySelector('video'),nodes:structuredClone(selected()),moved:false};
-      const path = node.source?.workspace_path;
-      if(selection.size===1 && selection.has(node.id) && path && node.source.kind==='text' && /\.csv$/i.test(path))
-        gesture.csv=path;
+      if(selection.size===1 && selection.has(node.id))gesture.graph=Graphs.link(node);
     }else if(event.button===0){
       if(!event.shiftKey)setSelection([]);
       gesture={type:'marquee',start:point,screen:{x:event.clientX,y:event.clientY},initial:new Set(selection),moved:false};
@@ -1152,7 +1214,7 @@
       previewArrow(point,event);
     }else if(g.type==='edit-arrow')editArrow(g,point,event);
     else if(g.type==='move'){
-      if(g.csv)previewGraphDrop(g,event);
+      if(g.graph)previewGraphDrop(g,event);
       for(const old of g.nodes){
         const node=nodeById(old.id);
         if(old.type==='arrow'){
@@ -1237,11 +1299,11 @@
       add(g.tool,point,{width:Math.max(.2,width),height:Math.max(.2,height)});
       return;
     }
-    const linkCSV = !cancel && g.moved && g.csv && overGraphTool(event);
-    if((cancel || linkCSV) && g.nodes){
+    const linkGraph = !cancel && g.moved && g.graph && overGraphTool(event);
+    if((cancel || linkGraph) && g.nodes){
       for(const old of g.nodes)Object.assign(nodeById(old.id),old);
       renderGeometry();updateToolbar();
-      if(linkCSV)addGraph(g.csv);
+      if(linkGraph)addGraph(g.graph);
       return;
     }
     if(!cancel && !g.moved && g.video)togglePlayback(g.video);
@@ -1288,7 +1350,7 @@
       return;
     }
     if(editing)return;
-    const preview=window.Chalkboard?.interactionLocked?null:event.target.closest('.file-preview,.office-tabs,.metric-legend');
+    const preview=window.Chalkboard?.interactionLocked?null:event.target.closest('.file-preview,.office-tabs,.metric-legend,.numpy-controls,.numpy-pages');
     if(preview){
       // Trackpads often report small deltas on both axes. Route the gesture
       // according to its dominant axis, including at that scrollbar's limit.
@@ -1404,7 +1466,7 @@
     Object.assign(element.style,{pointerEvents:'none',opacity:'.85',zIndex:'100'});world.append(element);
     let finished=false;
     const move=event=>{if(finished)return;const point=worldPoint(event);value.x=point.x;value.y=point.y;styleNode(element,value);};
-    return {move,drop:event=>{if(finished)return Promise.resolve(null);move(event);finished=true;element.documentView?.destroy();element.metrics?.destroy();element.remove();return command({op:'add',node:{id:value.id,file:entry.path,x:value.x,y:value.y,_entry:entry}},{selectAdded:true});},cancel:()=>{finished=true;element.documentView?.destroy();element.metrics?.destroy();element.remove();}};
+    return {move,drop:event=>{if(finished)return Promise.resolve(null);move(event);finished=true;destroyPreview(element);element.remove();return command({op:'add',node:{id:value.id,file:entry.path,x:value.x,y:value.y,_entry:entry}},{selectAdded:true});},cancel:()=>{finished=true;destroyPreview(element);element.remove();}};
   }
   canvas.addEventListener('dragover',event=>{event.preventDefault();event.dataTransfer.dropEffect='link';});
   canvas.addEventListener('drop',event=>{
@@ -1415,7 +1477,7 @@
   });
   document.addEventListener('keydown',event=>{
     const target=event.target,formTarget=target.matches('input,textarea,select,[role=combobox]')||target.isContentEditable;
-    if(event.isComposing||window.Chalkboard?.interactionLocked)return;
+    if(event.isComposing||target.closest('#find-panel')||window.Chalkboard?.interactionLocked)return;
     if ((event.metaKey||event.ctrlKey) && !event.altKey && !event.shiftKey &&
         (editing || !formTarget) && !markdownEdit && !document.querySelector('dialog[open]')) {
       const key=event.key.toLowerCase();
@@ -1441,7 +1503,7 @@
         nodesElement.querySelector(`[data-id="${node.id}"]`));
       if(deck?.documentView){event.preventDefault();deck.documentView.step(event.key==='PageDown'?1:-1);return;}
     }
-    if(target.closest('.video-controls,.office-tabs,.pdf-controls'))return;
+    if(target.closest('.video-controls,.office-tabs,.pdf-controls,.numpy-controls,.numpy-pages,.numpy-view button'))return;
     if(target.closest('.powerpoint-controls')&&!(event.metaKey||event.ctrlKey))return;
     if(target.closest('.metric-card button,#minimap-toggle')&&(event.key==='Enter'||event.code==='Space'))return;
     if(target.closest('.style-tool,.style-panel') && (event.key==='Enter'||event.code==='Space'))return;
@@ -1485,7 +1547,7 @@
       }
     }catch(_){saveState('Disconnected',true);}finally{polling=false;}
   },2000);
-  window.Chalkboard={getState:()=>({board,selection:[...selection],editing:editing?.id || markdownEdit?.node.id,activeTool,pending}),selected,formatTargets,toggleTextStyle,setTool,updateSelected,command,finishEdit,api,apiURL,sourceURL,fileIcon,canCrop,toast,addPaths,beginFileDrag,setSelection,openMenu,toggleMenu,zoomAt,resetZoom:()=>zoomAt(1/camera.zoom),fit};
+  window.Chalkboard={find:find.api,getState:()=>({board,selection:[...selection],editing:editing?.id || markdownEdit?.node.id,activeTool,pending}),selected,formatTargets,toggleTextStyle,setTool,updateSelected,command,finishEdit,api,apiURL,sourceURL,fileIcon,canCrop,toast,addPaths,beginFileDrag,setSelection,openMenu,toggleMenu,zoomAt,resetZoom:()=>zoomAt(1/camera.zoom),fit};
   $('graph-tool').onclick=()=>addGraph();
   view();initialLoad=loadBoard();
 })();

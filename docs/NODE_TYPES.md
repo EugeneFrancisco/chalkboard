@@ -78,7 +78,13 @@ When a referenced file is deleted or cannot be found, display a light gray squar
 
 ## Other implemented previews and graphs
 
-Supported text and code files have read-only previews. Markdown supports [source editing](PROTOTYPE.md#markdown-prototype). The [graph builder](PROTOTYPE.md#graphs) supports inline data, workspace CSV references and functions. Videos start paused. Click toggles playback, hover reveals play/pause and seeking, and dragging moves the window.
+Supported text and code files have read-only previews. Markdown supports [source editing](PROTOTYPE.md#markdown-prototype). The [graph builder](PROTOTYPE.md#graphs) supports inline data, workspace CSV and NumPy references, and functions. Videos start paused. Click toggles playback, hover reveals play/pause and seeking, and dragging moves the window.
+
+## NumPy arrays
+
+Open a `.npy` file as a read-only table. A `.npz` archive opens its first named array and offers a menu to switch arrays. A scalar occupies one cell, a vector uses one column and a matrix displays directly. For higher ranks, the first two dimensions supply rows and columns by default. Each other dimension starts at index zero.
+
+Keep dimension choices and fixed indices with each node so users can compare slices of one source. Changing a slice is an undoable board operation. Array values stay in the source. See [controls and limits](PROTOTYPE.md#numpy-arrays) and [agent commands](../chalkboard/AGENTS.md#numpy-nodes).
 
 ## Training logs
 
@@ -89,5 +95,4 @@ TensorBoard and Weights & Biases nodes show read-only local scalar histories. Ad
 | Type | Current intent |
 | --- | --- |
 | PyTorch / `.pt` | Intended as read-only file content; board presentation operations remain available |
-| NumPy | Future tensor/array visualization; editing policy TBD |
 | General code editing | Editing scope and source safety requirements remain open |

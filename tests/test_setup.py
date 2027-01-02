@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,13 +23,13 @@ class SetupTests(unittest.TestCase):
         self.project.mkdir()
         self.codex = self.home / '.agents/skills/chalkboard/SKILL.md'
         self.claude = self.home / '.claude/skills/chalkboard/SKILL.md'
-        self.env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
+        self.env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), PYTHONIOENCODING='utf-8')
         self.env.pop('SUDO_USER', None)
         self.env.pop('SUDO_UID', None)
 
     def cli(self, *args, expected=0):
         result = subprocess.run([sys.executable, str(REPO / 'bin/chalkboard'), *args],
-                                cwd=self.project, env=self.env, capture_output=True, text=True, timeout=10)
+                                cwd=self.project, env=self.env, capture_output=True, encoding='utf-8', timeout=10)
         self.assertEqual(result.returncode, expected, result.stderr + result.stdout)
         return result
 
@@ -47,7 +48,7 @@ class SetupTests(unittest.TestCase):
         os.utime(self.claude, (1000000000, 1000000000))
         before = self.claude.stat().st_mtime_ns
         self.cli('init')
-        self.assertTrue((self.project / '.chalkboard/AGENTS.md').is_file())
+        self.assertFalse((self.project / '.chalkboard/AGENTS.md').exists())
         self.assertEqual(self.codex.read_bytes(), SKILL + b'old instructions')
         result = json.loads(self.cli('setup', '--json').stdout)
         self.assertTrue(result['ok'])
@@ -57,6 +58,31 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(extra.read_text(), 'keep')
         self.assertEqual(self.claude.stat().st_mtime_ns, before)
         self.assertEqual(list(self.project.iterdir()), [self.project / '.chalkboard'])
+
+    def test_guide_tracks_executable_without_setup_or_workspace_refresh(self):
+        guide = (REPO / 'chalkboard/AGENTS.md').read_text(encoding='utf-8')
+        self.assertEqual(self.cli('guide').stdout, guide)
+        self.assertEqual(json.loads(self.cli('guide', '--json').stdout), {'ok': True, 'data': guide})
+        self.assertEqual(list(self.project.iterdir()), [])
+        self.cli('setup')
+        for skill in (self.codex, self.claude):
+            self.assertIn(b'`chalkboard guide`', skill.read_bytes())
+            self.assertNotIn(b'.chalkboard/AGENTS.md', skill.read_bytes())
+        self.cli('init')
+        stale = self.project / '.chalkboard/AGENTS.md'
+        stale.write_text('legacy copy')
+        # Simulate an upgrade that moves the installation.
+        upgraded = self.home / 'upgraded'
+        shutil.copytree(REPO / 'bin', upgraded / 'bin')
+        shutil.copytree(REPO / 'chalkboard', upgraded / 'chalkboard',
+                        ignore=shutil.ignore_patterns('web', '__pycache__'))
+        (upgraded / 'chalkboard/AGENTS.md').write_text('new guide')
+        current = subprocess.check_output([sys.executable, upgraded / 'bin/chalkboard', 'guide'],
+                                          cwd=self.project, env=self.env, encoding='utf-8', timeout=10)
+        self.assertEqual(current, 'new guide')
+        self.assertEqual(stale.read_text(), 'legacy copy')
+        self.assertEqual(self.codex.read_bytes(), SKILL)
+        self.assertEqual(self.claude.read_bytes(), SKILL)
 
     def test_unmanaged_skill_does_not_block_other_agent(self):
         self.codex.parent.mkdir(parents=True)

@@ -12,6 +12,7 @@
   function paragraphs(parent, items) {
     for (const item of items) {
       const line = document.createElement('div');
+      line.className = 'slide-line';
       styleText(line, item);
       line.style.textAlign = ({ctr:'center', r:'right', just:'justify'})[item.align] || 'left';
       line.style.paddingLeft = item.level * 1.25 + 'em';
@@ -160,8 +161,9 @@
       const target = Math.min(number, count);
       if (view === 'scroll' && stack.scrolling()) return stack.jump(target);
       indicate(target);
-      stack.show(target, count, view === 'scroll', aspectRatio);
+      const painting = stack.show(target, count, view === 'scroll', aspectRatio);
       firstSlide = null;
+      return painting;
     }
 
     function destroy() {
@@ -169,7 +171,9 @@
       stack.destroy();
       resize.disconnect();
     }
-    return {show, destroy, step:pager.step, currentPage: () => current};
+    // A find jump in continuous view leaves the last explicit page intact.
+    const reveal = number => stack.scrolling() ? stack.jump(number) : show(number,mode);
+    return {show, reveal, destroy, fetchSlide, step:pager.step, currentPage: () => current};
   }
   window.ChalkboardPowerPoint = {mount};
 })();

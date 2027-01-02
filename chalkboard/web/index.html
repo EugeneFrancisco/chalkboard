@@ -9,6 +9,10 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='6' fill='%232c302d'/%3E%3Cpath d='M10 21L21 10M11 10h10v11' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/pages.css">
+  <link rel="stylesheet" href="/find.css">
+  <link rel="stylesheet" href="/numpy.css">
+  <script src="/numpy.js" defer></script>
+  <script src="/find.js" defer></script>
   <script src="/markdown.js" defer></script>
   <script src="/pager.js" defer></script>
   <script src="/powerpoint.js" defer></script>
@@ -31,6 +35,18 @@
     </div>
     <div id="marquee" hidden></div>
   </main>
+  <aside id="find-panel" aria-label="Find in Chalkboard" hidden>
+    <form role="search">
+      <input type="search" placeholder="Find text" aria-label="Find text" autocomplete="off" required>
+      <button class="primary" type="submit">Search</button>
+      <button type="button" class="close-button" aria-label="Close search">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15"/></svg>
+      </button>
+    </form>
+    <div class="find-scope">Searching through: <span></span></div>
+    <div id="find-count" aria-live="polite"></div>
+    <div id="find-results"></div>
+  </aside>
   <div id="history" role="toolbar" aria-label="History">
     <button id="undo" title="Undo (⌘/Ctrl Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M16 5 8 12 16 19"/></svg></button>
     <button id="redo" title="Redo (⌘/Ctrl Shift Z)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M8 5 16 12 8 19"/></svg></button>
@@ -79,6 +95,15 @@
     <div class="style-options" role="group" aria-label="Path" data-field="snake">
       <button data-value="false" title="Straight" aria-label="Straight"></button>
       <button data-value="true" title="Snake mode" aria-label="Snake mode"></button>
+    </div>
+  </div>
+  <div id="color-picker" role="group" hidden>
+    <div class="color-square">
+      <input type="range" aria-label="Saturation">
+      <input type="range" aria-label="Brightness">
+    </div>
+    <div class="color-hue">
+      <input type="range" aria-label="Hue" max="360">
     </div>
   </div>
   <div id="text-style" class="floating style-panel" role="dialog" aria-label="Text style" hidden>

@@ -9,6 +9,7 @@
 
   function closeStyles() {
     if (!stylePanel) return;
+    closeColor();
     stylePanel.hidden = true;
     styleTrigger.setAttribute('aria-expanded','false');
     styleTrigger = stylePanel = null;
@@ -31,6 +32,37 @@
     stroke_width: node => node.stroke_width ?? 2,
     rounded: node => !!node.rounded
   };
+  const colorPanel = $('color-picker');
+  let colorButton = null, colorValue = null;
+  function applySwatch(group,value) {
+    const {field,style} = group.dataset;
+    board.updateSelected(style ? {fill:value,fill_style:style} : {[field]:value});
+  }
+  const setColor = Design.colorPicker(colorPanel, value=>{
+    colorValue = value;
+    applySwatch(colorButton.parentElement,value);
+  });
+  function closeColor() {
+    if (!colorButton) return;
+    colorButton.setAttribute('aria-expanded','false');
+    colorButton = colorValue = null;
+    colorPanel.hidden = true;
+    setColor(null);
+  }
+  function toggleColor(event) {
+    const button = event.currentTarget, group = button.parentElement;
+    if (colorButton===button) return closeColor();
+    closeColor();
+    colorButton = button;
+    button.setAttribute('aria-expanded','true');
+    colorPanel.setAttribute('aria-label',button.title);
+    (group.closest('.fill-grid') || group).after(colorPanel);
+    colorPanel.hidden = false;
+    refreshStyles(board.formatTargets());
+    positionStyles();
+    colorPanel.scrollIntoView({block:'nearest'});
+    if (!event.detail) colorPanel.querySelector('input').focus();
+  }
   // Keep endpoint identity (including its lock) independent of screen order.
   function arrowSides({start,end}) {
     const startLeft = start.x===end.x ? start.y<=end.y : start.x<end.x;
@@ -95,10 +127,21 @@
       const {field,style} = group.dataset;
       const targets = style && style!=='solid' ? shapes : field==='rounded' ? items.filter(node=>node.shape==='rectangle') : items;
       group.hidden = !targets.length;
+      if (group.hidden) {
+        if (group.contains(colorButton)) closeColor();
+        continue;
+      }
+      const value = String(styleValues[field](targets[0]));
+      const uniform = targets.every(node=>String(styleValues[field](node))===value &&
+        (!style || styleValues.fill_style(node)===style || (value==='transparent' && style==='solid')));
+      const preset = [...group.children].find(button=>button.dataset.value===value);
       for (const button of group.children) {
-        const active = targets.every(node=>String(styleValues[field](node))===button.dataset.value &&
-          (!style || button.dataset.value==='transparent' || styleValues.fill_style(node)===style));
+        const active = uniform && (preset ? button===preset : value!=='transparent' && button.classList.contains('custom-color'));
         button.setAttribute('aria-pressed',String(active));
+        if (button===colorButton && colorValue!==value) {
+          colorValue = value;
+          setColor(value);
+        }
       }
     }
     for (const button of stylePanel.querySelectorAll('[data-format]')) {
@@ -108,6 +151,15 @@
   }
   for (const group of document.querySelectorAll('.style-panel .palette')) {
     const {field,style} = group.dataset;
+    const custom = document.createElement('button');
+    custom.type = 'button';
+    custom.className = 'custom-color';
+    custom.title = 'Custom '+group.getAttribute('aria-label').toLowerCase();
+    custom.setAttribute('aria-label',custom.title);
+    custom.setAttribute('aria-controls',colorPanel.id);
+    custom.setAttribute('aria-expanded','false');
+    custom.onclick = toggleColor;
+    group.append(custom);
     const colors = Design.palette.map(({name,value,fill})=>({name,value:field==='fill'?fill:value}));
     if (style==='solid' || field==='border_color') colors.push({name:field==='fill'?'Transparent':'No border',value:'transparent'});
     for (const {name,value} of colors) {
@@ -133,8 +185,10 @@
     let value = button.dataset.value;
     if (field==='rounded') value = value==='true';
     if (field==='stroke_width') value = Number(value);
-    const changes = field==='fill' ? {fill:value,fill_style:button.parentElement.dataset.style} : {[field]:value};
-    button.onclick = ()=>board.updateSelected(changes);
+    button.onclick = ()=>{
+      if (button.closest('.palette')) closeColor();
+      applySwatch(button.parentElement,value);
+    };
   }
   for (const button of document.querySelectorAll('[data-format]')) {
     button.onclick = ()=>board.toggleTextStyle(button.dataset.format);

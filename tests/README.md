@@ -74,7 +74,7 @@ The harness prints the public login URL after it reaches this server through the
 
 Each tab starts with a disposable copy of a directory under [fixtures](fixtures/) and an empty board named `default`. The harness expects a Linux system with a merged /usr, Python 3.10+, and Codex with permission profiles and file-based login. It accepts a system bwrap or a local binary at `.tools/usr/bin/bwrap`.
 
-Choose a model (GPT-6 Luna by default) and enter a prompt. For example, try “Use the files in this directory to make a Chalkboard for planning our team retreat.” Each run starts a fresh Codex session with the exact prompt. To test discovery, omit any hint about the installed guide. For a control, ask it to read `.chalkboard/AGENTS.md` first. The embedded viewer opens the most recently changed board. The count reflects the end of the run. Reloading keeps each workspace. **Reset** replaces the active copy, including any file edits, once its run finishes.
+Choose a model (GPT-6 Luna by default) and enter a prompt. For example, try “Use the files in this directory to make a Chalkboard for planning our team retreat.” Each run starts a fresh Codex session with the exact prompt. To test discovery, omit any hint about the installed guide. For a control, ask it to run `chalkboard guide` first. The embedded viewer opens the most recently changed board. The count reflects the end of the run. Reloading keeps each workspace. **Reset** replaces the active copy, including any file edits, once its run finishes.
 
 The agent and viewer use separate Bubblewrap processes. Each mounts only its own workspace, the runtime and Chalkboard software, with private temporary storage. Codex uses a read-only login mount hidden from its tools by a filesystem deny rule. Networking is shared with the host, including loopback. Use trusted prompts. Runs time out after 15 minutes.
 
@@ -129,6 +129,7 @@ For board text and shape label editing in WebKit and Chromium, run
 /tmp/chalkboard-browser-venv/bin/python tests/browser_editor_zoom.py
 /tmp/chalkboard-browser-venv/bin/python tests/browser_text_bounds.py
 /tmp/chalkboard-browser-venv/bin/python tests/browser_border_width.py
+/tmp/chalkboard-browser-venv/bin/python tests/browser_custom_colors.py
 /tmp/chalkboard-browser-venv/bin/python tests/browser_cardstock.py --benchmark
 ```
 
@@ -150,9 +151,13 @@ Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_clipboard.py` for Ent
 
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_folders.py` for inline expansion, keyboard navigation, double-click entry, nested selection and drag placement. It defaults to Chromium and WebKit and accepts engine names as arguments.
 
-Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_graphs.py` for CSV drag previews, cancellation, linked bar plots, stacking, inline labels, reload and undo. It defaults to Chromium and WebKit and accepts engine names as arguments.
+Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_numpy.py` to compare a five-dimensional slice with NumPy, switch archive members, check precision and range hints, undo changes, reload, and page through a matrix. It runs Chromium and WebKit by default.
+
+Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_graphs.py` for CSV and NumPy drag previews, archive and slice settings, vector histograms, linked bar plots, stacking, inline labels, cancellation, reload and undo. It defaults to Chromium and WebKit and accepts engine names as arguments.
 
 Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_arrows.py chromium webkit firefox` with the installed engines you want to check. It compares live and saved routes, then exercises drawing, snapping, styles, segment and endpoint dragging, undo, reload, paste and cancellation. The shared cases in `test_arrows.py` cover all 16 pairs of locked sides and free tips in multiple directions.
+
+Run `/tmp/chalkboard-browser-venv/bin/python tests/browser_find.py` for scoped find, highlighting across formatting, keyboard and card navigation, temporary file views and unchanged history in Chromium and WebKit. Pass engine names to select particular browsers.
 
 Run the Office browser check with `/tmp/chalkboard-browser-venv/bin/python tests/browser_office.py`. It uses the bundled Word and Excel documents to check inline rendering, mouse and keyboard sheet switching, collapsing and reopening the workbook, and source-file integrity.
 

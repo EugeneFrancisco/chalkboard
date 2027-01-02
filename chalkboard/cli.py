@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from . import __version__
-from .store import ChalkboardError, Store, parse_command_json
+from .store import ChalkboardError, Store, numpy_preview, parse_command_json
 
 
 def common(parser):
@@ -30,7 +30,9 @@ def parser():
     setup = commands.add_parser('setup', help='Install the Chalkboard skill for the current user',
                                 description='Install user-level agent skills without sudo. Run init separately in each project.')
     setup.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='Machine-readable response')
-    add('init', 'Initialize the workspace or refresh its agent guides and add missing Git ignore rules')
+    guide = commands.add_parser('guide', help='Print the installed agent guide without opening a workspace')
+    guide.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='Machine-readable response')
+    add('init', 'Initialize or upgrade the workspace and add missing Git ignore rules')
     add('ls', 'List named boards')
     for name in ('new', 'view'):
         child = add(name, 'Create and open a board' if name == 'new' else 'Open a board in the local viewer')
@@ -66,7 +68,14 @@ def parser():
     item = node_command('metrics', help='Inspect scalar tags and latest values in a TensorBoard or W&B log')
     item.add_argument('--id', required=True, help='Log node ID')
     item.add_argument('--tag', help='Return preview points for this exact tag')
+    item = node_command('numpy', help='Inspect a NumPy node or preview another slice without editing the board')
+    item.add_argument('--id', required=True, help='NumPy node ID')
+    item.add_argument('--numpy', help='JSON slice settings to preview instead of the saved settings')
+    item.add_argument('--row', type=int, default=0, help='First row (zero-based)')
+    item.add_argument('--column', type=int, default=0, help='First column (zero-based)')
+    item.add_argument('--plot', action='store_true', help='Return numeric graph rows instead of a page of labels')
     item = node_command('add')
+    item.add_argument('--numpy', help='JSON slice settings for an .npy or .npz file')
     choice = item.add_mutually_exclusive_group(required=True)
     choice.add_argument('--file', help='Source path (reference only; never copied)')
     choice.add_argument('--text', help='Board-owned text')
@@ -173,6 +182,8 @@ def inspect_metrics(node, tag):
 
 
 def run(args):
+    if args.action == 'guide':
+        return Path(__file__).with_name('AGENTS.md').read_text(encoding='utf-8')
     if args.action == 'setup':
         from .skills import install_skills
         return install_skills()
@@ -206,8 +217,17 @@ def run(args):
         return store.get_board(name)['nodes']
     if args.node_action == 'metrics':
         return inspect_metrics(store.get_node(name, args.id), args.tag)
+    if args.node_action == 'numpy':
+        node = store.get_node(name, args.id)
+        if node['type'] != 'numpy':
+            raise ChalkboardError('UNSUPPORTED_PREVIEW', 'Choose a NumPy node.', 415)
+        settings = load_payload(args.numpy) if args.numpy is not None else node['numpy']
+        return numpy_preview(Path(node['source']['path']), settings, row=args.row,
+                             column=args.column, plot=args.plot)
     if args.node_action == 'add':
         node = {field: getattr(args, field) for field in ('x', 'y', 'width', 'height', 'font_size', 'color') if getattr(args, field) is not None}
+        if args.numpy is not None:
+            node['numpy'] = load_payload(args.numpy)
         if args.file is not None:
             node['file'] = args.file
         elif args.text is not None:
@@ -257,6 +277,8 @@ def main(argv=None):
         if result is not None:
             if getattr(args, 'json', False):
                 print(json.dumps({'ok': True, 'data': result}, ensure_ascii=False, allow_nan=False))
+            elif args.action == 'guide':
+                sys.stdout.write(result)
             elif args.action == 'init':
                 print('Initialized ' + result['directory'])
             elif args.action == 'ls':

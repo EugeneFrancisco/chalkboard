@@ -81,7 +81,7 @@ class CliTests(unittest.TestCase):
         git('add', '.')
         self.assertEqual(git('ls-files').splitlines(), ['notes.md'])
 
-    def test_reinit_refreshes_generated_files_and_preserves_project_files(self):
+    def test_reinit_restores_ignore_rules_and_preserves_project_files_and_legacy_guides(self):
         project = self.root / '.gitignore'
         project.write_text('build/\n')
         (self.root / 'AGENTS.md').write_text('project instructions')
@@ -91,15 +91,16 @@ class CliTests(unittest.TestCase):
         bundle = self.root / '.chalkboard'
         guides = [bundle / name for name in ('AGENTS.md', 'CLAUDE.md', 'GEMINI.md',
                                              '.github/copilot-instructions.md')]
-        expected = {path: path.read_bytes() for path in guides}
         for path in guides:
-            path.write_text('stale instructions')
+            self.assertFalse(path.exists())
+            path.parent.mkdir(exist_ok=True)
+            path.write_text('custom instructions')
         ignore = bundle / '.gitignore'
         ignore.unlink()
         self.run_cli('init')
         self.assertEqual(ignore.read_text(), '*\n')
         for path in guides:
-            self.assertEqual(path.read_bytes(), expected[path], path)
+            self.assertEqual(path.read_text(), 'custom instructions', path)
         ignore.write_text('*\n!shared.txt\n')
         self.run_cli('init')
         self.assertEqual(ignore.read_text(), '*\n!shared.txt\n')

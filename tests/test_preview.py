@@ -44,11 +44,10 @@ class PreviewTests(unittest.TestCase):
         guide = self.store.directory / 'AGENTS.md'
         guide.write_text('stale')
         entry = self.store.directory / 'CLAUDE.md'
-        entry.unlink()
         started = self.cli('view', 'demo', '--background', '--port', '0', '--no-browser')
         self.assertTrue(started['running'])
-        self.assertEqual(guide.read_bytes(), (REPO / 'chalkboard/AGENTS.md').read_bytes())
-        self.assertIn('@AGENTS.md', entry.read_text())
+        self.assertEqual(guide.read_text(), 'stale')
+        self.assertFalse(entry.exists())
         # The subprocess above has fully exited; these calls use new CLI processes.
         current = self.cli('preview', 'status', '--board', 'demo')
         self.assertTrue(current['running'])

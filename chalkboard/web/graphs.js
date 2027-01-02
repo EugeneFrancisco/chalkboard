@@ -1,6 +1,13 @@
 'use strict';
 const Graphs = (() => {
   const palette = Design.series;
+  const arrayFile = /\.np[yz]$/i;
+  function link(node) {
+    const file = node.source?.workspace_path;
+    if (!file) return;
+    if (node.source.kind === 'text' && /\.csv$/i.test(file)) return {file};
+    if (node.source.kind === 'numpy' && arrayFile.test(file)) return {file, numpy:node.numpy};
+  }
   // Parse only arithmetic. Board expressions never enter a JS evaluator.
   function compile(source) {
     const tokens = source.toLowerCase().match(/(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[a-z]+|[^\s]/g) || [];
@@ -55,14 +62,25 @@ const Graphs = (() => {
     return rows;
   }
 
-  async function readCSV(file) {
-    if (!file.toLowerCase().endsWith('.csv')) throw Error('Enter a workspace CSV path.');
+  async function readLink(file, numpy) {
+    if (arrayFile.test(file)) {
+      return Chalkboard.api(Chalkboard.apiURL('/api/file-preview', {
+        path:file, numpy:JSON.stringify(numpy || {}), plot:1
+      }));
+    }
+    if (!/\.csv$/i.test(file)) throw Error('Enter a workspace CSV path.');
     const url = Chalkboard.apiURL('/api/file-preview', {path:file});
     const response = await fetch(url);
     if (!response.ok) throw Error('Cannot read ' + file);
     const bytes = await response.arrayBuffer();
     if (bytes.byteLength > 1048576) throw Error('CSV exceeds 1 MiB.');
-    return table(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    return {rows:table(new TextDecoder('utf-8',{fatal:true}).decode(bytes))};
+  }
+
+  function plotRows(data) {
+    if (data.plot_error) throw Error(data.plot_error);
+    if (!data.rows.length) throw Error('No rows to plot.');
+    return data.rows;
   }
 
   function numericColumn(rows, key) {
@@ -150,7 +168,7 @@ const Graphs = (() => {
 
   async function render(host,g) {
     try {
-      const rows = g.file ? await readCSV(g.file) : g.rows;
+      const rows = g.file ? plotRows(await readLink(g.file,g.numpy)) : g.rows;
       const observer = new ResizeObserver(() => {
         try { draw(host,g,rows); }
         catch (error) { host.textContent = error.message; }
@@ -172,8 +190,10 @@ const Graphs = (() => {
           <label>Plot<select name="kind"><option value="scatter">Scatterplot</option><option value="line">Line</option>
             <option value="bar">Bar plot</option><option value="histogram">Histogram</option><option value="box">Box plot</option><option value="function">Function</option></select></label>
           <label>Title<input name="title" maxlength="160" placeholder="Optional"></label>
-          <label data-table>Data<select name="mode"><option value="rows">Type or paste</option><option value="file">Link CSV</option></select></label>
+          <label data-table>Data<select name="mode"><option value="rows">Type or paste</option>
+            <option value="file">Link CSV</option><option value="numpy">Link NumPy</option></select></label>
           <label data-file>Workspace path<input name="file" data-suggestions autocomplete="off" placeholder="data/measurements.csv"></label>
+          <div data-array hidden><div></div></div>
           <label data-rows>Table with headers · CSV or tabs<textarea name="rows" rows="6" spellcheck="false"></textarea></label>
           <div data-table class="channels">
             <label>X<select name="x"></select></label><label>Y<select name="y"></select></label>
@@ -192,20 +212,31 @@ const Graphs = (() => {
     const form = dialog.querySelector('form'), fields = form.elements;
     const preview = dialog.querySelector('.graph-preview'), status = dialog.querySelector('[role=status]');
     const save = dialog.querySelector('.primary');
+    const controls = dialog.querySelector('[data-array]');
+    const sliceControls = controls.firstElementChild;
     for (const [key,value] of Object.entries(original)) {
-      if (key !== 'rows') fields[key].value = value;
+      if (key !== 'rows' && key !== 'numpy') fields[key].value = value;
     }
-    fields.mode.value = original.file ? 'file' : 'rows';
+    fields.mode.value = !original.file ? 'rows' : arrayFile.test(original.file) ? 'numpy' : 'file';
     fields.rows.value = original.rows ? d3.csvFormat(original.rows) : 'x,y,group\n1,3,A\n2,5,A\n3,4,B\n4,7,B';
-    fields.file.suggestions = [];
+    let files = [];
+    function updateSuggestions() {
+      const numpy = fields.mode.value === 'numpy';
+      fields.file.placeholder = numpy ? 'data/measurements.npy' : 'data/measurements.csv';
+      fields.file.suggestions = files.filter(file => (numpy ? arrayFile : /\.csv$/i).test(file));
+    }
+    updateSuggestions();
     Design.init(dialog);
     Chalkboard.api('/api/files').then(({entries}) => {
-      fields.file.suggestions = entries.filter(e => !e.directory && /\.csv$/i.test(e.name)).map(e=>e.name);
+      files = entries.filter(e => !e.directory).map(e=>e.name);
+      updateSuggestions();
     }).catch(()=>{ /* Manual paths remain available. */ });
-    let recipe, generation = 0, timer, lastFile, cachedRows;
+    let recipe, generation = 0, timer, cachedData, slice = original.numpy;
+    const paths = {[fields.mode.value]:fields.file.value};
+    const choices = {x:original.x,y:original.y,color:original.color};
     function column(name, headers, fallback) {
       const select = fields[name];
-      const previous = select.options.length ? select.value : original[name];
+      const previous = choices[name];
       select.replaceChildren(...headers.map(h=>new Option(h || 'None',h)));
       select.value = headers.includes(previous) ? previous : fallback;
       Design.sync(select);
@@ -213,13 +244,15 @@ const Graphs = (() => {
     }
     async function refresh() {
       const current = ++generation;
-      const kind = fields.kind.value, math = kind === 'function', linked = fields.mode.value === 'file';
+      const kind = fields.kind.value, math = kind === 'function', linked = fields.mode.value !== 'rows';
+      const numpy = fields.mode.value === 'numpy';
       const histogram = kind === 'histogram';
       const show = (selector, visible) => dialog.querySelectorAll(selector).forEach(el=>el.hidden=!visible);
       show('[data-math]',math);
       show('[data-table]',!math);
       show('[data-file]',!math && linked);
       show('[data-rows]',!math && !linked);
+      controls.hidden = math || !numpy || !sliceControls.hasChildNodes();
       fields.y.parentElement.hidden = histogram;
       fields.bins.parentElement.hidden = !histogram;
       fields.bins.disabled = !histogram;
@@ -232,20 +265,37 @@ const Graphs = (() => {
           Object.assign(g,{expression:fields.expression.value,min:fields.min.valueAsNumber,max:fields.max.valueAsNumber});
         } else {
           if (linked) {
-            g.file = fields.file.value === original.file ? original.file : fields.file.value.trim();
-            if (g.file !== lastFile) {
-              rows = await readCSV(g.file);
+            const path = fields.file.value;
+            g.file = path === original.file || fields.file.suggestions.includes(path) ? path : path.trim();
+            if (numpy !== arrayFile.test(g.file))
+              throw Error(numpy ? 'Enter a workspace .npy or .npz path.' : 'Enter a workspace CSV path.');
+            if (!cachedData) {
+              const data = await readLink(g.file,slice);
               if (current !== generation) return;
-              lastFile = g.file;
-              cachedRows = rows;
-            } else rows = cachedRows;
+              cachedData = data;
+              if (numpy) {
+                controls.hidden = false;
+                NumPy.controls(sliceControls,data,settings=>{
+                  slice = settings;
+                  cachedData = null;
+                  schedule();
+                });
+              }
+            }
+            if (numpy) g.numpy = cachedData.numpy;
+            rows = plotRows(cachedData);
           } else {
             const text = fields.rows.value;
             rows = g.rows = table(text,text.split('\n')[0].includes('\t') ? '\t' : ',');
           }
           const headers = Object.keys(rows[0]);
-          g.x = column('x',headers,headers[0]);
-          const defaultY = headers.slice(1).find(key=>numericColumn(rows,key)) || headers[1] || headers[0];
+          // NumPy supplies an index alongside its data columns. Use two values
+          // where possible, or plot a vector against its row index.
+          const pair = numpy && headers.includes('c1');
+          const defaultX = numpy ? (pair || histogram ? 'c0' : 'index') : headers[0];
+          g.x = column('x',headers,defaultX);
+          const defaultY = numpy ? (pair ? 'c1' : 'c0')
+            : headers.slice(1).find(key=>numericColumn(rows,key)) || headers[1] || headers[0];
           const y = column('y',headers,defaultY);
           if (histogram) g.bins = fields.bins.valueAsNumber;
           else g.y = y;
@@ -263,11 +313,29 @@ const Graphs = (() => {
         }
       }
     }
-    form.oninput = () => {
+    function schedule() {
       generation++;
       save.disabled = true;
       clearTimeout(timer);
       timer = setTimeout(refresh,120);
+    }
+    form.oninput = event => {
+      if (controls.contains(event.target)) return;
+      if (Object.hasOwn(choices,event.target.name)) choices[event.target.name] = event.target.value;
+      if (event.target === fields.mode) {
+        fields.file.value = paths[fields.mode.value] || '';
+        updateSuggestions();
+        cachedData = null;
+      }
+      if (event.target === fields.file) {
+        paths[fields.mode.value] = fields.file.value;
+        if (fields.mode.value === 'numpy')
+          slice = fields.file.value === original.file ? original.numpy : undefined;
+        cachedData = null;
+        if (sliceControls.hasChildNodes()) NumPy.clear(sliceControls);
+        controls.hidden = true;
+      }
+      schedule();
     };
     form.onsubmit = event => {
       event.preventDefault();
@@ -282,5 +350,5 @@ const Graphs = (() => {
     Design.openDialog(dialog);
     refresh();
   }
-  return {render,edit};
+  return {render,edit,link};
 })();

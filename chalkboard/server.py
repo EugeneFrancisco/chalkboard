@@ -22,7 +22,7 @@ from .images import IMAGE_LIMIT, browser_image
 from .metrics import read_metrics
 from .office import MAX_PACKAGE_BYTES, OFFICE_SUFFIXES, OfficePreviewError, read_preview
 from .store import (EXCLUDED_DIRECTORIES, IMAGE_TYPES, METRIC_TYPES, VIDEO_TYPES, ChalkboardError, Store,
-                    excluded_path, open_preview, parse_command_json, preview_kind)
+                    excluded_path, numpy_preview, open_preview, parse_command_json, preview_kind)
 from .tunnel import validate_public_origin
 
 WEB = Path(__file__).parent / 'web'
@@ -279,7 +279,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 # Seeking or closing a player cancels the previous request.
                 self.close_connection = True
 
-    def send_preview(self, source, info, query, slide=1):
+    def send_preview(self, source, info, query, slide=1, numpy=None):
         if not info['exists']:
             raise ChalkboardError('SOURCE_MISSING', 'The source file cannot be found.', 404)
         if info['kind'] == 'video':
@@ -308,6 +308,17 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 except UnicodeError:
                     pass
             self.respond(text, content_type='text/plain; charset=utf-8', headers=headers)
+        elif info['kind'] == 'numpy':
+            try:
+                settings = parse_command_json(query['numpy'][0]) if 'numpy' in query else numpy or {}
+                row = int(query.get('row', ['0'])[0])
+                column = int(query.get('column', ['0'])[0])
+                plot = query.get('plot', ['0'])[0]
+                if plot not in ('0', '1'):
+                    raise ValueError
+            except (ValueError, RecursionError) as exc:
+                raise ChalkboardError('INVALID_NUMPY', 'Use JSON numpy settings, integer offsets and plot=0 or 1.') from exc
+            self.respond(numpy_preview(source, settings, row=row, column=column, plot=plot == '1'))
         elif info['kind'] in METRIC_TYPES:
             self.respond(metrics_preview(info))
         elif info['kind'] in OFFICE_SUFFIXES.values():
@@ -347,6 +358,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     raise ChalkboardError('NOT_FOUND', 'Unknown asset.', 404)
                 self.respond(asset.read_bytes(), content_type={'.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.woff2':'font/woff2'}[asset.suffix])
             elif path in ('/', '/markdown.js', '/office.js', '/pager.js', '/powerpoint.js', '/pdf.js',
+                          '/find.js', '/find.css', '/numpy.js', '/numpy.css',
                           '/cardstock-geometry.js', '/cardstock-worker.js',
                           '/app.js', '/design.js', '/graphs.js', '/metrics.js', '/arrows.js', '/toolbar.js', '/style.css', '/pages.css'):
                 asset = WEB / ('index.html' if path == '/' else path[1:])
@@ -371,7 +383,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             elif path == '/api/source':
                 node = self.node(query)
                 info = source_info(node)
-                self.send_preview(Path(info['path']), info, query, node.get('slide', 1))
+                self.send_preview(Path(info['path']), info, query, node.get('slide', 1), node.get('numpy'))
             elif path == '/api/file-preview':
                 # A pending node needs source content before its add command has
                 # committed. Limit this path-based preview to the visible workspace.

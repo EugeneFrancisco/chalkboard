@@ -27,7 +27,8 @@ for directory in ('.agents', '.claude'):
     skill = Path.home() / directory / 'skills/chalkboard/SKILL.md'
     assert skill.read_bytes() == Path('/opt/chalkboard/SKILL.md').read_bytes()
     assert not (Path.cwd() / directory).exists()
-assert Path('.chalkboard/AGENTS.md').is_file()
+assert not Path('.chalkboard/AGENTS.md').exists()
+assert subprocess.check_output(['chalkboard', 'guide']) == Path('/opt/chalkboard/AGENTS.md').read_bytes()
 assert sys.stdin.read() == '$chalkboard Build a board'
 subprocess.run(['chalkboard', 'new', 'Review', '--no-open'], check=True, stdout=subprocess.DEVNULL)
 print('Created Review.')

@@ -21,6 +21,14 @@ The later, detailed click rules in the original specification govern: a single c
 
 Selection alone never makes typing edit source content. Collapsed nodes have no editable content until expanded. Text and shape editing is a board operation even though it occurs in node focus: focus determines input ownership, while operation type determines what is persisted. Text style changes made with the A menu or keyboard while editing are committed with the text when the editor closes. In board focus, formatting applies to eligible selected nodes in one undo step. For a mixed selection a toggle first enables the style on all eligible nodes.
 
+## Find text
+
+Command/Ctrl+F opens the left search panel and captures the selection. An empty selection searches the whole board. Opening Find again after changing the selection updates the scope. The search field accepts literal, case-insensitive text. Enter or **Search** submits the query.
+
+With one node selected, go straight to the first match. For a group of nodes or a whole board, show the results and outline matching nodes in yellow without moving the camera or changing a file's view. One card represents one occurrence, including repeated matches in the same paragraph or cell. Each card shows a snippet and a miniature or a file path. Short cell neighbors appear beside a matching spreadsheet cell when space permits.
+
+Click a card or press Enter to center its node next to the panel and reveal the match. Enter advances through the results and wraps. Shift+Enter steps back. Restore the previous file's sheet, page and scroll position on leaving it. A collapsed file opens temporarily for the visit. Escape or × closes Find, restores the last file, and leaves the camera at the last destination. The board selection and undo history stay intact.
+
 ## Board gestures
 
 In board focus, dragging on empty canvas draws a selection rectangle. Include a node if and only if its entire bounds are enclosed. Partial overlap is insufficient. Boundary inclusivity and group interactions need a precise implementation decision.
@@ -31,13 +39,15 @@ Two-finger trackpad movement pans and pinching zooms. While editing board text o
 
 Training charts move like other file windows. Double-click to choose tags. The magnifier arms a single horizontal drag on the plot for [chart zoom](PROTOTYPE.md#training-logs). Escape cancels it. Pinch and modified wheel gestures still zoom the board. Dragging the smoothing slider previews the curve and commits once on release.
 
-### Linking a CSV to a graph
+### Linking a file to a graph
 
-Drag one workspace CSV node onto **Add graph**. While the pointer is over the
+Drag one workspace CSV or NumPy node onto **Add graph**. While the pointer is over the
 button, the file appears as a collapsed card above the toolbar. Moving off the
 button restores its previous appearance and continues the move. Releasing on
-the button returns the CSV to its starting position and opens the graph editor
-with **Link CSV** and the workspace-relative path already set. A previously
+the button returns the node to its starting position and opens the graph editor
+with **Link CSV** or **Link NumPy** and the workspace-relative path already set.
+NumPy graphs start with the source node’s array and slice. Subsequent changes
+to the graph and the source node’s slice are independent. A previously
 collapsed file stays collapsed. Only **Save graph** adds a node and an undo step.
 Multi-node drags and files outside the workspace keep their usual move behavior.
 

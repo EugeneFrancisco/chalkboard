@@ -16,7 +16,7 @@ These interpretations make the supplied brief usable without hiding inconsistenc
 
 Start with the [first packaged release checklist](UPDATES.md#first-packaged-release-checklist). Remaining release work includes selecting distribution, making development and release installs safe to use together, validating clean installs and upgrades, and documenting recovery. The broader product questions below can be scheduled independently.
 
-[PROTOTYPE.md](PROTOTYPE.md) describes what works today. [UPDATES.md](UPDATES.md) records the update strategy, including automatic guide refresh, local Git ignores, version 1 to 2 migration with backups, workspace-relative paths and recognition of newly supported file cards.
+[PROTOTYPE.md](PROTOTYPE.md) describes what works today. [UPDATES.md](UPDATES.md) records the update strategy, including the installation-wide agent guide, local Git ignores, version 1 to 2 migration with backups, workspace-relative paths and recognition of newly supported file cards.
 
 ## Full-product decision checklist
 
@@ -45,8 +45,8 @@ Start with the [first packaged release checklist](UPDATES.md#first-packaged-rele
 ## Explicit future work
 
 - Consider multi-run overlays, following new event shards and non-scalar dashboards beyond the [local training charts](PROTOTYPE.md#training-logs).
-- Add PyTorch and NumPy adapters. Define preview, editing and agent operations per type. File recognition alone does not render an array.
-- Extend the existing text/code previews if a general code editor is needed. Markdown already supports source edits. Graph creation and editing, CSV links and video playback are implemented.
+- Define preview, editing and agent operations for PyTorch. [NumPy arrays](NODE_TYPES.md#numpy-arrays) have read-only previews and per-node slice settings.
+- Extend the existing text/code previews if a general code editor is needed. Markdown already supports source edits. Graph creation and editing, CSV and NumPy links, and video playback are implemented.
 - Decide whether to support portable board export/import for Git-based sharing. Keep personal history, absolute machine paths and credentials out of any exchange format.
 - Design durable remote access and permission levels. Current [temporary previews](REMOTE_PREVIEWS.md#access-boundaries) allow board edits and eligible Markdown writes. Read-only links, per-user roles and permanent hosting remain open.
 

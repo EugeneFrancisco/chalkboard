@@ -1,4 +1,4 @@
-"""Install the shared workspace guide locator for the current user."""
+"""Install the shared Chalkboard skill for the current user."""
 import os
 from pathlib import Path
 import stat

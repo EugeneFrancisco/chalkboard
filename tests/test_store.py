@@ -207,25 +207,9 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(source.read_bytes(), b'%PDF-1.7')
 
     def test_initialization_is_idempotent_and_required(self):
-        guide = self.root / '.chalkboard' / 'AGENTS.md'
-        packaged_guide = (Path(__file__).resolve().parents[1] / 'chalkboard' / 'AGENTS.md').read_text(encoding='utf-8')
-        self.assertEqual(guide.read_text(encoding='utf-8'), packaged_guide)
         before = self.store.get_board('demo')
-        guide.write_text('Outdated installed guide', encoding='utf-8')
-        entry_guides = {
-            'CLAUDE.md': 'AGENTS.md',
-            'GEMINI.md': './AGENTS.md',
-            '.github/copilot-instructions.md': '../AGENTS.md',
-        }
-        for filename, guide_path in entry_guides.items():
-            entry = guide.parent / filename
-            self.assertIn(f'@{guide_path}\n', entry.read_text(encoding='utf-8'))
-            self.assertEqual((entry.parent / guide_path).resolve(), guide)
-            entry.write_text('Outdated entry guide', encoding='utf-8')
         self.store.init()
-        self.assertEqual(guide.read_text(encoding='utf-8'), packaged_guide)
-        for filename, guide_path in entry_guides.items():
-            self.assertIn(f'@{guide_path}\n', (guide.parent / filename).read_text(encoding='utf-8'))
+        self.assertFalse(list(self.store.directory.rglob('*.md')))
         self.assertEqual(self.store.get_board('demo'), before)
         self.assertEqual([b['name'] for b in self.store.list_boards()], ['demo'])
         other = self.root / 'other'

@@ -112,6 +112,10 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 }
 .style-panel .palette button[aria-pressed=true] { box-shadow: 0 0 0 1.5px var(--accent); }
 .style-panel .palette button:hover { box-shadow: 0 0 0 1.5px var(--muted); }
+.style-panel .custom-color {
+  --swatch-color: linear-gradient(115deg, #ec514e 7%, #ffcc40 28%, #58c97b 47%, #329eee 68%, #bb57cf 90%);
+}
+.style-panel .custom-color[aria-expanded=true] { background: var(--accent-light); outline: 2px solid var(--accent); }
 .style-panel [data-field=fill] button[data-value=transparent]::after {
   background: repeating-conic-gradient(#e1e5e1 0 25%, #fff 0 50%) 0 0 / 8px 8px;
 }
@@ -127,10 +131,41 @@ button.active, button[aria-pressed=true] { background: var(--accent-light); colo
 .fill-grid [data-style=striped] button::after {
   background: repeating-linear-gradient(-45deg, var(--swatch-color) 0 2px, transparent 2px 5px), white;
 }
+.fill-grid [data-style=striped] .custom-color::after {
+  background: repeating-linear-gradient(-45deg, transparent 0 2px, white 2px 5px), var(--swatch-color);
+}
 .fill-grid [data-style=striped] button[data-value="#ffffff"]::after { background-color: #d6d9d6; }
 .fill-grid [data-style=cardstock] button::after {
-  background: var(--swatch-color) url("/icons/cardstock.svg") center / cover;
+  background: url("/icons/cardstock.svg") center / cover, var(--swatch-color);
 }
+#color-picker {
+  display: grid; grid-template-columns: minmax(0,1fr) 16px; gap: 12px;
+  padding: 3px 5px; touch-action: none;
+}
+#color-picker > div {
+  position: relative; cursor: crosshair; border-radius: 5px; box-shadow: inset 0 0 0 1px #0002;
+}
+.color-square {
+  aspect-ratio: 1;
+  background: linear-gradient(transparent, black), linear-gradient(to right, white, transparent), var(--hue);
+}
+.color-hue { background: linear-gradient(to top, red, yellow, lime, cyan, blue, magenta, red); }
+#color-picker > div::after {
+  content: ""; position: absolute; transform: translate(-50%,-50%);
+  border: 2px solid white; box-shadow: 0 0 0 1px #0005, 0 1px 4px #0003;
+}
+.color-square::after {
+  width: 10px; height: 10px; border-radius: 50%; background: var(--chosen);
+  left: var(--saturation); top: calc(100% - var(--brightness));
+}
+.color-hue::after {
+  width: 18px; height: 5px; border-radius: 3px; background: var(--hue); left: 50%; top: var(--hue-position);
+}
+/* Native ranges expose both axes of the square to keyboard and assistive input. */
+#color-picker input { position: absolute; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.color-hue:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.color-square:has(input:first-child:focus) { box-shadow: 0 3px var(--accent), 0 -3px var(--accent); }
+.color-square:has(input:last-child:focus) { box-shadow: 3px 0 var(--accent), -3px 0 var(--accent); }
 .style-options button[aria-pressed=mixed] { box-shadow: inset 0 -2px #a9b5a3; }
 .style-options svg { fill: none; stroke: currentColor; stroke-width: 2; width: 24px; }
 .style-options [data-field=rounded] { padding-left: 9px; border-left: 1px solid var(--line); }

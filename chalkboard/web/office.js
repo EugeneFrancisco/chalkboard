@@ -9,6 +9,7 @@
   function paragraph(block) {
     const heading = /^heading\s*([1-6])$/i.exec(block.style);
     const node = element(heading ? `h${heading[1]}` : /^title$/i.test(block.style) ? 'h1' : 'p');
+    node.className = 'word-block';
     for (const run of block.runs) {
       const span = element('span', run.text);
       if (run.bold) span.style.fontWeight = 'bold';
@@ -94,7 +95,7 @@
     tabs.setAttribute('aria-label', 'Worksheets');
     if (kind === 'excel') panel.append(tabs);
 
-    let request = 0;
+    let request = 0, sheet;
     async function show(index, initial = false) {
       const current = ++request;
       preview.dataset.loading = 'true';
@@ -102,9 +103,11 @@
       try {
         const data = await fetchSheet(index);
         if (request !== current || !preview.isConnected) return;
+        delete preview.dataset.unavailable;
         if (kind === 'word') renderWord(preview, data);
         else {
           renderExcel(preview, data);
+          sheet = data;
           if (tabs.children.length !== data.sheets.length ||
               data.sheets.some((name, i) => tabs.children[i].textContent !== name)) {
             tabs.replaceChildren(...data.sheets.map((name, i) => {
@@ -128,11 +131,12 @@
           return;
         }
         preview.dataset.loading = 'false';
+        preview.dataset.unavailable = 'true';
         preview.replaceChildren(element('p', error.message || 'Office preview unavailable.'));
       }
     }
-    show(activeSheet, true);
+    return {ready:show(activeSheet, true), show, fetchSheet, current:() => sheet};
   }
 
-  window.ChalkboardOffice = {mount};
+  window.ChalkboardOffice = {mount, columnName};
 })();

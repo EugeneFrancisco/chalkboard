@@ -60,7 +60,7 @@ window.ChalkboardPageStack = function(preview, pageClass, indicate, paint) {
   let boxes = [], scrolling = false, destination;
 
   function release(box) {
-    active.get(box).abort();
+    active.get(box).controller.abort();
     active.delete(box);
     box.replaceChildren();
   }
@@ -68,8 +68,10 @@ window.ChalkboardPageStack = function(preview, pageClass, indicate, paint) {
   function load(box) {
     if (active.has(box)) return;
     const controller = new AbortController();
-    active.set(box, controller);
-    return paint(box, Number(box.dataset.page), controller.signal);
+    const entry = {controller};
+    active.set(box, entry);
+    entry.ready = paint(box, Number(box.dataset.page), controller.signal);
+    return entry.ready;
   }
 
   function pageAt(y) {
@@ -104,6 +106,7 @@ window.ChalkboardPageStack = function(preview, pageClass, indicate, paint) {
     preview.scrollTop = boxes[number - 1].offsetTop - boxes[0].offsetTop;
     destination = {number, top: preview.scrollTop};
     updateWindow();
+    return active.get(boxes[number - 1])?.ready;
   }
 
   const resize = new ResizeObserver(updateWindow);

@@ -46,7 +46,9 @@ The rectangle creation tool is a fixed square. The shape style button shows a li
 
 Show six tinted fill swatches and transparent as rounded squares, then six border colors as lines and a no-border control. Offer thin (1 px), medium (2 px, default) and thick (4 px) borders independently of color and the solid, dashed and dotted patterns. Show square and rounded corner options only for selections containing rectangles. Keep the panel open for successive choices. Escape closes it without clearing the selection.
 
-Align three rows of fill swatches in seven columns. The first row contains six solid colors and transparent. Stripes and cardstock each use the same six color columns. Each button previews the fill and applies color and style in one undoable edit. Stripes rise to the right with a 2 px line every 8 px on the board. Reuse the [two-crease sample](../chalkboard/web/icons/cardstock.svg) over each cardstock color. Text boxes only have solid swatches. Patterned swatches in mixed selections apply to shapes alone.
+Align three rows of fill swatches in eight columns. Start each row with a rainbow swatch followed by six presets. Only the solid row has a final transparent swatch. Each button previews the fill and applies color and style in one undoable edit. Stripes rise to the right with a 2 px line every 8 px on the board. Reuse the [two-crease sample](../chalkboard/web/icons/cardstock.svg) over each cardstock color. Text boxes only have solid swatches. Patterned swatches in mixed selections apply to shapes alone.
+
+Use the same rainbow control before black in the font and border color rows. Opening it reveals a square with saturation increasing to the right and brightness increasing upward. A vertical strip sets the hue. The small dot previews the color during a drag. Commit the color on release so a single undo reverses a drag. Keep the text caret in place when picking a font color during editing.
 
 Image selections expose Crop. Collapse remains available for eligible file-nodes. Avoid overlapping board shortcuts with an active file editor.
 
@@ -121,7 +123,7 @@ its keyboard focus ring. Keep titles out of the tab order.
   Use plain buttons for Cancel and secondary actions. Keep disabled controls
   visibly muted and provide a keyboard focus ring.
 - **Dropdowns.** Use the same custom listbox in the toolbar, graph editor and
-  CSV suggestions. Show the value and a small chevron for fixed choices.
+  linked file suggestions. Show the value and a small chevron for fixed choices.
   Keep the workspace path editable. Open a white 9 px rounded panel near the
   trigger with 32 px rows. Show the current value with a pale blue background
   that stays blue on hover. Use gray hover only for unselected rows. When

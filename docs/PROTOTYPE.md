@@ -2,11 +2,11 @@
 
 ## Scope and architecture
 
-The first prototype delivers the real CLI and a local browser canvas. It uses Python 3.10+ standard-library modules (`argparse`, `sqlite3`, `http.server`) and plain browser JavaScript/CSS. Pillow and pillow-heif provide image dimensions and HEIC decoding. The frontend requires no build step. Linux uses an optional `statx` lookup for file creation time. macOS uses Core Foundation file bookmarks when available. Linux execution is validated. macOS and Windows validation remains pending.
+The first prototype delivers the real CLI and a local browser canvas. It uses Python 3.10+ standard-library modules (`argparse`, `sqlite3`, `http.server`) and plain browser JavaScript/CSS. Pillow and pillow-heif provide image dimensions and HEIC decoding. NumPy 1.24+ provides array views and plot data. The frontend requires no build step. Linux uses an optional `statx` lookup for file creation time. macOS uses Core Foundation file bookmarks when available. Linux execution is validated. macOS and Windows validation remains pending.
 
-The installed package or development checkout supplies the executable code and web assets. Each `.chalkboard/` holds local state, metadata, runtime records and generated guides. Initialization refreshes `.chalkboard/AGENTS.md` from the packaged [source](../chalkboard/AGENTS.md). See [Updates and releases](UPDATES.md) for the upgrade workflow and release checklist, and the [README](../README.md) for running through SSH from a Mac.
+The installed package or development checkout supplies the executable code, web assets and [client guide](../chalkboard/AGENTS.md). The Codex and Claude Code skills read the guide by running `chalkboard guide`. Each `.chalkboard/` holds local state, metadata and runtime records. See [Updates and releases](UPDATES.md) for the upgrade workflow and release checklist, and the [README](../README.md) for running through SSH from a Mac.
 
-`chalkboard init` creates `.chalkboard/.gitignore` with `*` if missing, even outside a Git repository. The rule covers the ignore file itself and all untracked workspace state. Chalkboard preserves existing ignore files and never modifies the Git index. In initialized workspaces, `view` and `new` run the same maintenance, including guide refresh, before opening or creating the board.
+`chalkboard init` creates `.chalkboard/.gitignore` with `*` if missing, even outside a Git repository. The rule covers the ignore file itself and all untracked workspace state. Chalkboard preserves existing ignore files and never modifies the Git index. In initialized workspaces, `view` and `new` run the same maintenance before opening or creating the board.
 
 Storage version 2 keeps canonical local targets relative to the workspace and external targets absolute. The source ID table preserves shared identities across moves, boards, and history. Clients receive absolute paths resolved from the current root. The version 1 upgrade holds a SQLite write lock, saves a consistent backup in `.chalkboard/state-v1-*.sqlite3`, and converts boards and both history stacks in one transaction without changing board revisions. Run it before relocating the workspace. An absolute path outside the current root cannot be distinguished from an intentional external reference. Version 1 remains readable for inspection and stopping old previews. Stop old viewers before upgrading.
 
@@ -51,19 +51,38 @@ Image cropping uses toolbar and canvas controls. Press T and click for a growing
 
 Undo history stores complete board states up to a limit. This is deliberately simple for a small prototype; large-board memory, storage, and latency budgets are not yet established. Autosaving local board changes uses optimistic UI updates with backend acknowledgments; unsuccessful commands display an error and reconcile with the committed board.
 
+## Find in the viewer
+
+[Find](INTERACTIONS.md#find-text) searches board text, shape labels, text and code previews, rendered Markdown, Word body and table text, visible Excel worksheets, PowerPoint slide text, PDF text and the current page of each NumPy view. It searches an open Markdown draft without saving it. PDF.js supplies page text and coordinates. Highlight positions inside a run are estimated from font metrics. Scanned images have no OCR. Word, Excel and text files use the same bounds as their previews, including 200 rows by 40 columns per visible worksheet. Hidden worksheets and unsupported content are omitted.
+
+The viewer exposes [search and navigation](../chalkboard/AGENTS.md#find-text-in-a-viewer) to browser automation. Search reads each instance independently, including separate views of one file. It stores no search index or copies of source files on disk. A shell-only agent can inspect board labels and source previews, but cannot move another viewer's camera. A future read-only `chalkboard find --board NAME --query TEXT` could return the same snippets without requiring a browser.
+
 ## Markdown prototype
 
 Expanded .md nodes load local markdown-it, with KaTeX for math and highlight.js for fenced languages. Relative raster images resolve within the workspace. HTML is escaped and links are displayed as text. Double-click for a plain textarea with native undo. Escape and outside clicks save and exit. Ctrl/Cmd-S saves in place. Board undo excludes file writes.
 
 The [Markdown save contract](../chalkboard/AGENTS.md#source-previews-and-markdown-saves) covers version checks and file eligibility. The server preserves the BOM and permission bits, serializes viewer writes per process, rechecks the source and replaces it via a temporary sibling. Uncoordinated external writers can still race the final check. Conflicts keep a browser-local draft until copied or explicitly discarded. Drafts do not survive a page reload.
 
+## NumPy arrays
+
+The header shows the array shape and data type. For `.npz` archives, choose an **Array** to load its default view. For rank three and up, use **Rows** and **Columns** at the bottom left. D1 denotes the first dimension, D2 the second and so on. Choosing the other displayed dimension swaps the axes. A newly fixed dimension starts at zero. Enter an integer within the gray range for each fixed dimension and press Enter or leave the field to apply it. Escape restores the previous index.
+
+Page through the table in blocks of up to 128 rows and 32 columns. Row and column labels start at zero. Paging affects only the viewer. Numeric cells use up to five significant digits and Python-style scientific notation when needed. If a replacement file no longer supports the saved view, **Reset slice** clears the node's array and index choices.
+
+The reader checks the NumPy header before decoding the selected array and never loads pickled objects. The file and selected uncompressed archive member are each limited to 64 MiB. See the [client guide](../chalkboard/AGENTS.md#numpy-nodes) for data types, limits, slice commands and preview results.
+
 ## Graphs
 
 Click **Add graph** to type or paste a table with headers, link a workspace CSV
-by relative path, or enter a function. You can also [drag a CSV from the board
-onto **Add graph**](INTERACTIONS.md#linking-a-csv-to-a-graph). The editor opens
-with **Link CSV** selected and the path filled in. Double-click a saved plot
-to edit it with a live preview.
+or NumPy file by relative path, or enter a function. You can also [drag a file
+from the board onto **Add graph**](INTERACTIONS.md#linking-a-file-to-a-graph).
+Double-click a saved plot to edit it with a live preview.
+
+**Link NumPy** accepts a real numeric or boolean slice with up to 10,000 rows
+and 64 columns. Choose the archive member, axes and fixed indices in the graph
+editor. Columns are named `c0`, `c1`, and so on. A vector defaults to `index`
+against `c0`, and a matrix with at least two columns defaults to `c0` against
+`c1`. Graphs read the source values independently of the display rounding.
 
 Choose **Bar plot** for one vertical bar per X label, in first appearance order.
 Chalkboard sums numeric Y values for repeated labels. For example, two rows

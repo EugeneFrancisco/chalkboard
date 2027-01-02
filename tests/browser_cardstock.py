@@ -93,10 +93,10 @@ def check(engine, measure):
 
             rect.click()
             menu.click()
-            expect(swatches.locator('button')).to_have_count(19)
-            expect(panel.locator('input[type=range]')).to_have_count(0)
-            for group, size in [(solid,7), (stripes,6), (cardstock,6)]:
+            expect(swatches.locator('button')).to_have_count(22)
+            for group, size in [(solid,8), (stripes,7), (cardstock,7)]:
                 expect(group.locator('button')).to_have_count(size)
+                expect(group.locator('button').first).to_have_class('custom-color')
                 assert group.locator('button').first.bounding_box()['x'] == solid.locator('button').first.bounding_box()['x']
             assert cardstock.locator('button').evaluate_all("""buttons=>buttons.every(b=>
                 !b.textContent && getComputedStyle(b,'::after').backgroundImage.includes('/icons/cardstock.svg'))""")

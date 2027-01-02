@@ -10,14 +10,16 @@ The browser and your commands edit the same board. Use the CLI from a shell tool
 
 - A **workspace** is the directory containing `.chalkboard/`. A **board** shows only what you choose to add.
 - A **node** is one item on a board. Each node has its own ID, position and size. Two nodes can show the same source file in different places. Move, crop or remove one and the file and the other node stay intact.
-- **Board content** includes notes, shapes, arrows and graph settings. A graph can store its own rows or read a CSV from the workspace.
+- **Board content** includes notes, shapes, arrows and graph settings. A graph can store its own rows or read a CSV or NumPy file from the workspace.
 - **Source edits** change the file on disk. Saving an eligible Markdown file is a separate, version-checked operation. Board undo cannot reverse it. Word, Excel and PowerPoint previews are read-only.
 
 ## Find a board or create one
 
+Use the requested workspace. If its location is unclear, look for the nearest `.chalkboard/` directory in the current directory or its parents up to the project root. If needed, search within this project, including hidden and Git-ignored directories. Ask which workspace to use if several match. If none exists, tell the user how to initialize the intended directory unless they have already requested initialization.
+
 Run the examples from the workspace root. From elsewhere, put `-C /path/to/workspace` immediately after `chalkboard`. Point it at the parent of `.chalkboard/`.
 
-For a new workspace, run `chalkboard init --json` once. It creates `.chalkboard/` with no default board and returns `root`, `directory`, and `schema_version`. Repeating it preserves existing boards. In initialized workspaces, `init`, `view`, and `new` refresh the generated guides and create `.chalkboard/.gitignore` with a single `*` rule if missing. Existing ignore files and Git tracking stay unchanged.
+For a new workspace, run `chalkboard init --json` once. It creates `.chalkboard/` with no default board and returns `root`, `directory`, and `schema_version`. Repeating it preserves existing boards. In initialized workspaces, `init`, `view`, and `new` create `.chalkboard/.gitignore` with a single `*` rule if missing. Existing ignore files and Git tracking stay unchanged.
 
 Before moving a version 1 workspace, stop old viewers and run `chalkboard init --json` in its original location. This saves a database backup and upgrades all boards and history to version 2. `view` and `new` also perform this upgrade. If a board edit returns `SCHEMA_VERSION` for version 1, run `init` first. Older clients cannot open an upgraded workspace.
 
@@ -62,7 +64,7 @@ The outer `x` and `y` place the graph on the board. Inside `graph`, they name CS
 
 ## Inspect a board
 
-After moving a file or folder within the workspace, run the snapshot command below. Chalkboard looks up moved references automatically, including files inside moved folders and linked CSV graphs. Inspect the current `source.path` or workspace-relative `graph.file`. Source and node IDs, layout, revision and undo history survive a move, even when an older node used the destination path. If no move is found, a replacement at the same path is accepted. A missing source keeps its last path and reports `exists: false`.
+After moving a file or folder within the workspace, run the snapshot command below. Chalkboard looks up moved references automatically, including files inside moved folders and linked CSV and NumPy graphs. Inspect the current `source.path` or workspace-relative `graph.file`. Source and node IDs, layout, revision and undo history survive a move, even when an older node used the destination path. If no move is found, a replacement at the same path is accepted. A missing source keeps its last path and reports `exists: false`.
 
 For an existing workspace, run `chalkboard init --json` or open a viewer after updating and before moving files. On macOS this also records file bookmarks for Finder moves. Automatic recovery requires an observed filesystem identity. It cannot track a move outside the workspace, across volumes, or through a replacement symlink.
 
@@ -79,10 +81,25 @@ With `--json`, successful CLI calls return `{"ok":true,"data":RESULT}`. Read the
 | `nodes` | Read back to front. Use each node’s `id` to target edits and its bounds to find free space. |
 | `nodes[].source` | Check a file or folder’s `path`, `exists`, `kind`, `size` and `version`. Use `workspace_path` for the relative path when present. External and excluded paths omit it. Missing files keep their nodes. |
 | `nodes[].metrics` | Inspect training chart settings. Use `nodes metrics` for scalar data. |
-| `nodes[].graph` | Inspect the plot settings. Linked graphs use `graph.file` and report `csv_version` on the node. |
+| `nodes[].numpy` | Saved [array slice](#numpy-nodes). Use `nodes numpy` for the resolved settings, array names, shape and values. |
+| `nodes[].graph` | Inspect the plot settings. Linked graphs use `graph.file` and report `csv_version` on the node for both CSV and NumPy files. |
 | `coordinates` | Interpret positions and dimensions in world units. |
 
 Use `nodes list` for the node array with resolved paths. Use `snapshot` for live availability and version information. Selection, focus and camera position belong to each viewer.
+
+### Find text in a viewer
+
+In a browser tool with the authenticated viewer open, evaluate the following JavaScript. This uses the same Find panel as Command/Ctrl+F.
+
+```js
+(async () => {
+  const hits = await Chalkboard.find.search("accuracy", []);
+  if (hits.length) await Chalkboard.find.go(0);
+  return hits;
+})()
+```
+
+Pass an array of node IDs as the second argument to limit the search. An empty array searches the whole board. Omit it to use the viewer's selection. A single selected node opens the first match automatically. Results contain `id`, `prefix`, `match`, and `suffix`, plus a workspace-relative `path` when available and a one-based `page` for PDFs and slides or a zero-based `sheet` and one-based `row` and `column` for Excel. Search matches literal text without regard to case, within preview limits. Scanned images require a text layer. Call `Chalkboard.find.go(i)` with a zero-based result index or `Chalkboard.find.close()` to dismiss the panel and restore the file view. Search and navigation affect only this browser tab.
 
 ### Place and size nodes
 
@@ -94,7 +111,7 @@ A node’s `(x, y)` is its **top-left corner**. X increases to the right and Y i
 - For example, place two 10 × 8 nodes at `(-11, -4)` and `(1, -4)`. This centers the pair with a 2-unit gap.
 - To place a neighbor to the right, use `x + width + gap` and keep the same `y`.
 - For expanded images and videos, use `nodes update` with just `width` or `height` to scale proportionally. If you supply both, preserve the current aspect ratio. Other nodes resize their windows independently.
-- Check `collapsed` and `expandable` before expanding a source. Folders and unsupported files start collapsed. Images, MP4/M4V/MOV/WebM videos, supported text, code, CSV, PDF, Word, Excel, PowerPoint and [training logs](#training-metrics) have previews.
+- Check `collapsed` and `expandable` before expanding a source. Folders and unsupported files start collapsed. Images, MP4/M4V/MOV/WebM videos, supported text, code, CSV, PDF, Word, Excel, PowerPoint, [NumPy arrays](#numpy-nodes) and [training logs](#training-metrics) have previews.
 
 Collapse creates a 10 × 2 source card. Expand restores saved dimensions around its current center. Shrinking an expanded source below one unit on either axis triggers collapse, except when reframing a crop.
 
@@ -225,6 +242,7 @@ Node creation accepts `id`, `type`, `file` (or `source: {"path":"..."}`), and th
 | `vertical_align` | `top`, `middle`, `bottom` on text or shape nodes |
 | `start`, `end`, `heads`, `head`, `snake`, `bends` | [Arrow settings](#arrow-nodes) |
 | `metrics` | Complete [training chart settings](#training-metrics) on TensorBoard and W&B nodes |
+| `numpy` | Complete [slice settings](#numpy-nodes) on `.npy` and `.npz` nodes |
 | `graph` | Complete [graph settings](#graph-nodes) on graph nodes |
 | `pdf_view` | PDF-only `page` (default) or `scroll`. Other values return `INVALID_NODE`. |
 | `page` | PDF-only integer from 1 to 2147483647, default 1. Invalid values return `INVALID_NODE`. |
@@ -243,10 +261,10 @@ chalkboard command --board research --json '{"op":"add","node":{"type":"text","t
 
 New rectangles default to a white fill and an ink border. Ellipses and diamonds start transparent. Supply a visible `fill` color to see stripes or cardstock. Invalid formatting flags, border styles, corner settings or fill styles on a shape return `INVALID_NODE`.
 
-Cardstock uses the shape ID as its seed. Moving a shape keeps its folds, resizing recomputes them, and a pasted copy gets a new pattern. To create a styled shape and inspect the resulting fields, run
+Cardstock uses the shape ID as its seed. Moving a shape keeps its folds, resizing recomputes them, and a pasted copy gets a new pattern. The viewer's custom color picker uses the same `fill`, `border_color` and `font_color` fields. To create a shape with custom colors and inspect the resulting fields, run
 
 ```sh
-chalkboard command --board research --json '{"op":"add","node":{"type":"shape","shape":"rectangle","text":"Review","rounded":true,"fill":"#f4dfb5","fill_style":"cardstock","border_style":"dotted","stroke_width":4,"bold":true,"underline":true}}'
+chalkboard command --board research --json '{"op":"add","node":{"type":"shape","shape":"rectangle","text":"Review","rounded":true,"fill":"#f4dfb5","fill_style":"cardstock","border_color":"#b16a39","font_color":"#50301a","border_style":"dotted","stroke_width":4,"bold":true,"underline":true}}'
 chalkboard snapshot --board research --json
 ```
 
@@ -338,6 +356,36 @@ Read-only previews accept files up to 256 MiB. They expose up to 128 tags, 4,096
 
 Invalid settings or node types return `INVALID_METRICS`. Unknown fields or a non-object return `INVALID_COMMAND`. Reads can fail with `NODE_NOT_FOUND`, `NO_SOURCE`, `SOURCE_MISSING`, `UNSUPPORTED_PREVIEW`, `METRICS_UNAVAILABLE` (malformed or over-limit log) or `METRIC_NOT_FOUND` (unavailable CLI tag).
 
+## NumPy nodes
+
+Add a `.npy` file or `.npz` archive with `file`. Each `numpy` node opens at 18 × 12 world units and stores its own read-only view. For an archive named `trial data.npz` containing `samples` of shape `(2, 2, 4)`, these commands inspect the array, preview a different slice, then save that view in one undoable edit.
+
+```sh
+added=$(chalkboard nodes add --board research --file 'trial data.npz' --numpy '{"key":"samples"}' --json)
+id=$(printf '%s' "$added" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["node"]["id"])')
+chalkboard nodes numpy --board research --id "$id" --json
+chalkboard nodes numpy --board research --id "$id" --json \
+  --numpy '{"key":"samples","axes":[2,0],"indices":{"1":1}}'
+chalkboard nodes update --board research --id "$id" --json \
+  --changes '{"numpy":{"key":"samples","axes":[2,0],"indices":{"1":1}}}'
+```
+
+Here the displayed table is `samples[:, 1, :].T` with four rows and two columns. The viewer calls these axes D3 and D1. **All API axes and indices are zero-based.** Supply a complete `numpy` object in `add` or `update`. Omitted settings take their defaults. Use `{}` to reset.
+
+| Field | Meaning |
+| --- | --- |
+| `key` | Exact array name in an archive, defaulting to its first array. Omit for `.npy`. |
+| `axes` | Distinct integer axes in row, column order. Defaults to `[0,1]` for rank two and up, `[0]` for a vector and `[]` for a scalar. |
+| `indices` | Map each fixed axis number as a string to an integer from zero through that dimension's length minus one. Omitted fixed indices default to zero. Leave out displayed axes. |
+
+`nodes numpy` reads the saved view without a viewer. Override it temporarily with `--numpy` and page with `--row` and `--column` offsets, both starting at zero. The same [HTTP previews](#http-clients) accept `numpy` as URL-encoded JSON and `row` and `column` as integers. Use `/api/source` for a node or `/api/file-preview` for a workspace path. These reads leave the board unchanged.
+
+Results include `shape`, `dtype`, archive `keys`, resolved `numpy`, `total_rows`, `total_columns`, `row`, `column` and `rows`. Each page holds at most 128 × 32 cells as strings. Numbers use up to five significant digits, with scientific notation as needed. For [graph rows](#graph-nodes) before display rounding, use `--plot` or HTTP `plot=1`.
+
+Files and individual uncompressed archive members are limited to 64 MiB each. Archives can contain 1–512 uniquely named arrays with printable names up to 256 characters, stored or deflated. Supported arrays have up to 64 dimensions (32 on NumPy 1.x) and numeric, boolean or fixed-width string elements up to 1,024 bytes each. Object and record arrays are unsupported.
+
+Invalid slice settings return `INVALID_NUMPY`. If a source changed shape or lost a key, inspect it with `--numpy '{}'` before updating. Missing files return `SOURCE_MISSING`. Damaged, unsupported or oversized arrays return `NUMPY_UNAVAILABLE`. Calling `nodes numpy` on another node type returns `UNSUPPORTED_PREVIEW`.
+
 ## Graph nodes
 
 Use the [comparison example](#build-a-comparison) to add a graph. To change it, replace the entire `graph` object. For example, turn the scatter plot into a histogram using the graph node’s ID.
@@ -347,11 +395,12 @@ chalkboard nodes update --board research --id NODE_ID --json \
   --changes '{"graph":{"kind":"histogram","file":"harvest.csv","x":"yield","bins":15,"color":"variety"}}'
 ```
 
-To plot a CSV already on the board, use its `source.workspace_path` from
-`chalkboard snapshot --board research --json` as `graph.file`. This is the
-same link you get by dragging the CSV onto **Add graph** and saving. The CSV
-node keeps its position and size. For example, add a bar plot of total yield
-by variety from the comparison file.
+To plot a CSV or NumPy file already on the board, use its `source.workspace_path`
+from `chalkboard snapshot --board research --json` as `graph.file`. For a
+[NumPy node](#numpy-nodes), also copy `node.numpy` to `graph.numpy`. This matches
+dragging the node onto **Add graph** and saving. The file node keeps its position,
+size and slice. You can also link a workspace file directly without adding a file
+node. For example, add a bar plot of total yield by variety from the comparison file.
 
 ```sh
 chalkboard command --board research --json - <<'JSON'
@@ -364,6 +413,30 @@ chalkboard command --board research --json - <<'JSON'
 }
 JSON
 ```
+
+For a vector in `values.npy` and a three-dimensional array named `samples` of shape
+`(2, 2, 4)` in `trial data.npz`, add two plots in one undo step. The scatter plot
+uses the third dimension for rows, the first for columns and index 1 of the second.
+
+```sh
+chalkboard command --board research --json - <<'JSON'
+{"op":"batch","commands":[
+  {"op":"add","node":{"type":"graph","x":-19,"y":24,
+    "graph":{"kind":"line","file":"values.npy","x":"index","y":"c0"}}},
+  {"op":"add","node":{"type":"graph","x":1,"y":24,
+    "graph":{"kind":"scatter","file":"trial data.npz","x":"c0","y":"c1",
+      "numpy":{"key":"samples","axes":[2,0],"indices":{"1":1}}}}}
+]}
+JSON
+```
+
+Each NumPy graph has its own optional `numpy` settings. Omitting them selects
+the file's default slice. Refer to the zero-based row number as `index` and the
+slice columns as `c0`, `c1`, and so on. Use a nonempty real numeric or boolean
+slice of at most 10,000 rows and 64 columns. Invalid graph slices or column names
+return `INVALID_GRAPH`. The viewer reads values before display rounding. To inspect
+those rows, request `GET /api/file-preview` with `path`, `plot=1` and optional
+URL-encoded JSON `numpy`. Check `plot_error` if the returned `rows` are empty.
 
 For a line plot with board-owned data, use this value for `graph`.
 
@@ -378,7 +451,7 @@ For a function, supply an expression and an optional domain.
 ```
 
 - For data plots, use exactly one of `rows` (board-owned records with string, number or null values)
-  or `file` (workspace-relative UTF-8 CSV up to 1 MiB). Use 1–10,000 records,
+  or `file` (workspace-relative UTF-8 CSV up to 1 MiB or NumPy file). Use 1–10,000 records,
   unique headers, and numeric values for Y and histogram X. Referenced files
   stay on disk. File changes refresh in the viewer. Inline rows belong to one node.
 - Bar plots (`kind: "bar"`) treat X as labels in first appearance order and
@@ -459,6 +532,7 @@ curl --fail-with-body "$CHALKBOARD_URL/api/command?board=research" \
 | PDF (`.pdf`) | Original `application/pdf` bytes up to 64 MiB, otherwise `SOURCE_TOO_LARGE` |
 | PowerPoint (`.pptx`) | One read-only slide as JSON with its displayed `slide`, total `count`, dimensions in points, background, positioned `elements` and embedded `images`. |
 | [Training logs](#training-metrics) | JSON scalar series with raw counts and bounded points |
+| [NumPy arrays](#numpy-nodes) | One page of display values and slice metadata, or graph rows with `plot=1` |
 | Word (`.docx`) | Read-only JSON blocks |
 | Excel (`.xlsx`) | Sheet names and one visible worksheet, up to 200 rows and 40 columns. Cells show saved results or formula text. Append `&sheet=0` for the first sheet or use another zero-based index. |
 
@@ -499,4 +573,4 @@ Both versions must fit in 1 MiB of UTF-8 with uniform LF or CRLF endings. Saves 
 
 ## Load this guide in future sessions
 
-From the workspace root, explicitly load `.chalkboard/AGENTS.md` or reference it in your workspace instructions. Client discovery varies. `chalkboard init`, `view`, and `new` refresh this guide and its entry files inside `.chalkboard/` (`CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`).
+Run `chalkboard guide` from any directory to read the Markdown guide for the installed executable, even before initialization. `chalkboard guide --json` returns the Markdown string in `data`. After `chalkboard setup`, invoke `$chalkboard` in Codex or `/chalkboard` in Claude Code. Other clients can run the same guide command directly. Old copies under `.chalkboard/` may be stale.

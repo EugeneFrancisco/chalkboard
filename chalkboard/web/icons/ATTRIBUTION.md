@@ -1,6 +1,6 @@
 # File-type icons
 
-The icons in `folder.svg` and `powerpoint.svg` are original Chalkboard artwork.
+The icons in `folder.svg`, `numpy.svg`, and `powerpoint.svg` are original Chalkboard artwork.
 
 The remaining icons are PNG derivatives of Material Design Icons by Pictogrammers and contributors, licensed under Apache License 2.0.
 

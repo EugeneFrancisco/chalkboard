@@ -22,7 +22,7 @@ import sys
 import tempfile
 import uuid
 
-from . import arrows
+from . import arrays, arrows
 from .images import IMAGE_LIMIT, IMAGE_TYPES, display_size
 from .metrics import MAX_TAG_LENGTH, MAX_TAGS, valid_tag
 from .office import OFFICE_SUFFIXES
@@ -45,6 +45,7 @@ TEXT_SUFFIXES = {".txt", ".md", ".rst", ".csv", ".tsv", ".json", ".jsonl",
 TEXT_NAMES = {"Dockerfile", "Makefile", "LICENSE", ".gitignore", ".env.example"}
 METRIC_TYPES = ("tensorboard", "wandb")
 METRIC_SIZE = {"width": 22, "height": 14}
+NUMPY_SIZE = {"width": 18, "height": 12}
 SCHEMA_VERSION = 2
 HISTORY_LIMIT = 100
 MAX_NODES = 10000
@@ -59,7 +60,7 @@ TEXT_FLAGS = {"bold", "italic", "underline", "strikethrough"}
 ARROW_STYLE = {"head", "heads", "double_headed", "snake"}
 ARROW_FIELDS = ARROW_STYLE | {"start", "end", "bends"}
 NODE_CHANGES = TEXT_FLAGS | ARROW_FIELDS | {
-    "pdf_view", "page", "powerpoint_view", "slide", "graph", "metrics", "x", "y", "width", "height", "text", "shape",
+    "pdf_view", "page", "powerpoint_view", "slide", "graph", "metrics", "numpy", "x", "y", "width", "height", "text", "shape",
     "font_size", "font_family", "color", "fill", "fill_style", "stroke_width", "crop", "font_color",
     "border_color", "border_style", "rounded", "horizontal_align", "vertical_align", "auto_size",
 }
@@ -83,6 +84,8 @@ def preview_kind(path):
     if name == "wandb-history.jsonl" or (name.startswith("run-") and name.endswith(".wandb")):
         return "wandb"
     suffix = path.suffix.lower()
+    if suffix in arrays.SUFFIXES:
+        return "numpy"
     if suffix == ".pdf":
         return "pdf"
     if suffix in VIDEO_TYPES:
@@ -96,7 +99,7 @@ def preview_kind(path):
 
 def _source_type(path, folder):
     preview = "folder" if folder else preview_kind(path)
-    node_type = preview if preview in ("folder", "image", "video", "pdf", "powerpoint", *METRIC_TYPES) else "file"
+    node_type = preview if preview in ("folder", "image", "video", "pdf", "powerpoint", "numpy", *METRIC_TYPES) else "file"
     return node_type, preview not in ("file", "folder")
 
 
@@ -111,6 +114,8 @@ def _refresh_source_type(node):
     if node["type"] == "powerpoint":
         node.setdefault("slide", 1)
         node.setdefault("powerpoint_view", "slide")
+    if kind == "numpy":
+        node.setdefault("numpy", {})
     if kind in METRIC_TYPES:
         node.setdefault("metrics", {})
     return expandable
@@ -267,9 +272,26 @@ def _validate_metrics(settings):
             _error("INVALID_METRICS", "x_range requires two increasing finite numbers.")
 
 
+def numpy_preview(path, settings, **options):
+    """Open only the canonical regular file and map read failures for all clients."""
+    try:
+        if path.resolve(strict=True) != path:
+            _error("SOURCE_MISSING", "The source file cannot be found.", 404)
+        with open_preview(path) as stream:
+            return arrays.preview(path, stream, settings, **options)
+    except arrays.InvalidSlice as exc:
+        _error("INVALID_NUMPY", str(exc))
+    except FileNotFoundError:
+        _error("SOURCE_MISSING", "The source file cannot be found.", 404)
+    except ImportError:
+        _error("NUMPY_UNAVAILABLE", "Install NumPy in the Chalkboard environment.", 422)
+    except (OSError, ValueError, RuntimeError) as exc:
+        _error("NUMPY_UNAVAILABLE", str(exc), 422)
+
+
 def _validate_graph(graph, root):
     _fields(graph, {"kind", "title", "file", "rows", "x", "y", "color", "bins",
-                    "expression", "min", "max"}, "graph")
+                    "expression", "min", "max", "numpy"}, "graph")
     kind = graph.get("kind")
     _string(graph.get("title", ""), "title", 160)
     if kind == "function":
@@ -282,7 +304,7 @@ def _validate_graph(graph, root):
         return
     if kind not in ("scatter", "line", "bar", "histogram", "box"):
         _error("INVALID_GRAPH", "Choose scatter, line, bar, histogram, box or function.")
-    fields = {"kind", "title", "file", "rows", "x", "color"}
+    fields = {"kind", "title", "file", "rows", "x", "color", "numpy"}
     _fields(graph, fields | ({"bins"} if kind == "histogram" else {"y"}), "plot")
     if "bins" in graph:
         if type(graph["bins"]) is not int or not 1 <= graph["bins"] <= 200:
@@ -298,16 +320,33 @@ def _validate_graph(graph, root):
     if ("file" in graph) == ("rows" in graph):
         _error("INVALID_GRAPH", "Supply either file or rows.")
     if "file" in graph:
-        path = Path(_string(graph["file"], "CSV path", 4096))
-        if path.is_absolute() or path.suffix.lower() != ".csv" or ".." in path.parts or excluded_path(path):
-            _error("INVALID_GRAPH", "Use a workspace-relative CSV path.")
+        path = Path(_string(graph["file"], "graph path", 4096))
+        suffix = path.suffix.lower()
+        if path.is_absolute() or suffix not in (".csv", *arrays.SUFFIXES) or ".." in path.parts or excluded_path(path):
+            _error("INVALID_GRAPH", "Use a workspace-relative CSV or NumPy path.")
         try:
             source = (root / path).resolve(strict=True)
-            if not source.is_relative_to(root) or not source.is_file() or source.stat().st_size > 1048576:
-                _error("INVALID_GRAPH", "Choose a workspace CSV up to 1 MiB.")
+            if not source.is_relative_to(root) or excluded_path(source.relative_to(root)) or not source.is_file():
+                _error("INVALID_GRAPH", "Choose a workspace file.")
+            if suffix == ".csv" and ("numpy" in graph or source.stat().st_size > 1048576):
+                _error("INVALID_GRAPH", "Choose a workspace CSV up to 1 MiB without NumPy settings.")
         except (OSError, RuntimeError):
-            _error("INVALID_GRAPH", "Cannot open the linked CSV.")
+            _error("INVALID_GRAPH", "Cannot open the linked graph source.")
+        if suffix in arrays.SUFFIXES:
+            if source.suffix.lower() != suffix:
+                _error("INVALID_GRAPH", "Choose a matching NumPy file.")
+            try:
+                info = numpy_preview(source, graph.get("numpy", {}), metadata_only=True)
+            except ChalkboardError as exc:
+                _error("INVALID_GRAPH", exc.message)
+            if error := arrays.plot_error(info):
+                _error("INVALID_GRAPH", error)
+            names = {"index", *(f"c{i}" for i in range(info["total_columns"]))}
+            if any(graph[channel] not in names for channel in channels):
+                _error("INVALID_GRAPH", "Use index or a data column in this NumPy slice.")
     else:
+        if "numpy" in graph:
+            _error("INVALID_GRAPH", "NumPy settings require a linked array file.")
         rows = graph["rows"]
         if not isinstance(rows, list) or not 1 <= len(rows) <= 10000:
             _error("INVALID_GRAPH", "Supply 1 to 10,000 rows.")
@@ -454,20 +493,6 @@ class Store:
                     self._upgrade_v1(conn)
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             self._setup_tracking(conn)
-        _atomic_text(self.directory / "AGENTS.md", Path(__file__).with_name("AGENTS.md").read_text(encoding="utf-8"))
-        for filename, guide_path in (
-            ("CLAUDE.md", "AGENTS.md"),
-            ("GEMINI.md", "./AGENTS.md"),
-            (".github/copilot-instructions.md", "../AGENTS.md"),
-        ):
-            _atomic_text(self.directory / filename, (
-                "# Using Chalkboard\n\n"
-                f"Before using Chalkboard, read and follow [the client guide]({guide_path}). "
-                "Use its CLI or HTTP API for board edits. "
-                "The workspace is the directory containing `.chalkboard/`; "
-                "pass that directory with `chalkboard -C`.\n\n"
-                f"@{guide_path}\n"
-            ))
         return {"root": str(self.root), "directory": str(self.directory), "schema_version": SCHEMA_VERSION}
 
     def _project_metadata(self, board):
@@ -867,6 +892,16 @@ class Store:
             node.update(width=18, height=27, page=1, pdf_view="page")
         if kind == "powerpoint":
             node.update(POWERPOINT_SIZE, slide=1, powerpoint_view="slide")
+        if kind == "numpy":
+            node.update(NUMPY_SIZE, numpy={})
+            # A copied reference may have gone missing. Keep its slice without
+            # reading the original file or following a replacement symlink.
+            if pasted and "numpy" in spec:
+                try:
+                    arrays.validate(spec["numpy"])
+                except arrays.InvalidSlice as exc:
+                    _error("INVALID_NUMPY", str(exc))
+                node["numpy"] = spec.pop("numpy")
         if kind in METRIC_TYPES:
             node.update(METRIC_SIZE, metrics={})
         if kind == "graph":
@@ -890,7 +925,7 @@ class Store:
 
     def _update(self, conn, node, changes, creating=False):
         _fields(changes, NODE_CHANGES, "changes")
-        if node["type"] == "file" and changes.keys() & {"slide", "powerpoint_view"}:
+        if node["type"] == "file" and changes.keys() & {"slide", "powerpoint_view", "numpy"}:
             _refresh_source_type(node)
         if node["type"] == "arrow":
             changes = deepcopy(changes)
@@ -916,6 +951,11 @@ class Store:
             elif key == "slide":
                 if node["type"] != "powerpoint" or type(value) is not int or not 1 <= value <= 2**31 - 1:
                     _error("INVALID_NODE", "PowerPoint slide must be an integer from 1 to 2147483647.")
+            elif key == "numpy":
+                if node["type"] != "numpy":
+                    _error("INVALID_NUMPY", "NumPy settings require an array node.")
+                if value != {}:
+                    numpy_preview(self.root / node["source"]["path"], value, metadata_only=True)
             elif key == "metrics":
                 if node["type"] == "file":
                     _refresh_source_type(node)
@@ -1051,6 +1091,8 @@ class Store:
 
     def _expand(self, node):
         default = POWERPOINT_SIZE if node["type"] == "powerpoint" else {"width": 12, "height": 8}
+        if node["type"] == "numpy":
+            default = NUMPY_SIZE
         if node["type"] in METRIC_TYPES:
             default = METRIC_SIZE
         if node["type"] == "image" and "expanded" not in node:

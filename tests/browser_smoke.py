@@ -212,7 +212,7 @@ def run(headed=False, screenshot=None):
                 saved()
                 page.locator('#shape-style-button').click()
                 panel = page.locator('#shape-style')
-                expect(panel.get_by_role('group',name='Fill color').get_by_role('button')).to_have_count(7)
+                expect(panel.get_by_role('group',name='Fill color').get_by_role('button')).to_have_count(8)
                 panel.get_by_role('button',name='Rounded corners').click()
                 panel.get_by_role('button',name='Dashed').click()
                 rect = locator(shape_id).locator('.shape-background rect')

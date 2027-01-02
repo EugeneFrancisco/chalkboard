@@ -21,8 +21,7 @@ class WorkspaceTests(unittest.TestCase):
                 root = Path(result.strip())
                 self.assertTrue(root.is_relative_to(Path(temp).resolve()))
                 self.assertEqual(Store(root).get_board('default')['nodes'], [])
-                self.assertEqual((root / '.chalkboard/AGENTS.md').read_bytes(),
-                                 (HERE.parent / 'chalkboard/AGENTS.md').read_bytes())
+                self.assertFalse((root / '.chalkboard/AGENTS.md').exists())
                 return root
 
             first = create()

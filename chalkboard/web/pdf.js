@@ -99,7 +99,9 @@
       controller.abort();
       loading?.destroy();
     }
-    return {show, destroy, currentPage: () => current};
+    // A find jump in continuous view leaves the last explicit page intact.
+    const reveal = number => stack.scrolling() ? stack.jump(number) : show(number,mode);
+    return {show, reveal, destroy, document:() => opened, currentPage: () => current};
   }
   window.ChalkboardPDF = {mount};
 })();

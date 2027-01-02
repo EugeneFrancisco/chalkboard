@@ -55,6 +55,7 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 - Compare striped and cardstock fills on each shape, with rounded corners, transparent edges, dotted and dashed borders. Check that a swatch changes style and color in one undo step and recoloring keeps the folds fixed. Move, zoom to 400% and reload to check sharpness and repeatability. Drag a resize handle and verify solid fill during the drag and one new texture after release. Undo to restore the previous sheet.
 - Toggle bold and italic with Command/Ctrl+B and Command/Ctrl+I during typing and in board focus. Combine underline and strikethrough from the A menu. Verify caret retention, shape text fitting and persistence after delayed creation.
 - Contextual controls stay within the same expanding main toolbar. Font, border, and fill colors are independent, and horizontal/vertical alignment round-trip through state. Text and shape edits persist as board state without creating source files in the user directory.
+- Try the rainbow swatch on all three fill rows, border and font. Drag beyond the square and release. Check the dot clamps to the chosen edge, one undo restores the previous style, and the font picker preserves a typing caret. Verify the sliders with Tab and arrow keys.
 
 ## File references and source safety
 
@@ -71,6 +72,18 @@ Avoid tests that merely repeat implementation details. Assert user-visible behav
 - Exercise changes before write preparation, during preparation, and near final replacement according to the concurrency strategy. Include concurrent nodes/editors referencing one source.
 - Failed writes, permission failures, and interrupted saves preserve a valid source file and report the correct outcome. Check temporary-file cleanup and applicable file metadata.
 
+## Find in the viewer
+
+- Check whole-board, single-node and multiple-node scopes. Verify the first multi-node search leaves the camera and file views alone, outlines only matching nodes and lists each occurrence.
+- Check literal matches across formatting boundaries and repeated hits in one node. Test Enter, Shift+Enter, card clicks, Ctrl/Command+F and Escape. Confirm the selected result remains visible beside the panel.
+- Visit an offscreen PDF page, a slide, an Excel sheet, a collapsed preview and a Markdown draft. Verify the viewer restores the prior view and preserves the source, draft, selection and board history.
+
+## NumPy nodes
+
+- Open `.npy` scalars, vectors, matrices and higher-rank arrays in C and Fortran order, plus stored and compressed `.npz` archives. Compare axis swaps and fixed indices with NumPy slicing. Check the range hints, invalid input, empty arrays, five significant digits and row and column paging.
+- Change the array and slice on one of two nodes referencing the same file. Verify CLI and HTTP previews, undo, redo, collapse and reload. Verify paging and temporary preview overrides leave the board revision unchanged. Check source bytes and confirm snapshots store only presentation and source references.
+- Try a missing key after source replacement. Reset the slice and check recovery. Reject malformed, oversized and object arrays without evaluating pickled data.
+
 ## Document fidelity
 
 Use independently prepared Word/Excel fixtures covering simple supported edits and features the editor does not support. Edit a targeted value/text/style and verify that unrelated structures survive reopening in an independent reader or application. Include Excel sheet switching and multi-sheet workbooks.
@@ -84,8 +97,8 @@ Both toolbar-opened and folder-node-opened picker windows share the drag behavio
 ## Lifecycle, recovery, and agent parity
 
 - With a disposable home, run the installed `chalkboard setup` twice outside the checkout. Confirm both skills match the packaged file, reruns preserve unchanged files and the project stays empty. Check a managed update, a conflicting custom skill, symlinks, partial success and refusal under sudo.
-- Try the [example prompts](../README.md#agent-commands) in both agents. Before initialization, expect guidance to run `chalkboard init`. After initialization, invoke from a subdirectory and verify the agent reads the full workspace guide and lists the correct boards. Repeat in another project without running setup again.
-- In a disposable Git repository, run `init` twice and launch `view`. Confirm generated guides refresh, existing ignore rules and project instructions survive, and default local state stays out of Git. Check that board revisions, layout and history survive maintenance.
+- Try the [example prompts](../README.md#agent-commands) in both agents. Before initialization, expect guidance to run `chalkboard init`. After initialization, invoke from a subdirectory and verify the agent reads the full `chalkboard guide` output and lists the correct boards. Repeat in another project without running setup again.
+- In a disposable Git repository, run `init` twice and launch `view`. Confirm no guide files are generated, existing ignore rules and instructions survive, and default local state stays out of Git. Switch installations on PATH and check that `chalkboard guide` follows the new package without running setup or touching a workspace. Check that board revisions, layout and history survive maintenance.
 - Follow the [upgrade checklist](UPDATES.md#first-packaged-release-checklist). Test a prior workspace in its original location, then move the whole project. Check internal, external and missing references, source IDs, undo/redo, backup readability and interruption recovery.
 - Introduce support for a formerly unsupported file in a test. Confirm the same card becomes expandable through the CLI and viewer without a layout change. Expand it, undo and redo.
 - Named boards list/open correctly and keep layouts and descriptions isolated within one `.chalkboard/` directory.
@@ -110,4 +123,4 @@ Record what was tested, environment, fixture types, results, and untested limits
 
 - Use the disposable [humanoid replay](../tests/README.md#replay-training-logs). Verify both formats against the underlying CSV measurements. Partial records must not duplicate points, flash an error or create board revisions. Cover missing and replaced files, corrupt checksums, large logs, sampling, multiple instances and concurrent reads.
 - Exercise tag filtering, overlays, color, smoothing, linear and logarithmic axes, timestamps, nearest-point readouts, zoom at different camera scales, reset, undo and reload. Check that dragging moves the node outside chart zoom mode. Source bytes must stay intact.
-- Compare the CLI summary and single-tag samples with authenticated HTTP previews. Test saved generic cards, batch rollback, copy/paste, revision guards and guide refresh. Verify that snapshots and history contain only references and settings.
+- Compare the CLI summary and single-tag samples with authenticated HTTP previews. Test saved generic cards, batch rollback, copy/paste, revision guards and the installed guide examples. Verify that snapshots and history contain only references and settings.

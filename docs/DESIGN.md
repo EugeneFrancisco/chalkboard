@@ -8,7 +8,7 @@ Chalkboard adds a local, infinite whiteboard interface to a directory. Users cho
 
 ## Development repository versus installed chalkboard
 
-The installation supplies the CLI, server and web assets. Each `<user-directory>/.chalkboard/` holds local board state, history, metadata, generated guides and runtime records. File nodes reference underlying files without importing their contents. Update the application once, then maintain each workspace as it opens. See [Updates and releases](UPDATES.md) before changing compatibility or packaging.
+The installation supplies the CLI, server, agent guide and web assets. Each `<user-directory>/.chalkboard/` holds local board state, history, metadata and runtime records. File nodes reference underlying files without importing their contents. Update the application once, then maintain each workspace as it opens. See [Updates and releases](UPDATES.md) before changing compatibility or packaging.
 
 There is one `.chalkboard/` directory per initialized directory, potentially containing multiple named chalkboards. Each board has its own layout and metadata. Closing and reopening a session preserves committed progress.
 
@@ -57,8 +57,8 @@ Give PDFs, slide decks and other paginated documents two consistent ways to read
 | Board-owned content | Text and square, circle, and diamond shapes with editable text |
 | Unknown file types | Collapsed filename/icon nodes with no expand action |
 | CLI and agents | Initialization, named boards, metadata, node operations, batches, snapshots, structured results |
-| Additional prototype features | TensorBoard and W&B scalar charts, graphs, video playback, text/code previews, Markdown editing and temporary authenticated remote previews |
-| Deferred | PyTorch, NumPy, general code editing and persistent remote deployment |
+| Additional prototype features | [NumPy arrays](NODE_TYPES.md#numpy-arrays), TensorBoard and W&B scalar charts, graphs, video playback, text/code previews, Markdown editing and temporary authenticated remote previews |
+| Deferred | PyTorch, general code editing and persistent remote deployment |
 
 The product should support many file types eventually. The initial feature list is a product target, not a claim that all features should be delivered in one milestone. Implementation sequencing remains open.
 

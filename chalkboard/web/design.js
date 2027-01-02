@@ -13,6 +13,82 @@ const Design = (() => {
     document.documentElement.style.setProperty('--'+name, value);
   }
 
+  // The square blends from white to the hue, then shades toward black.
+  function toHSV(hex) {
+    if (hex==='transparent') hex = '#ffffff';
+    const rgb = hex.length===4 ? [...hex.slice(1)].map(c=>c+c) : hex.slice(1,7).match(/../g);
+    const [r,g,b] = rgb.map(c=>parseInt(c,16)/255);
+    const v = Math.max(r,g,b), delta = v-Math.min(r,g,b);
+    const sector = !delta ? 0 : v===r ? (g-b)/delta : v===g ? 2+(b-r)/delta : 4+(r-g)/delta;
+    return {h:(sector*60+360)%360, s:v ? delta/v : 0, v};
+  }
+  function toHex({h,s,v}) {
+    const sector = h/60, c = v*s, x = c*(1-Math.abs(sector%2-1));
+    const rgb = [[c,x,0],[x,c,0],[0,c,x],[0,x,c],[x,0,c],[c,0,x]][Math.floor(sector)%6];
+    return '#'+rgb.map(n=>Math.round(255*(n+v-c)).toString(16).padStart(2,'0')).join('');
+  }
+  function colorPicker(picker, apply) {
+    const [saturation,brightness,hue] = picker.querySelectorAll('input');
+    let color, drag;
+    function draw() {
+      const {h,s,v} = color;
+      saturation.value = 100*s;
+      brightness.value = 100*v;
+      hue.value = h;
+      picker.style.setProperty('--hue',`hsl(${h} 100% 50%)`);
+      picker.style.setProperty('--hue-position',100-h/3.6+'%');
+      picker.style.setProperty('--saturation',100*s+'%');
+      picker.style.setProperty('--brightness',100*v+'%');
+      picker.style.setProperty('--chosen',toHex(color));
+    }
+    // Preserve editor focus. A drag previews locally and writes one board edit on release.
+    function move(event) {
+      if (drag?.id!==event.pointerId) return;
+      const rect = drag.track.getBoundingClientRect();
+      const unit = n => Math.max(0,Math.min(1,n));
+      const y = unit((rect.bottom-event.clientY)/rect.height);
+      if (drag.track===hue.parentElement) color.h = y*360;
+      else {
+        color.s = unit((event.clientX-rect.left)/rect.width);
+        color.v = y;
+      }
+      draw();
+    }
+    picker.onpointerdown = event => {
+      if (drag || event.button!==0 || event.target===picker) return;
+      event.preventDefault();
+      drag = {id:event.pointerId, track:event.target, initial:{...color}};
+      picker.setPointerCapture(event.pointerId);
+      move(event);
+    };
+    picker.onpointermove = move;
+    picker.onpointerup = event => {
+      if (drag?.id!==event.pointerId) return;
+      move(event);
+      // Choosing a hue for a gray or transparent swatch only prepares the square.
+      const hueOnly = drag.track===hue.parentElement && (!color.s || !color.v);
+      drag = null;
+      if (!hueOnly) apply(toHex(color));
+    };
+    picker.onlostpointercapture = event => {
+      if (drag?.id!==event.pointerId) return;
+      color = drag.initial;
+      drag = null;
+      draw();
+    };
+    picker.oninput = event => {
+      if (event.target===saturation) color.s = saturation.valueAsNumber/100;
+      if (event.target===brightness) color.v = brightness.valueAsNumber/100;
+      if (event.target===hue) color.h = hue.valueAsNumber;
+      draw();
+      if (event.target!==hue || color.s && color.v) apply(toHex(color));
+    };
+    return hex => {
+      drag = null;
+      if (hex) { color = toHSV(hex); draw(); }
+    };
+  }
+
   function stripeFill(svg,color,miniature) {
     const pattern = document.createElementNS(svg.namespaceURI,'pattern');
     const pitch = miniature ? 4 : 8;
@@ -32,10 +108,12 @@ const Design = (() => {
 
   // Reuse the swatch artwork for the selection icon, including live resize.
   function paperIcon(svg,color) {
-    let pattern = svg.querySelector('#paper-icon');
+    let pattern = svg.querySelector('pattern.paper-icon');
     if (!pattern) {
       pattern = document.createElementNS(svg.namespaceURI,'pattern');
-      pattern.id = 'paper-icon';
+      // The toolbar and search results can show different colors at once.
+      pattern.classList.add('paper-icon');
+      pattern.id = 'paper-icon-'+ ++serial;
       pattern.setAttribute('width',1);
       pattern.setAttribute('height',1);
       pattern.setAttribute('viewBox','0 0 24 24');
@@ -44,7 +122,7 @@ const Design = (() => {
       svg.append(pattern);
     }
     pattern.firstElementChild.setAttribute('fill',color);
-    return 'url(#paper-icon)';
+    return 'url(#'+pattern.id+')';
   }
 
   // Keep recent vector images across label edits, resizing, and undo. The worker
@@ -126,7 +204,7 @@ const Design = (() => {
     const fill = node.fill || (node.type === 'text' ? 'transparent' : colors.white);
     const paper = node.fill_style==='cardstock' && fill!=='transparent';
     if (!iconSize || !paper) svg.querySelector('pattern')?.remove();
-    else svg.querySelector('pattern:not(#paper-icon)')?.remove();
+    else svg.querySelector('pattern:not(.paper-icon)')?.remove();
     let shape = svg.firstElementChild;
     if (shape?.localName !== tag) {
       shape = document.createElementNS(svg.namespaceURI, tag);
@@ -220,7 +298,8 @@ const Design = (() => {
     list.popover = 'auto';
     list.setAttribute('role','listbox');
     list.setAttribute('aria-label',name);
-    (field.closest('dialog') || document.body).append(list);
+    const dialog = field.closest('dialog');
+    (dialog || document.body).append(list);
     trigger.setAttribute('role','combobox');
     trigger.setAttribute('aria-controls',list.id);
     trigger.setAttribute('aria-expanded','false');
@@ -263,18 +342,27 @@ const Design = (() => {
         item.onclick = () => choose(item);
         return item;
       }));
+      position();
+      if (!opened()) list.showPopover();
+      trigger.setAttribute('aria-expanded','true');
+      highlight(editable ? -1 : field.selectedIndex);
+    }
+    function position() {
       const rect = trigger.getBoundingClientRect();
       const below = innerHeight-rect.bottom-12, above = rect.top-12;
-      const up = below < Math.min(250,choices.length*32+10) && above > below;
+      const up = below < Math.min(250,list.childElementCount*32+10) && above > below;
       const width = Math.min(innerWidth-16,Math.max(155,rect.width));
       Object.assign(list.style,{
         width:width+'px', left:Math.max(8,Math.min(rect.left,innerWidth-width-8))+'px',
         maxHeight:Math.min(250,up ? above : below)+'px',
         top:up ? 'auto' : rect.bottom+4+'px', bottom:up ? innerHeight-rect.top+4+'px' : 'auto'
       });
-      if (!opened()) list.showPopover();
-      trigger.setAttribute('aria-expanded','true');
-      highlight(editable ? -1 : field.selectedIndex);
+    }
+    // Loading a different array can resize a centered dialog while typing a path.
+    if (editable && dialog) {
+      const observer = new ResizeObserver(() => { if (opened()) position(); });
+      observer.observe(dialog);
+      dialog.addEventListener('close',()=>observer.disconnect(),{once:true});
     }
     list.onpointerdown = event=>event.preventDefault();
     list.ontoggle = () => {
@@ -321,5 +409,5 @@ const Design = (() => {
   }
 
   init(document);
-  return {colors, palette, series:[colors.blue,colors.sienna,colors.yellow,colors.red,colors.ink], drawShape, init, sync, slider, openDialog};
+  return {colors, palette, series:[colors.blue,colors.sienna,colors.yellow,colors.red,colors.ink], drawShape, init, sync, slider, colorPicker, openDialog};
 })();

@@ -4,7 +4,7 @@ A local spatial workspace for files. This repository contains the development ve
 
 ## Install for development
 
-Use Python 3.10+ on the machine that holds your files. From the checkout root, install Chalkboard and its image libraries, Pillow and pillow-heif. The browser needs no build step.
+Use Python 3.10+ on the machine that holds your files. From the checkout root, install Chalkboard with NumPy, Pillow and pillow-heif. The browser needs no build step.
 
 ```sh
 python3 -m venv .venv
@@ -79,6 +79,7 @@ To open another board alongside the first, run `chalkboard new notes` or `chalkb
 | Select a region | Drag empty canvas; only fully enclosed nodes qualify |
 | Pan | Two-finger scroll; Space-drag or middle-button drag |
 | Zoom | Trackpad pinch / Ctrl+wheel, or bottom-right controls |
+| Find text | Command/Ctrl+F searches the selection or, with nothing selected, the whole board. Press Enter or click Search, then click a match or press Enter to visit it. Escape closes search. |
 | Fit all nodes | Press F or click the four corners beside the zoom controls |
 | Show or hide the minimap | Click the map beside Fit. The rectangle tracks your view. A gray dot points toward it when it leaves the map. |
 | Resize selection | Drag a corner or edge to resize node windows. Images and videos scale proportionally. |
@@ -94,13 +95,15 @@ New photo frames follow the image’s aspect ratio and orientation. HEIC and HEI
 
 Choose a shape tool and drag to draw it. Select **Excalifont** in the font menu for handwritten notes or shape labels. Open **Shape style** and click a swatch to set the color and fill together. The rows show solid, striped and cardstock fills. The checkerboard clears the fill.
 
+Choose the rainbow swatch at the start of any fill, border or font color row for a custom color. Pick a hue on the vertical strip, then drag the dot in the square to adjust saturation and brightness. Release to apply the color.
+
 Open **A** for text color, bold, italic, underline and strikethrough. The miniature shape beside it opens fill, border color, thickness, line style and rectangle corner options. Right click to adjust layer order. Two-finger scrolling pans the board when the preview fits in the direction of the gesture. Drag a preview's body or header to move the node. Crop images directly on the board. In either folder window, click the arrow beside a folder to show or hide its contents inline. Click the rest of the row to select the folder or double-click to enter it. Drag any visible file or folder onto the canvas to place it there. Use the × in the window header to close it. File picker paths refer to the machine running the server. Browser drag and drop of files from your Mac cannot provide a Linux source path; use the picker or CLI instead.
 
 ## Updating and moving a workspace
 
 See [Updates and releases](docs/UPDATES.md) for the development workflow, compatibility rules and first packaged release checklist. If you named your editable installation `chalkboard-dev`, substitute that name for `chalkboard` below. Both names currently use the same workspace in a given directory.
 
-For an editable install, stop any running viewers, pull the changes in your Chalkboard checkout, then start a fresh viewer from the project. For example, if you installed from `~/chalkboard` and have a board named `research`, run these commands from the project.
+For an editable install, stop any running viewers, pull the changes and reinstall to pick up new dependencies such as NumPy. Then start a fresh viewer from the project. For example, if you installed from `~/chalkboard` and have a board named `research`, run these commands from the project.
 
 ```sh
 git -C ~/chalkboard pull --ff-only
@@ -129,11 +132,11 @@ Run `chalkboard setup` once as your normal user, without sudo, on the machine wh
 | Codex | `~/.agents/skills/chalkboard/` | `$chalkboard List the boards in this project.` |
 | Claude Code | `~/.claude/skills/chalkboard/` | `/chalkboard List the boards in this project.` |
 
-Run `chalkboard init` once in each project root. The skill locates `.chalkboard/AGENTS.md` and reads it in full. If the project needs initialization, the agent will ask you to run `chalkboard init`. No agent-specific project directories are required.
+Run `chalkboard init` once in each project root. Both skills run `chalkboard guide` to read the full [client guide](chalkboard/AGENTS.md) bundled with the executable on PATH. Updating the checkout for an editable install or upgrading the installed package updates the guide for every project. You can also run `chalkboard guide` before initialization or ask another client, including Gemini or Copilot, to run it.
 
-Rerun `chalkboard setup` to update the installed skills. It reports each result, preserves unrelated files and refuses to replace an unmarked `SKILL.md` or follow symlinks under your home directory. If one integration fails, the other can still succeed.
+**Upgrading from a version that used `.chalkboard/AGENTS.md`?** Run `chalkboard setup` once to replace the old skill. It reports each result, preserves unrelated files and refuses to replace an unmarked `SKILL.md` or follow symlinks under your home directory. If one integration fails, the other can still succeed.
 
-For other clients, ask the agent to read `.chalkboard/AGENTS.md` from the workspace root. `chalkboard init`, `view`, and `new` refresh the [client guide](chalkboard/AGENTS.md) and the Claude, Gemini, and Copilot instructions inside `.chalkboard/`. Your project's own instructions stay untouched.
+Chalkboard no longer writes agent instructions inside `.chalkboard/`. Existing copies remain untouched and may be outdated. If your own project instructions reference a workspace guide, change that reference to `chalkboard guide`.
 
 ## What works and what comes next
 
@@ -145,13 +148,15 @@ PowerPoint `.pptx` files open as read-only slide decks. Right-click and choose *
 
 Word `.docx` and Excel `.xlsx` files open as read-only nodes. Word shows the document body, and Excel shows a grid with tabs for visible worksheets. Add either format through the file picker or CLI. For an existing collapsed Office card, right-click and choose **Expand node**.
 
+Add a `.npy` or `.npz` file to browse a read-only [NumPy array](docs/PROTOTYPE.md#numpy-arrays). For an archive, choose the array by name. For three or more dimensions, choose **Rows** and **Columns** at the bottom left, then enter a zero-based index for each remaining dimension. For example, choosing **D2** and **D4** and fixing **D1** at 1 and **D3** at 2 shows `a[1, :, 2, :]`. Each node remembers its own slice.
+
 For live training curves, add a local TensorBoard `events.out.tfevents.*`, W&B `run-*.wandb` or `wandb-history.jsonl` file. Choose **Metrics** to overlay tags, click a legend swatch to set its color, or use the smoothing and zoom controls. The [humanoid replay](tests/README.md#replay-training-logs) exercises both types without a training job. See [agent commands and limits](chalkboard/AGENTS.md#training-metrics).
 
-Use **Add graph** to plot a table, workspace CSV or function. Drag a workspace CSV node onto **Add graph** to fill in the link automatically. Choose [**Bar plot**](docs/PROTOTYPE.md#graphs) to total a numeric column by category. Double-click a graph to edit it.
+Use **Add graph** to plot a table, a workspace CSV or NumPy file, or a function. Drag a CSV or NumPy node onto **Add graph** to fill in the link and use the current array slice. Choose [**Bar plot**](docs/PROTOTYPE.md#graphs) to total a numeric column by category. Double-click a graph to edit it.
 
 Double-click a workspace Markdown preview to edit its source. Click outside or press Escape to save and return to reading. Cmd/Ctrl-S saves while editing. Temporary token-authenticated Cloudflare previews are available with `--tunnel`. See the client guide for [previews](chalkboard/AGENTS.md#open-a-viewer-for-the-user) and [snapshots](chalkboard/AGENTS.md#export-a-snapshot).
 
-Unsupported files appear as collapsed reference cards. Deleted files display missing-source placeholders. Office editing, PyTorch and NumPy adapters, native file drop, cross-volume move tracking, PNG snapshot capture and permanent remote deployment remain [future work](docs/OPEN_QUESTIONS.md).
+Unsupported files appear as collapsed reference cards. Deleted files display missing-source placeholders. Office editing, PyTorch support, native file drop, cross-volume move tracking, PNG snapshot capture and permanent remote deployment remain [future work](docs/OPEN_QUESTIONS.md).
 
 Board state and history live in `.chalkboard/state.sqlite3`. Per-board `metadata.json` files are derived exports regenerated from committed state. Use the CLI/API to change descriptions. The checkout or installed package supplies the program and web assets.
 
