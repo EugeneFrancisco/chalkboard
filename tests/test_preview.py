@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from chalkboard import preview
@@ -75,6 +76,14 @@ class PreviewTests(unittest.TestCase):
         self.assertTrue(self.cli('preview', 'status', '--board', 'demo')['running'])
         self.assertTrue(self.cli('preview', 'stop', '--board', 'demo')['stopped'])
         self.assertTrue(self.cli('preview', 'status', '--board', 'other')['running'])
+
+    def test_stop_rechecks_a_status_response_cut_short_by_shutdown(self):
+        _, _, path, _ = preview._paths(self.root, 'demo')
+        preview._write(path, {'state': 'running', 'local_url': 'http://localhost:8743', 'pid': 1})
+        responses = [{}, {}, http.client.IncompleteRead(b''), ConnectionRefusedError()]
+        with patch.object(preview, '_request', side_effect=responses) as request:
+            self.assertTrue(preview.stop(self.root, 'demo')['stopped'])
+            self.assertEqual(request.call_count, 4)
 
     def test_stale_record_does_not_produce_a_working_link(self):
         _, _, path, _ = preview._paths(self.root, 'demo')

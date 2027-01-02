@@ -7,6 +7,7 @@ management secret never appears in a browser link or normal command output.
 from __future__ import annotations
 
 import argparse
+from http.client import IncompleteRead
 import json
 import os
 from pathlib import Path
@@ -154,8 +155,13 @@ def stop(root, board):
         raise ChalkboardError('PREVIEW_STOP_FAILED', 'Could not authenticate the managed preview shutdown.') from exc
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        if not _status(board, _read(path), log)['running']:
-            return {'running': False, 'board': board, 'stopped': True}
+        try:
+            if not _status(board, _read(path), log)['running']:
+                return {'running': False, 'board': board, 'stopped': True}
+        except IncompleteRead:
+            # The listener can exit between the status headers and body.
+            # Check again before reporting that shutdown completed.
+            pass
         time.sleep(.1)
     raise ChalkboardError('PREVIEW_STOP_FAILED', 'Preview shutdown did not complete in time.')
 
